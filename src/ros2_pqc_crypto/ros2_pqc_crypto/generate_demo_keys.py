@@ -1,11 +1,25 @@
 from __future__ import annotations
 
 import argparse
+import os
+import tempfile
 from pathlib import Path
 
 import yaml
 
 from ros2_pqc_crypto.oqs_backend import oqs
+
+
+def _write_private(path: Path, data: bytes) -> None:
+    """Replace ``path`` without the content ever being readable by other users."""
+    descriptor, temporary = tempfile.mkstemp(prefix=f'.{path.stem}-', suffix='.key', dir=path.parent)  # mode 0600
+    try:
+        with os.fdopen(descriptor, 'wb') as handle:
+            handle.write(data)
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
 
 
 def generate_demo_keys(
@@ -38,8 +52,7 @@ def generate_demo_keys(
         public_key = signer.generate_keypair()
         private_key = signer.export_secret_key()
 
-    private_key_path.write_bytes(private_key)
-    private_key_path.chmod(0o600)
+    _write_private(private_key_path, private_key)
     public_key_path.write_bytes(public_key)
 
     trust_store = {
