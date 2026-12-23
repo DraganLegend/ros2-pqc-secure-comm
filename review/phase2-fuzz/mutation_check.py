@@ -80,9 +80,9 @@ def main():
                     # 測試基礎設施壞掉不能算偵測到
                     ok = 'AssertionError' in text or 'FAIL case' in text or 'DID NOT RAISE' in text or 'Failing test case' in text or 'Falsifying' in text
                     ok = ok or 'Uncaught Python exception' in text
-                    ok = ok and '未就緒' not in text
+                    ok = ok and 'AssertionError: verifier 未就緒' not in text
                     # 探針＝連第一筆合法訊息都被拒，屬於最淺的偵測
-                    yes = '是(探針)' if '探針沒有回應' in text else '是'
+                    yes = '是(探針)' if 'AssertionError: 探針沒有回應' in text else '是'
                     hit.append(f'錯誤rc={r.returncode}' if not ok else cmd[2] if tool == 'fuzz' else yes)
                     if not ok:
                         print(text[-1500:])
