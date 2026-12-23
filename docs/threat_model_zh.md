@@ -71,7 +71,7 @@ Signer 會丟棄在 DDS 與佇列中停留超過 `ttl_ms` 的 raw 命令，依�
 | 情況 | 停擺多久 | 復原方式 |
 |---|---|---|
 | commander 時鐘慢超過 `ttl_ms` | 直到對時 | 校正 commander 的時鐘 |
-| verifier 時鐘倒退 D 秒，包含「短暫超前 D 秒後校正」 | 約 D 秒 | 確認時鐘正確後重啟 verifier |
+| verifier 時鐘倒退 D 秒，包含「短暫超前 D 秒後校正」 | 約 D 秒 | 確認時鐘正確後重啟 verifier。有設定 `clock_state_path` 時，要先刪除該檔案 |
 | signer 時鐘超前 D 秒 | 直到對時 | 校正時鐘；signer 不必重啟，也請不要重啟 |
 | signer 時鐘超前 D 秒，校正後又重啟 signer | 約 D 秒 | 改用新的 `key_id`，並從 trust store 移除舊的。這是最安全的做法 |
 
@@ -97,7 +97,8 @@ Verifier 每秒檢查一次檔案，停用或移除金鑰約 1 秒內生效。�
 - 兩端時鐘都在容許範圍內時，被扣住的命令最久可在簽章後 `ttl_ms` + 200 ms 內被接受（signer 領先與未偵測的小幅倒退各 100 ms）。
   加上簽章前可停留 `ttl_ms`，從操作端送出到執行最長接近 `2 * ttl_ms` + 200 ms。
 - signer 時鐘超前 F 秒，而且命令被扣住、verifier 從未收到它或更新的命令時，該命令可在約 F 秒後被執行。verifier 無從得知它的存在。
-- verifier 停止期間時鐘倒退，重啟後的 verifier 無法察覺。設定 `clock_state_path` 可以記住上次的時間，最多有約 1 秒缺口。
+- 停頓後佇列中的命令若已超過 `ttl_ms` 會被丟棄，包含最後一筆停止命令。馬達端必須自己設定逾時停止。
+- verifier 停止期間時鐘倒退，重啟後的 verifier 無法察覺，倒退前錄下的命令可以重放。開機時鐘會落後的平台必須先對時再啟動。設定 `clock_state_path` 可以記住上次的時間，最多有約 1 秒缺口。
   這會每秒同步寫入一次磁碟，可能增加延遲尾端，所以預設關閉。
 - `use_sim_time: true` 時，時間由 `/clock` 決定，能發佈 `/clock` 的人就能控制 TTL。只用於模擬。
 - 兩個 verifier 同時執行時，每筆命令會發佈兩次。verifier 只會在日誌警告。

@@ -1,0 +1,39 @@
+exit=0 5s props_harness
+exit=0 19s props_canonical_b
+exit=0 26s props_canonical_c
+exit=0 24s props_canonical_a
+exit=0 33s props_verifier
+exit=0 23s fuzz_cdr_2
+exit=0 23s fuzz_cdr_1
+exit=0 43s fuzz_sequence_2
+exit=0 43s fuzz_sequence_1
+exit=0 12s live_props_1
+exit=0 16s live_cdr_1
+exit=0 23s fuzz_canonical
+exit=1 3s known_failures_logic
+exit=1 6s known_failures_live
+exit=0 11s live_props_2
+exit=0 17s live_cdr_2
+exit=0 33s coverage
+輸出：/tmp/wt/fz3
+19 passed, 2 xfailed in 31.40s
+result code 分布: {} verifier RSS: 70 MiB
+4 failed, 2 deselected in 4.58s
+result code 分布: {}
+2 failed, 8 deselected in 1.64s
+PASS seed=1 corpus=110 random=6000 seconds=15.5 RSS=70->71 MiB verifier_alive=True
+突變訊息結果: {'DIGEST_MISMATCH': 706, 'ALG_UNSUPPORTED': 740, 'SIG_INVALID': 291, 'SCHEMA_ERROR': 1184, 'KEY_NOT_TRUSTED': 150, 'OK：受保護欄位與原訊息相同': 125, 'OK': 181, 'P1-32:stamp': 2, '無法解碼、無事件(P1-34)': 2827, 'P1-32:nul': 54, 'INTERNAL_ERROR': 31}
+PASS seed=2 corpus=101 random=6000 seconds=15.7 RSS=70->71 MiB verifier_alive=True
+突變訊息結果: {'SCHEMA_ERROR': 939, 'SIG_INVALID': 408, 'DIGEST_MISMATCH': 860, 'ALG_UNSUPPORTED': 549, 'INTERNAL_ERROR': 34, 'OK：受保護欄位與原訊息相同': 122, 'OK': 178, 'KEY_NOT_TRUSTED': 179, 'P1-32:stamp': 1, '無法解碼、無事件(P1-34)': 2954, 'P1-32:nul': 55}
+result code 分布: {'OK': 161, 'ALG_UNSUPPORTED': 38, 'DIGEST_MISMATCH': 193, 'SCHEMA_ERROR': 700, 'KEY_NOT_TRUSTED': 247, 'SIG_INVALID': 57, 'EXPIRED': 182, 'REPLAY': 72} verifier RSS: 70 MiB
+2 passed, 4 xfailed in 10.18s
+result code 分布: {'OK': 139, 'EXPIRED': 163, 'SCHEMA_ERROR': 610, 'KEY_NOT_TRUSTED': 282, 'REPLAY': 88, 'DIGEST_MISMATCH': 158, 'SIG_INVALID': 78, 'ALG_UNSUPPORTED': 49} verifier RSS: 70 MiB
+2 passed, 4 xfailed in 9.78s
+6 passed, 5 deselected in 23.00s
+3 passed, 8 deselected in 17.32s
+2 passed, 9 deselected in 25.06s
+4 passed in 3.83s
+result code 分布: {'OK': 516, 'DIGEST_MISMATCH': 236, 'OK 且為 100 ms 內的未來時間戳': 172, 'SCHEMA_ERROR': 1195, 'REPLAY': 191, 'KEY_NOT_TRUSTED': 517, 'INTERNAL_ERROR': 36, 'SIG_INVALID': 97, 'EXPIRED': 124, 'ALG_UNSUPPORTED': 105}
+8 passed, 2 xfailed in 31.82s
+--- 加入 V11、V12 後重跑 test_verifier_props.py ---
+10 passed, 2 xfailed in 39.86s

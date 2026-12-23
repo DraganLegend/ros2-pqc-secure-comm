@@ -1,0 +1,40 @@
+正常 | 控制組：不改 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 編碼：sequence 截成 32 bits | property=是 | fuzz=canonical,sequence,cdr | 節點property=是 | 節點CDR=否
+抓到 | 編碼：長度用字元數 | property=是 | fuzz=canonical | 節點property=否 | 節點CDR=否
+抓到 | 驗證：略過 digest 比對 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：TTL 用 >= | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 驗證：重放也發佈 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=是
+抓到 | 視窗：過舊序號放行 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=否
+抓到 | 修復：不檢查就緒時刻 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+問題 | 修復：倒退門檻漏算 signer 領先量 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 編碼：ttl_ms 不納入 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是(探針) | 節點CDR=是(探針)
+抓到 | 編碼：linear.z 降為 float32 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 編碼：字串以 replace 容錯 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 驗證：digest 只比前 16 bytes | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：TTL 單位錯 1000 倍 | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 驗證：例外不攔截 | property=是 | fuzz=sequence,cdr | 節點property=否 | 節點CDR=是
+抓到 | 視窗：最高序號改記最後一筆 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：就緒時刻用 < | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：不拒絕 NaN/Inf | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=否
+抓到 | 編碼：topic_name 不納入 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是(探針) | 節點CDR=是(探針)
+抓到 | 編碼：-0.0 正規化成 0.0 | property=是 | fuzz=canonical,sequence | 節點property=否 | 節點CDR=否
+抓到 | 驗證：略過 payload_version | property=是 | fuzz=sequence,cdr | 節點property=否 | 節點CDR=否
+抓到 | 驗證：略過簽章 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：過期訊息也推進視窗 | property=否 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 視窗：下界差一 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：不檢查未來時間戳 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=否
+抓到 | 修復：不偵測時鐘倒退 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：預設視窗改回 64 | property=否 | fuzz=否 | 節點property=是 | 節點CDR=否
+抓到 | 編碼：angular.y 重複取 angular.x | property=是 | fuzz=canonical,sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 編碼：字串不加長度 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是(探針) | 節點CDR=是(探針)
+抓到 | 驗證：略過 hash_scheme | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=否
+抓到 | 驗證：對訊息附的 digest 驗章且不比對 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：簽章錯誤也推進視窗 | property=是 | fuzz=cdr | 節點property=是 | 節點CDR=是
+抓到 | 視窗：不分 key_id | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：未來時間戳用 >= | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+問題 | 修復：未來命令不用掉序號 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | trust store：忽略 enabled | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=否
+--- 加入 V11、V12 後單獨重跑 ---
+正常 | 控制組：不改 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：未來命令不用掉序號 | property=是
+抓到 | 修復：倒退門檻漏算 signer 領先量 | property=是

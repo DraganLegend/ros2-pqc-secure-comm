@@ -1,0 +1,14 @@
+RESULT PASS: ML-DSA-44 sign/verify
+RESULT PASS: colcon build
+RESULT PASS: colcon test
+============================== 49 passed in 0.43s ==============================
+RESULT PASS: colcon test-result
+RESULT PASS: key generation
+RESULT PASS: plain: raw_cmd_pub -> plain_cmd_echo
+RESULT PASS: app_sig: verify_event ok=true
+RESULT PASS: app_sig: signer -> verifier -> verified_cmd_echo
+plain: exited by itself; rows=100/100; missing sequence=[]
+RESULT PASS: bench_plain produced readable CSV
+app_sig: exited by itself; rows=100/100; missing sequence=[]
+RESULT PASS: bench_app_sig produced readable CSV
+ALL CHECKS PASSED（benchmark 是否自行結束請看上方輸出，不列入判定）

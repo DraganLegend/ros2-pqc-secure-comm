@@ -73,7 +73,7 @@ When clocks disagree, a node cannot tell a new command from an old one that was 
 | Situation | Stopped for | Recovery |
 |---|---|---|
 | Commander clock slow by more than `ttl_ms` | until synchronized | correct the commander clock |
-| Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, then restart the verifier |
+| Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, then restart the verifier. If `clock_state_path` is set, delete that file first |
 | Signer clock D seconds ahead | until synchronized | correct the clock; do not restart the signer |
 | Signer clock D seconds ahead, corrected, then signer restarted | about D seconds | use a new `key_id` and remove the old one from the trust store. This is the safest way |
 
@@ -102,7 +102,10 @@ value that is not a boolean is an error. Use a new `key_id` when you replace a k
   to execution can approach `2 * ttl_ms` + 200 ms.
 - If the signer clock is F seconds ahead and a command is held back so that the verifier never receives it or a newer one, that
   command can run about F seconds later. The verifier has no way to know about it.
-- A restarted verifier cannot notice that the clock went back while it was stopped. `clock_state_path` makes it remember the
+- After a stall, queued commands older than `ttl_ms` are dropped, including a final stop command. The motor side needs its own
+  timeout.
+- A restarted verifier cannot notice that the clock went back while it was stopped, so commands recorded before can be replayed.
+  A platform whose clock is behind at boot must synchronize before starting. `clock_state_path` makes it remember the
   time, with a gap of up to about one second. It writes to disk synchronously every second, which may lengthen the latency tail,
   so it is off by default.
 - With `use_sim_time: true`, whoever publishes `/clock` controls the TTL. Use it for simulation only.
