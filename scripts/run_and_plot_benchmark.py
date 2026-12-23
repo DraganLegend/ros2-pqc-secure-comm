@@ -247,7 +247,7 @@ def plot_success_rate(app_sig: pd.DataFrame, sent: int, output_path: Path) -> No
             ha='left',
             va='bottom',
             fontsize=9,
-            color='#64748b',
+            color='#0f172a',
         )
 
     ax.set_title('Verification Success Rate')
