@@ -1,0 +1,39 @@
+exit=0 8s props_harness
+exit=0 20s props_canonical_b
+exit=0 25s props_canonical_c
+exit=0 18s props_canonical_a
+exit=0 37s props_verifier
+exit=0 23s fuzz_cdr_2
+exit=0 27s fuzz_cdr_1
+exit=0 31s fuzz_sequence_1
+exit=0 34s fuzz_sequence_2
+exit=0 10s live_props_1
+exit=0 15s live_cdr_1
+exit=0 22s fuzz_canonical
+exit=1 3s known_failures_logic
+exit=1 6s known_failures_live
+exit=0 11s live_props_2
+exit=0 16s live_cdr_2
+exit=0 31s coverage
+輸出：/tmp/wt/fz2
+19 passed, 2 xfailed in 28.75s
+result code 分布: {} verifier RSS: 70 MiB
+4 failed, 2 deselected in 4.45s
+result code 分布: {}
+2 failed, 8 deselected in 1.84s
+PASS seed=1 corpus=110 random=6000 seconds=14.8 RSS=70->71 MiB verifier_alive=True
+突變種類: {'corpus': 110, 'small_length': 741, 'length': 745, 'delete': 773, 'bit': 751, 'bytes': 719, 'truncate': 765, 'insert': 763, 'field': 743}
+突變訊息結果: {'DIGEST_MISMATCH': 706, 'ALG_UNSUPPORTED': 740, 'SIG_INVALID': 291, 'SCHEMA_ERROR': 1184, 'KEY_NOT_TRUSTED': 150, 'OK：受保護欄位與原訊息相同': 125, 'OK': 181, 'P1-32:stamp': 2, '無法解碼、無事件(P1-34)': 2827, 'P1-32:nul': 54, 'INTERNAL_ERROR': 31}
+PASS seed=2 corpus=101 random=6000 seconds=14.8 RSS=70->71 MiB verifier_alive=True
+突變種類: {'corpus': 101, 'bytes': 755, 'insert': 723, 'field': 768, 'truncate': 768, 'delete': 774, 'bit': 742, 'small_length': 747, 'length': 723}
+突變訊息結果: {'SCHEMA_ERROR': 939, 'SIG_INVALID': 408, 'DIGEST_MISMATCH': 860, 'ALG_UNSUPPORTED': 549, 'INTERNAL_ERROR': 34, 'OK：受保護欄位與原訊息相同': 122, 'OK': 178, 'KEY_NOT_TRUSTED': 179, 'P1-32:stamp': 1, '無法解碼、無事件(P1-34)': 2954, 'P1-32:nul': 55}
+result code 分布: {'OK': 178, 'ALG_UNSUPPORTED': 38, 'DIGEST_MISMATCH': 193, 'SCHEMA_ERROR': 700, 'KEY_NOT_TRUSTED': 247, 'SIG_INVALID': 57, 'EXPIRED': 182, 'REPLAY': 55} verifier RSS: 70 MiB
+2 passed, 4 xfailed in 9.43s
+result code 分布: {'OK': 146, 'EXPIRED': 163, 'SCHEMA_ERROR': 610, 'KEY_NOT_TRUSTED': 282, 'REPLAY': 81, 'DIGEST_MISMATCH': 158, 'SIG_INVALID': 78, 'ALG_UNSUPPORTED': 49} verifier RSS: 70 MiB
+2 passed, 4 xfailed in 9.40s
+6 passed, 5 deselected in 17.10s
+3 passed, 8 deselected in 19.03s
+2 passed, 9 deselected in 23.74s
+4 passed in 6.32s
+result code 分布: {'OK': 518, 'DIGEST_MISMATCH': 236, 'OK 且為 100 ms 內的未來時間戳': 173, 'SCHEMA_ERROR': 1195, 'REPLAY': 189, 'KEY_NOT_TRUSTED': 517, 'INTERNAL_ERROR': 36, 'SIG_INVALID': 97, 'EXPIRED': 124, 'ALG_UNSUPPORTED': 105}
+8 passed, 2 xfailed in 34.91s
