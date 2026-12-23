@@ -25,7 +25,7 @@ PRODUCT=/path/to/checkout tests/findings/run.sh  # 用同一組測試檢查另�
 | `HARNESS ERROR`、`CONTROL FAILED` | 前置條件、逾時、匯入或對照出錯，不算重現 |
 
 每個端到端測試使用獨立行程與 `ROS_DOMAIN_ID`。節點就緒由探針或實際資料流判斷，不靠固定 sleep。
-P1-15 會占滿 CPU，所以最後單獨執行。輸出見 [results-2026-12-23.txt](results-2026-12-23.txt)。
+P1-15 會占滿 CPU，所以最後單獨執行。各編號的結果見 [TABLE.md](TABLE.md)，原始輸出見 [results-2026-12-23.txt](results-2026-12-23.txt)。
 
 ## 期望行為與依據
 
