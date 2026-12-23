@@ -1,0 +1,31 @@
+commit 0362457，工作樹乾淨
+exit=0 6s props_harness
+exit=0 19s props_canonical_a
+exit=0 27s props_canonical_b
+exit=0 30s props_canonical_c
+exit=0 51s props_verifier
+exit=0 33s fuzz_cdr_2
+exit=0 33s fuzz_cdr_1
+exit=0 58s fuzz_sequence_2
+exit=0 61s fuzz_sequence_1
+exit=0 14s live_props_1
+exit=0 20s live_cdr_1
+exit=0 27s fuzz_canonical
+exit=1 3s known_failures_logic
+exit=1 7s known_failures_live
+exit=0 14s live_props_2
+exit=0 21s live_cdr_2
+exit=0 43s coverage
+輸出：/tmp/wt/fz-head2
+coverage.txt:21 passed, 2 xfailed in 41.12s
+known_failures_live.txt:4 failed, 2 deselected in 5.29s
+known_failures_logic.txt:2 failed, 10 deselected in 2.17s
+live_cdr_1.txt:PASS seed=1 corpus=110 random=6000 seconds=19.0 RSS=70->71 MiB verifier_alive=True
+live_cdr_2.txt:PASS seed=2 corpus=101 random=6000 seconds=20.2 RSS=70->70 MiB verifier_alive=True
+live_props_1.txt:2 passed, 4 xfailed in 12.20s
+live_props_2.txt:2 passed, 4 xfailed in 12.45s
+props_canonical_a.txt:6 passed, 5 deselected in 17.14s
+props_canonical_b.txt:3 passed, 8 deselected in 25.50s
+props_canonical_c.txt:2 passed, 9 deselected in 28.17s
+props_harness.txt:4 passed in 4.91s
+props_verifier.txt:10 passed, 2 xfailed in 48.59s
