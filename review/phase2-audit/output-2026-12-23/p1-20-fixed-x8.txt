@@ -1,0 +1,24 @@
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..79，實際通過的命令是 31..79
+     測試架探針混入 CSV [[0, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 0/49
+     CSV 50 筆 [0]..[79]，實際通過 49 筆 [31]..[79]，CSV 編號不在實際通過者 1；最大 e2e 9.9 ms（列 34），最大間隔 54 ms 後第一筆 seq 6；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..79，實際通過的命令是 34..79
+     測試架探針混入 CSV [[0, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 0/46
+     CSV 47 筆 [0]..[79]，實際通過 46 筆 [34]..[79]，CSV 編號不在實際通過者 1；最大 e2e 3.6 ms（列 34），最大間隔 52 ms 後第一筆 seq 44；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..79，實際通過的命令是 68..79
+     測試架探針混入 CSV [[0, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 0/11
+     CSV 12 筆 [0]..[79]，實際通過 12 筆 [68]..[79]，CSV 編號不在實際通過者 1；最大 e2e 3.5 ms（列 68），最大間隔 52 ms 後第一筆 seq 4；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..79，實際通過的命令是 35..79
+     測試架探針混入 CSV [[0, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 0/45
+     CSV 46 筆 [0]..[79]，實際通過 45 筆 [35]..[79]，CSV 編號不在實際通過者 1；最大 e2e 3.4 ms（列 76），最大間隔 54 ms 後第一筆 seq 27；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..79，實際通過的命令是 37..79
+     測試架探針混入 CSV [[0, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 0/43
+     CSV 44 筆 [37]..[79]，實際通過 43 筆 [37]..[79]，CSV 編號不在實際通過者 1；最大 e2e 5.5 ms（列 37），最大間隔 56 ms 後第一筆 seq 3；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..79，實際通過的命令是 33..79
+     測試架探針混入 CSV [[0, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 0/47
+     CSV 48 筆 [0]..[79]，實際通過 47 筆 [33]..[79]，CSV 編號不在實際通過者 1；最大 e2e 5.8 ms（列 45），最大間隔 55 ms 後第一筆 seq 6；age>50ms：{}
+passed test_p1_20_csv_sequence_identifies_the_command  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/12
+     CSV 12 筆 [68]..[79]，實際通過 12 筆 [68]..[79]，CSV 編號不在實際通過者 0；最大 e2e 3.2 ms（列 68），最大間隔 51 ms 後第一筆 seq 7；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..79，實際通過的命令是 27..79
+     測試架探針混入 CSV [[0, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 0/53
+     CSV 54 筆 [0]..[79]，實際通過 53 筆 [27]..[79]，CSV 編號不在實際通過者 1；最大 e2e 3.9 ms（列 29），最大間隔 52 ms 後第一筆 seq 48；age>50ms：{}

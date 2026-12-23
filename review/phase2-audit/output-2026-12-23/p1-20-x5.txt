@@ -1,0 +1,15 @@
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 42..52，實際通過的命令是 61..79
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 11/11
+     CSV 11 筆 [42]..[52]，實際通過 19 筆 [61]..[79]，CSV 編號不在實際通過者 11；最大 e2e 5.2 ms（列 46），最大間隔 57 ms 後第一筆 seq 3；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 1..50，實際通過的命令是 30..79
+     測試架探針混入 CSV [[11, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 49/49
+     CSV 50 筆 [11]..[50]，實際通過 50 筆 [30]..[79]，CSV 編號不在實際通過者 29；最大 e2e 5.8 ms（列 39），最大間隔 55 ms 後第一筆 seq 39；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..12，實際通過的命令是 68..79
+     測試架探針混入 CSV [[12, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 12/12
+     CSV 13 筆 [12]..[11]，實際通過 12 筆 [68]..[79]，CSV 編號不在實際通過者 13；最大 e2e 5.5 ms（列 5），最大間隔 58 ms 後第一筆 seq 5；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 2..51，實際通過的命令是 30..79
+     測試架探針混入 CSV [[11, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 27/49
+     CSV 50 筆 [11]..[51]，實際通過 50 筆 [30]..[79]，CSV 編號不在實際通過者 28；最大 e2e 4.2 ms（列 36），最大間隔 52 ms 後第一筆 seq 3；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 0..51，實際通過的命令是 28..79
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 28/52
+     CSV 52 筆 [0]..[51]，實際通過 52 筆 [28]..[79]，CSV 編號不在實際通過者 28；最大 e2e 4.0 ms（列 12），最大間隔 51 ms 後第一筆 seq 33；age>50ms：{}

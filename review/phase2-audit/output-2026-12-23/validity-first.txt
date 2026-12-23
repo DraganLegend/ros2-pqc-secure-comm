@@ -1,0 +1,16 @@
+udp liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 3, "sent": 1500, "signed": 1500, "events": 1499, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": false, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [0.1, 1.2], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}
+udp liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 3, "sent": 1500, "signed": 1500, "events": 1499, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": false, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [-0.7, 0.8], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}
+udp liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 2, "sent": 1500, "signed": 1500, "events": 1499, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": false, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [-0.7, 0.7], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}
+udp liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 4, "sent": 1500, "signed": 1500, "events": 1500, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": true, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [-0.7, 0.8], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}
+default liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 3, "sent": 1500, "signed": 1500, "events": 1500, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": true, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [-0.5, 0.4], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}
+default liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 3, "sent": 1500, "signed": 1500, "events": 1500, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": true, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [-3.5, 1.1], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}
+default liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 2, "sent": 1500, "signed": 1500, "events": 1500, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": true, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [-0.4, 0.7], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}
+default liboqs-python faulthandler is disabled
+{"ready": true, "probes_lost_before_ready": 3, "sent": 1500, "signed": 1500, "events": 1500, "verified": 1500, "signed_in_order": true, "verified_in_order": true, "events_map_to_commands": true, "not_ok": 0, "publishers_verified": 1, "realtime_minus_monotonic_drift_us": [-5.3, 1.0], "perf_counter_out_of_bracket": "0/500", "both_exited_after_sigint": true}

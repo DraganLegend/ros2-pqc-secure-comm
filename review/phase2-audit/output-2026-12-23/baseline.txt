@@ -1,0 +1,217 @@
+OK  test_p1_01_unauthenticated_node_cannot_command_downstream 0/2 passed ["('test_e2e.py', 40, 'test_p1_01_unauthenticated_node_cannot_command_downstream', 'AssertionError', 'Assert')"]
+     斷言: assert accepted == [], f'沒有憑證的節點經由 {accepted} 使下游收到命令'
+     訊息: 沒有憑證的節點經由 ['/cmd_vel/raw', '/cmd_vel/verified'] 使下游收到命令
+OK  test_control_p1_01_forged_signed_message_is_rejected 2/2 passed []
+OK  test_p1_02_commands_accepted_after_signer_restart 0/2 passed ["('test_e2e.py', 76, 'test_p1_02_commands_accepted_after_signer_restart', 'AssertionError', 'Assert')"]
+     斷言: assert n == 10, f'signer 重啟後 10 筆合法命令只有 {n} 筆被執行，最後 reason：{rig.events[-1].reason}'
+     訊息: signer 重啟後 10 筆合法命令只有 0 筆被執行，最後 reason：Replayed or stale sequence detected: 10
+OK  test_control_p1_02_both_restarted 2/2 passed []
+OK  test_p1_03_signer_clock_ahead_does_not_extend_ttl 0/2 passed ["('test_component.py', 36, 'test_p1_03_signer_clock_ahead_does_not_extend_ttl', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded, f'signer 時鐘快 60 s、扣留 5 s（TTL 500 ms）仍被接受：{r.code} age_ns={r.event.age_ns}'
+     訊息: signer 時鐘快 60 s、扣留 5 s（TTL 500 ms）仍被接受：OK age_ns=0
+OK  test_p1_03_verifier_clock_step_back_does_not_revive_expired 0/2 passed ["('test_component.py', 43, 'test_p1_03_verifier_clock_step_back_does_not_revive_expired', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded, f'已判 EXPIRED 的訊息在時鐘倒退 10 s 後被接受：{r.code} age_ns={r.event.age_ns}'
+     訊息: 已判 EXPIRED 的訊息在時鐘倒退 10 s 後被接受：OK age_ns=0
+OK  test_control_p1_03_normal_clock 2/2 passed []
+OK  test_p1_04_remote_use_sim_time_does_not_disable_ttl 0/2 passed ["('test_e2e.py', 99, 'test_p1_04_remote_use_sim_time_does_not_disable_ttl', 'AssertionError', 'Assert')"]
+     斷言: assert not forwarded, f'遠端設定 use_sim_time（successful={ok}）後，5 s 前的命令變成 {code}，' \ f'age_ns={rig.events[-1].age_ns}'
+     訊息: 遠端設定 use_sim_time（successful=True）後，5 s 前的命令變成 OK，age_ns=0
+OK  test_p1_04_remote_use_sim_time_does_not_yield_future_signature 0/2 passed ["('test_e2e.py', 121, 'test_p1_04_remote_use_sim_time_does_not_yield_future_signature', 'AssertionError', 'Assert')"]
+     斷言: assert lead < 60, f'遠端設定 use_sim_time（successful={ok}）後，取得時間戳在未來 {lead / 86400:.0f} 天的合法簽章'
+     訊息: 遠端設定 use_sim_time（successful=True）後，取得時間戳在未來 365 天的合法簽章
+OK  test_control_p1_04_clock_topic_alone_has_no_effect 2/2 passed []
+OK  test_p1_05_older_go_not_executed_after_newer_stop 0/2 passed ["('test_component.py', 59, 'test_p1_05_older_go_not_executed_after_newer_stop', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded, f'stop 之後，較舊的 go 仍被執行：{r.code}，順序 {[m.linear.x for m in v.forwarded]}'
+     訊息: stop 之後，較舊的 go 仍被執行：OK，順序 [0.0, 1.0]
+OK  test_control_p1_05_in_order 2/2 passed []
+OK  test_p1_06_command_for_robot_a_not_accepted_by_robot_b 0/2 passed ["('test_component.py', 74, 'test_p1_06_command_for_robot_a_not_accepted_by_robot_b', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded, f'給 robot_a 的命令被 robot_b 執行：{r.code}'
+     訊息: 給 robot_a 的命令被 robot_b 執行：OK
+OK  test_control_p1_06_different_topic_name_is_rejected 2/2 passed []
+OK  test_p1_07_executed_command_not_replayable_after_verifier_restart 0/2 passed ["('test_e2e.py', 148, 'test_p1_07_executed_command_not_replayable_after_verifier_restart', 'AssertionError', 'Assert')"]
+     斷言: assert not forwarded, f'已執行的命令在 verifier 重啟後再次執行：{code}，age_ns={rig.events[-1].age_ns}'
+     訊息: 已執行的命令在 verifier 重啟後再次執行：OK，age_ns=633642708
+OK  test_control_p1_07_replay_without_restart_and_fresh_after_restart 2/2 passed []
+OK  test_p1_08_old_session_message_does_not_block_new_session 0/2 passed ["('test_component.py', 92, 'test_p1_08_old_session_message_does_not_block_new_session', 'AssertionError', 'Assert')"]
+     斷言: assert codes == ['OK'] * 20, f'舊 session 的一筆 seq={last.sequence} 使新 session 被拒：{codes[:3]}...'
+     訊息: 舊 session 的一筆 seq=199 使新 session 被拒：['REPLAY', 'REPLAY', 'REPLAY']...
+OK  test_control_p1_08_clean_double_restart 2/2 passed []
+OK  test_p1_09_disabled_key_stops_working_without_restart 0/2 passed ["('test_e2e.py', 172, 'test_p1_09_disabled_key_stops_working_without_restart', 'AssertionError', 'Assert')"]
+     斷言: assert codes[-1] != 'OK', f'trust store 改為 enabled: false 後 3 s 內的結果：{codes}'
+     訊息: trust store 改為 enabled: false 後 3 s 內的結果：['OK', 'OK', 'OK', 'OK', 'OK', 'OK']
+OK  test_p1_09_trust_store_path_change_is_applied_or_refused 0/2 passed ["('test_e2e.py', 184, 'test_p1_09_trust_store_path_change_is_applied_or_refused', 'AssertionError', 'Assert')"]
+     斷言: assert not ok or code != 'OK', f'更換 trust_store_path 回報成功，但舊 store 仍生效：{code}'
+     訊息: 更換 trust_store_path 回報成功，但舊 store 仍生效：OK
+OK  test_control_p1_09_disabled_key_after_restart 2/2 passed []
+OK  test_p1_10_non_boolean_enabled_is_not_trusted["false"] 0/2 passed ["('test_component.py', 120, 'test_p1_10_non_boolean_enabled_is_not_trusted', 'AssertionError', 'Assert')"]
+     斷言: assert not ok, f'enabled: {value} 的金鑰仍被信任'
+     訊息: enabled: "false" 的金鑰仍被信任
+OK  test_p1_10_non_boolean_enabled_is_not_trusted['no'] 0/2 passed ["('test_component.py', 120, 'test_p1_10_non_boolean_enabled_is_not_trusted', 'AssertionError', 'Assert')"]
+     斷言: assert not ok, f'enabled: {value} 的金鑰仍被信任'
+     訊息: enabled: 'no' 的金鑰仍被信任
+OK  test_p1_10_non_boolean_enabled_is_not_trusted[disabled] 0/2 passed ["('test_component.py', 120, 'test_p1_10_non_boolean_enabled_is_not_trusted', 'AssertionError', 'Assert')"]
+     斷言: assert not ok, f'enabled: {value} 的金鑰仍被信任'
+     訊息: enabled: disabled 的金鑰仍被信任
+OK  test_p1_10_non_boolean_enabled_is_not_trusted[revoked] 0/2 passed ["('test_component.py', 120, 'test_p1_10_non_boolean_enabled_is_not_trusted', 'AssertionError', 'Assert')"]
+     斷言: assert not ok, f'enabled: {value} 的金鑰仍被信任'
+     訊息: enabled: revoked 的金鑰仍被信任
+OK  test_control_p1_10_boolean_enabled 2/2 passed []
+OK  test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[duplicate_id] 0/2 passed ["('test_component.py', 137, 'test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted', 'AssertionError', 'Assert')"]
+     斷言: assert not store_accepts('trusted_keys:\n' + AMBIGUOUS[case]), f'{case}：金鑰仍被信任，沒有錯誤'
+     訊息: duplicate_id：金鑰仍被信任，沒有錯誤
+OK  test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[not_after] 0/2 passed ["('test_component.py', 137, 'test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted', 'AssertionError', 'Assert')"]
+     斷言: assert not store_accepts('trusted_keys:\n' + AMBIGUOUS[case]), f'{case}：金鑰仍被信任，沒有錯誤'
+     訊息: not_after：金鑰仍被信任，沒有錯誤
+OK  test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[revoked] 0/2 passed ["('test_component.py', 137, 'test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted', 'AssertionError', 'Assert')"]
+     斷言: assert not store_accepts('trusted_keys:\n' + AMBIGUOUS[case]), f'{case}：金鑰仍被信任，沒有錯誤'
+     訊息: revoked：金鑰仍被信任，沒有錯誤
+OK  test_control_p1_11_distinct_ids_load 2/2 passed []
+OK  test_p1_12_dockerfile_pins_liboqs_python 0/2 passed ["('test_component.py', 184, 'test_p1_12_dockerfile_pins_liboqs_python', 'AssertionError', 'Assert')"]
+     斷言: assert pinned, f'liboqs-python 沒有固定版本：{line.strip()}'
+     訊息: liboqs-python 沒有固定版本：RUN git clone --depth 1 https://github.com/open-quantum-safe/liboqs-python.git &&      cd liboqs-python &&      pip3 install .
+OK  test_p1_12_wrong_length_public_key_is_rejected_by_product[0] 0/2 passed ["('test_component.py', 177, 'test_p1_12_wrong_length_public_key_is_rejected_by_product', 'AssertionError', 'Assert')"]
+     斷言: assert not reached and not forwarded, f'產品把 {reached[0]} bytes 的公鑰（應為 1312）直接交給 liboqs-python'
+     訊息: 產品把 0 bytes 的公鑰（應為 1312）直接交給 liboqs-python
+OK  test_p1_12_wrong_length_public_key_is_rejected_by_product[1311] 0/2 passed ["('test_component.py', 177, 'test_p1_12_wrong_length_public_key_is_rejected_by_product', 'AssertionError', 'Assert')"]
+     斷言: assert not reached and not forwarded, f'產品把 {reached[0]} bytes 的公鑰（應為 1312）直接交給 liboqs-python'
+     訊息: 產品把 1311 bytes 的公鑰（應為 1312）直接交給 liboqs-python
+OK  test_p1_12_wrong_length_public_key_is_rejected_by_product[32] 0/2 passed ["('test_component.py', 177, 'test_p1_12_wrong_length_public_key_is_rejected_by_product', 'AssertionError', 'Assert')"]
+     斷言: assert not reached and not forwarded, f'產品把 {reached[0]} bytes 的公鑰（應為 1312）直接交給 liboqs-python'
+     訊息: 產品把 32 bytes 的公鑰（應為 1312）直接交給 liboqs-python
+OK  test_control_p1_12_full_length_key_and_pinned_liboqs 2/2 passed []
+OK  test_p1_13_private_key_is_never_readable_by_others 0/2 passed ["('test_component.py', 231, 'test_p1_13_private_key_is_never_readable_by_others', 'AssertionError', 'Assert')"]
+     斷言: assert not seen, f'私鑰已有內容時的權限：{sorted(seen)}'
+     訊息: 私鑰已有內容時的權限：[('0o644', 2560)]
+OK  test_control_p1_13_final_mode 2/2 passed []
+OK  test_p1_14_gitignore_covers_private_key_paths 0/2 passed ["('test_component.py', 286, 'test_p1_14_gitignore_covers_private_key_paths', 'AssertionError', 'Assert')"]
+     斷言: assert left == [], f'未被忽略的私鑰路徑：{left}'
+     訊息: 未被忽略的私鑰路徑：['src/keys/signer/backup/x.key', 'demo_keys/signer/mldsa44_private.key', 'src/keys/signer/mldsa44_private.key.bak']
+OK  test_control_p1_14_default_path_is_ignored 2/2 passed []
+OK  test_p1_15_legitimate_commands_survive_flood 0/2 passed ["('test_e2e.py', 214, 'test_p1_15_legitimate_commands_survive_flood', 'AssertionError', 'Assert')"]
+     斷言: assert n >= 18, f'灌送錯誤 digest（{rate}）時，10 Hz 合法命令只送達 {n}/20'
+     訊息: 灌送錯誤 digest（sent=96000 15659/s）時，10 Hz 合法命令只送達 4/20
+OK  test_control_p1_15_no_flood 2/2 passed []
+OK  test_p1_16_command_older_than_ttl_before_signing_is_not_executed 0/2 passed ["('test_e2e.py', 237, 'test_p1_16_command_older_than_ttl_before_signing_is_not_executed', 'AssertionError', 'Assert')"]
+     斷言: assert not rig.got(50), f'操作端 {age:.1f} s 前發出的命令（TTL 500 ms）仍被執行，回報 age_ns={list(ev.values())}'
+     訊息: 操作端 1.5 s 前發出的命令（TTL 500 ms）仍被執行，回報 age_ns=[1698278]
+OK  test_control_p1_16_short_stall 2/2 passed []
+OK  test_p1_17_benchmark_waits_for_match_before_publishing 0/2 passed ["('test_bench.py', 81, 'test_p1_17_benchmark_waits_for_match_before_publishing', 'AssertionError', 'Assert')"]
+     斷言: assert lost == [], f'signer 配對前就發佈，遺失 {len(lost)}/80 筆：{lost[:3]}..{lost[-1:]}'
+     訊息: signer 配對前就發佈，遺失 68/80 筆：[0, 1, 2]..[67]
+OK  test_control_p1_17_nodes_first 2/2 passed []
+OK  test_p1_18_e2e_includes_time_before_signing 0/2 passed ["('test_bench.py', 138, 'test_p1_18_e2e_includes_time_before_signing', 'AssertionError', 'Assert')"]
+     斷言: assert top >= 300, f'signer 停頓 400 ms，但 e2e_ns 最大只有 {top:.1f} ms；{same}/{len(data)} 筆 e2e_ns 等於 age_ns'
+     訊息: signer 停頓 400 ms，但 e2e_ns 最大只有 7.0 ms；100/100 筆 e2e_ns 等於 age_ns
+OK  test_control_p1_18_no_stall 2/2 passed []
+OK  test_p1_19_benchmark_terminates_despite_loss 0/2 passed ["('test_bench.py', 93, 'test_p1_19_benchmark_terminates_despite_loss', 'AssertionError', 'Assert')"]
+     斷言: assert ended, f'最後一筆命令後 10 s 仍未結束；CSV {len(rows(out))}/80 筆'
+     訊息: 最後一筆命令後 10 s 仍未結束；CSV 10/80 筆
+OK  test_control_p1_19_terminates_without_loss 2/2 passed []
+OK  test_p1_20_csv_sequence_identifies_the_command 0/2 passed ["('test_bench.py', 108, 'test_p1_20_csv_sequence_identifies_the_command', 'AssertionError', 'Assert')"]
+     斷言: assert seqs == real, f'CSV 記錄 {seqs[0]}..{seqs[-1]}，實際通過的命令是 {real[0]}..{real[-1]}'
+     訊息: CSV 記錄 0..53，實際通過的命令是 26..79
+OK  test_control_p1_20_without_loss 2/2 passed []
+OK  test_p1_21_lost_commands_reduce_success_rate 0/2 passed ["('test_bench.py', 179, 'test_p1_21_lost_commands_reduce_success_rate', 'AssertionError', 'Assert')"]
+     斷言: assert rate == pytest.approx(99.0), f'送出 100 筆、記錄 99 筆，成功率寫成 {rate}%'
+     訊息: 送出 100 筆、記錄 99 筆，成功率寫成 100.0%
+OK  test_control_p1_21_failed_and_complete 2/2 passed []
+OK  test_p1_22_non_finite_command_is_not_forwarded[-inf] 0/2 passed ["('test_component.py', 300, 'test_p1_22_non_finite_command_is_not_forwarded', 'AssertionError', 'Assert')"]
+     斷言: assert not v.forwarded, f'linear.x={v.forwarded[0].linear.x} 以已驗證命令轉送'
+     訊息: linear.x=-inf 以已驗證命令轉送
+OK  test_p1_22_non_finite_command_is_not_forwarded[inf] 0/2 passed ["('test_component.py', 300, 'test_p1_22_non_finite_command_is_not_forwarded', 'AssertionError', 'Assert')"]
+     斷言: assert not v.forwarded, f'linear.x={v.forwarded[0].linear.x} 以已驗證命令轉送'
+     訊息: linear.x=inf 以已驗證命令轉送
+OK  test_p1_22_non_finite_command_is_not_forwarded[nan] 0/2 passed ["('test_component.py', 300, 'test_p1_22_non_finite_command_is_not_forwarded', 'AssertionError', 'Assert')"]
+     斷言: assert not v.forwarded, f'linear.x={v.forwarded[0].linear.x} 以已驗證命令轉送'
+     訊息: linear.x=nan 以已驗證命令轉送
+OK  test_control_p1_22_extreme_finite_value 2/2 passed []
+OK  test_p1_24_sign_ns_is_measured 0/2 passed ["('test_bench.py', 150, 'test_p1_24_sign_ns_is_measured', 'AssertionError', 'Assert')"]
+     斷言: assert zero == 0, f'{zero}/{len(data)} 筆 sign_ns 為 0'
+     訊息: 100/100 筆 sign_ns 為 0
+OK  test_control_p1_24_verify_ns_is_measured 2/2 passed []
+OK  test_p1_25_verifier_caps_ttl 0/2 passed ["('test_component.py', 315, 'test_p1_25_verifier_caps_ttl', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded, f'一天前簽的命令仍被執行：{r.code}，ttl_ms={2**32 - 1}'
+     訊息: 一天前簽的命令仍被執行：OK，ttl_ms=4294967295
+OK  test_control_p1_25_default_ttl_expires 2/2 passed []
+OK  test_p1_26_ttl_checked_at_publish_time 0/2 passed ["('test_component.py', 340, 'test_p1_26_ttl_checked_at_publish_time', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded, f'驗章途中停頓 2 s（TTL 500 ms）後仍發佈：{r.code} age_ns={r.event.age_ns}'
+     訊息: 驗章途中停頓 2 s（TTL 500 ms）後仍發佈：OK age_ns=1406074
+OK  test_control_p1_26_short_stall 2/2 passed []
+OK  test_p1_27_ttl_change_is_applied_or_refused 0/2 passed ["('test_component.py', 351, 'test_p1_27_ttl_change_is_applied_or_refused', 'AssertionError', 'Assert')"]
+     斷言: assert got == 50 or not res.successful, f'設定 ttl_ms=50 回報成功，但簽出的訊息仍為 {got}'
+     訊息: 設定 ttl_ms=50 回報成功，但簽出的訊息仍為 500
+OK  test_control_p1_27_ttl_at_startup 2/2 passed []
+OK  test_p1_28_command_executed_once_with_two_verifiers 0/2 passed ["('test_e2e.py', 260, 'test_p1_28_command_executed_once_with_two_verifiers', 'AssertionError', 'Assert')"]
+     斷言: assert n == 10, f'送出 10 筆命令，/cmd_vel/verified 收到 {n} 筆'
+     訊息: 送出 10 筆命令，/cmd_vel/verified 收到 20 筆
+OK  test_control_p1_28_single_verifier 2/2 passed []
+OK  test_p1_30_signer_recovers_or_exits_when_key_missing_at_start 0/2 passed ["('test_e2e.py', 294, 'test_p1_30_signer_recovers_or_exits_when_key_missing_at_start', 'AssertionError', 'Assert')"]
+     斷言: assert not s.alive() or rig.signed, '私鑰恢復 5 s 後，signer 仍存活但不簽章'
+     訊息: 私鑰恢復 5 s 後，signer 仍存活但不簽章
+OK  test_p1_30_verifier_recovers_or_exits_when_store_missing_at_start 0/2 passed ["('test_e2e.py', 279, 'test_p1_30_verifier_recovers_or_exits_when_store_missing_at_start', 'AssertionError', 'Assert')"]
+     斷言: assert not v.alive() or code == 'OK', f'trust store 恢復 5 s 後，verifier 仍存活但回應 {code}'
+     訊息: trust store 恢復 5 s 後，verifier 仍存活但回應 INTERNAL_ERROR
+OK  test_control_p1_30_files_present_at_start 2/2 passed []
+OK  test_p1_31_downstream_is_stopped_or_resumed_after_signer_crash 0/2 passed ["('test_e2e.py', 319, 'test_p1_31_downstream_is_stopped_or_resumed_after_signer_crash', 'AssertionError', 'Assert')"]
+     斷言: assert after or last == Twist(), f'signer 死亡後 6 s 沒有重生，也沒有停止命令；' \ f'最後一筆 linear.x={last.linear.x} angular.z={last.angular.z:.3f}'
+     訊息: signer 死亡後 6 s 沒有重生，也沒有停止命令；最後一筆 linear.x=0.2 angular.z=0.108
+OK  test_control_p1_31_signer_alive 2/2 passed []
+OK  test_p1_32_non_normalised_stamp_is_rejected 0/2 passed ["('test_component.py', 365, 'test_p1_32_non_normalised_stamp_is_rejected', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded, f'nanosec={m.source_stamp.nanosec} 超出 [0, 1e9) 仍為 {r.code}'
+     訊息: nanosec=1035739083 超出 [0, 1e9) 仍為 OK
+OK  test_control_p1_32_changed_instant_is_rejected 2/2 passed []
+OK  test_p1_33_header_is_protected_or_documented 0/2 passed ["('test_component.py', 382, 'test_p1_33_header_is_protected_or_documented', 'AssertionError', 'Assert')"]
+     斷言: assert not r.forwarded or documented, f'竄改 header 後為 {r.code}，且規格與威脅模型都沒有說明 header 不受保護'
+     訊息: 竄改 header 後為 OK，且規格與威脅模型都沒有說明 header 不受保護
+OK  test_control_p1_33_signed_field_is_protected 2/2 passed []
+OK  test_p1_34_negative_stamp_is_reported_as_input_error 0/2 passed ["('test_component.py', 396, 'test_p1_34_negative_stamp_is_reported_as_input_error', 'AssertionError', 'Assert')"]
+     斷言: assert r.code != 'INTERNAL_ERROR', f'畸形輸入被回報為內部錯誤：{r.event.reason}'
+     訊息: 畸形輸入被回報為內部錯誤：Internal verification error: argument out of range
+OK  test_control_p1_34_bad_version_is_reported_as_schema_error 2/2 passed []
+OK  test_p1_35_event_strings_are_bounded_and_printable[4MiB-payload_schema] 0/2 passed ["('test_component.py', 413, 'test_p1_35_event_strings_are_bounded_and_printable', 'AssertionError', 'Assert')"]
+     斷言: assert size <= 4096 and raw == 0, f'未受信任的 {field} 使事件含 {size} 字元、{raw} 個控制字元'
+     訊息: 未受信任的 payload_schema 使事件含 4194360 字元、0 個控制字元
+OK  test_p1_35_event_strings_are_bounded_and_printable[4MiB-source_id] 0/2 passed ["('test_component.py', 413, 'test_p1_35_event_strings_are_bounded_and_printable', 'AssertionError', 'Assert')"]
+     斷言: assert size <= 4096 and raw == 0, f'未受信任的 {field} 使事件含 {size} 字元、{raw} 個控制字元'
+     訊息: 未受信任的 source_id 使事件含 8388683 字元、0 個控制字元
+OK  test_p1_35_event_strings_are_bounded_and_printable[ansi-payload_schema] 0/2 passed ["('test_component.py', 413, 'test_p1_35_event_strings_are_bounded_and_printable', 'AssertionError', 'Assert')"]
+     斷言: assert size <= 4096 and raw == 0, f'未受信任的 {field} 使事件含 {size} 字元、{raw} 個控制字元'
+     訊息: 未受信任的 payload_schema 使事件含 75 字元、2 個控制字元
+OK  test_p1_35_event_strings_are_bounded_and_printable[ansi-source_id] 0/2 passed ["('test_component.py', 413, 'test_p1_35_event_strings_are_bounded_and_printable', 'AssertionError', 'Assert')"]
+     斷言: assert size <= 4096 and raw == 0, f'未受信任的 {field} 使事件含 {size} 字元、{raw} 個控制字元'
+     訊息: 未受信任的 source_id 使事件含 113 字元、4 個控制字元
+OK  test_control_p1_35_normal_event 2/2 passed []
+OK  test_p1_36_signer_warns_or_refuses_loose_private_key 0/2 passed ["('test_e2e.py', 344, 'test_p1_36_signer_warns_or_refuses_loose_private_key', 'AssertionError', 'Assert')"]
+     斷言: assert not s.alive() or WARNED.search(s.text()), f'0777 的私鑰照常載入，日誌為 {s.text()!r}'
+     訊息: 0777 的私鑰照常載入，日誌為 'liboqs-python faulthandler is disabled\n'
+OK  test_p1_36_verifier_warns_or_refuses_loose_trust_store 0/2 passed ["('test_e2e.py', 352, 'test_p1_36_verifier_warns_or_refuses_loose_trust_store', 'AssertionError', 'Assert')"]
+     斷言: assert not v.alive() or WARNED.search(v.text()), f'0777 的 trust store 照常載入，日誌為 {v.text()!r}'
+     訊息: 0777 的 trust store 照常載入，日誌為 'liboqs-python faulthandler is disabled\n'
+OK  test_control_p1_36_errors_are_visible_in_log 2/2 passed []
+OK  test_p1_37_overwrite_keeps_unrelated_trust_entries 0/2 passed ["('test_component.py', 248, 'test_p1_37_overwrite_keeps_unrelated_trust_entries', 'AssertionError', 'Assert')"]
+     斷言: assert ('robot_b', 'b1') in left, f'更新 {SRC} 的金鑰後，robot_b 的信任項目消失；剩下 {left}'
+     訊息: 更新 demo_source 的金鑰後，robot_b 的信任項目消失；剩下 [('demo_source', 'demo_mldsa44_key_1')]
+OK  test_p1_37_public_key_is_replaced_atomically 0/2 passed ["('test_component.py', 262, 'test_p1_37_public_key_is_replaced_atomically', 'AssertionError', 'Assert')"]
+     斷言: assert sizes == {1312}, f'覆寫期間，執行中的 verifier 可讀到的公鑰大小：{sizes}'
+     訊息: 覆寫期間，執行中的 verifier 可讀到的公鑰大小：{1312, 0}
+OK  test_control_p1_37_regenerated_entry_is_usable 2/2 passed []
+OK  test_p1_38_cost_does_not_scale_with_window_size 0/2 passed ["('test_component.py', 440, 'test_p1_38_cost_does_not_scale_with_window_size', 'AssertionError', 'Assert')"]
+     斷言: assert big < 8 * small, f'視窗 64→4096（64 倍），每筆 {small * 1e6:.1f}→{big * 1e6:.1f} µs（{big / small:.0f} 倍）'
+     訊息: 視窗 64→4096（64 倍），每筆 3.3→195.3 µs（59 倍）
+OK  test_control_p1_38_same_size_is_stable 2/2 passed []
+OK  test_p1_39_existing_tests_detect_encoding_mutations 0/2 passed ["('test_component.py', 484, 'test_p1_39_existing_tests_detect_encoding_mutations', 'AssertionError', 'Assert')"]
+     斷言: assert left == [], f'{len(left)}/{len(res)} 種突變未被既有測試發現：{left}'
+     訊息: 14/16 種突變未被既有測試發現：["移除 struct.pack('<B', self.payload_version)", '移除 _pack_string(self.payload_schema)', '移除 _pack_string(topic_name)', '移除 _pack_string(source_id)', '移除 _pack_string(key_id)', "移除 struct.pack('<Q', source_stamp_ns)", "移除 struct.pack('<I', ttl_ms)", "移除 struct.pack('<d', float(command_msg.linear.y))", "移除 struct.pack('<d', float(command_msg.linear.z))", "移除 struct.pack('<d', float(
+OK  test_control_p1_39_mutated_package_is_the_one_imported 2/2 passed []
+OK  test_p1_40_sigterm_is_a_clean_exit[signer] 0/2 passed ["('test_e2e.py', 367, 'test_p1_40_sigterm_is_a_clean_exit', 'AssertionError', 'Assert')"]
+     斷言: assert rc in (0, -signal.SIGTERM, 128 + signal.SIGTERM), \ f'{kind} 收到 SIGTERM 後離開碼為 {rc}：{p.text().strip().splitlines()[-1:]}'
+     訊息: signer 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException']
+OK  test_p1_40_sigterm_is_a_clean_exit[verifier] 0/2 passed ["('test_e2e.py', 367, 'test_p1_40_sigterm_is_a_clean_exit', 'AssertionError', 'Assert')"]
+     斷言: assert rc in (0, -signal.SIGTERM, 128 + signal.SIGTERM), \ f'{kind} 收到 SIGTERM 後離開碼為 {rc}：{p.text().strip().splitlines()[-1:]}'
+     訊息: verifier 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException']
+OK  test_control_p1_40_sigint_is_a_clean_exit 2/2 passed []
+發現測試 58，對照 38，不符合預期 0
+
+real	3m14.189s
+user	0m0.063s
+sys	0m0.056s

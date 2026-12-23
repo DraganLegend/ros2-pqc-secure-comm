@@ -1,0 +1,118 @@
+passed test_control_p1_01_forged_signed_message_is_rejected  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+passed test_control_p1_02_both_restarted  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 115 筆 [-1001]..[2009]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 3404 ms 後第一筆 seq 0；age>50ms：{}
+passed test_control_p1_04_clock_topic_alone_has_no_effect  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 263 ms 後第一筆 seq 1；age>50ms：{}
+passed test_control_p1_07_replay_without_restart_and_fresh_after_restart  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 2 筆 [5]..[6]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 2854 ms 後第一筆 seq 0；age>50ms：{}
+passed test_control_p1_09_disabled_key_after_restart  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+passed test_control_p1_15_no_flood  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 22 筆 [-1001]..[119]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 263 ms 後第一筆 seq 1；age>50ms：{}
+passed test_control_p1_16_short_stall  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 4 筆 [-1001]..[51]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 264 ms 後第一筆 seq 1；age>50ms：{}
+passed test_control_p1_17_nodes_first  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/40
+     CSV 40 筆 [0]..[39]，實際通過 40 筆 [0]..[39]，CSV 編號不在實際通過者 0；最大 e2e 3.3 ms（列 0），最大間隔 52 ms 後第一筆 seq 3；age>50ms：{}
+passed test_control_p1_18_no_stall  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 34/66
+     CSV 66 筆 [0]..[65]，實際通過 66 筆 [34]..[99]，CSV 編號不在實際通過者 34；最大 e2e 4.3 ms（列 16），最大間隔 52 ms 後第一筆 seq 13；age>50ms：{}
+passed test_control_p1_19_terminates_without_loss  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/40
+     CSV 40 筆 [0]..[39]，實際通過 40 筆 [0]..[39]，CSV 編號不在實際通過者 0；最大 e2e 3.8 ms（列 37），最大間隔 53 ms 後第一筆 seq 3；age>50ms：{}
+passed test_control_p1_20_without_loss  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/40
+     CSV 40 筆 [0]..[39]，實際通過 40 筆 [0]..[39]，CSV 編號不在實際通過者 0；最大 e2e 4.2 ms（列 0），最大間隔 51 ms 後第一筆 seq 30；age>50ms：{}
+passed test_control_p1_21_failed_and_complete  
+passed test_control_p1_24_verify_ns_is_measured  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 35/65
+     CSV 65 筆 [0]..[64]，實際通過 65 筆 [35]..[99]，CSV 編號不在實際通過者 35；最大 e2e 9.5 ms（列 19），最大間隔 62 ms 後第一筆 seq 63；age>50ms：{}
+passed test_control_p1_28_single_verifier  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 10 筆 [0]..[9]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 56 ms 後第一筆 seq 1；age>50ms：{}
+passed test_control_p1_30_files_present_at_start  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 2 筆 [-1001]..[-1]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 262 ms 後第一筆 seq 1；age>50ms：{}
+passed test_control_p1_31_signer_alive  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 70 筆 [0]..[0]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 104 ms 後第一筆 seq 58；age>50ms：{}
+passed test_control_p1_36_errors_are_visible_in_log  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+passed test_control_p1_40_sigint_is_a_clean_exit  
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+failed test_p1_01_unauthenticated_node_cannot_command_downstream AssertionError 沒有憑證的節點經由 ['/cmd_vel/raw', '/cmd_vel/verified'] 使下游收到命令
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 93 筆 [0]..[0]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 101 ms 後第一筆 seq 40；age>50ms：{}
+failed test_p1_02_commands_accepted_after_signer_restart AssertionError signer 重啟後 10 筆合法命令只有 0 筆被執行，最後 reason：Replayed or stale sequence detected: 20
+     已簽出但 verifier 沒有任何回應的命令 []，signer 沒有簽出的命令 [2000.0, 2001.0, 2002.0, 2003.0, 2004.0, 2005.0, 2006.0, 2007.0, 2008.0, 2009.0]
+failed test_p1_04_remote_use_sim_time_does_not_disable_ttl AssertionError 遠端設定 use_sim_time（successful=True）後，5 s 前的命令變成 OK，age_ns=0
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 1 筆 [2]..[2]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 317 ms 後第一筆 seq 1；age>50ms：{'0': 5003.2}
+failed test_p1_04_remote_use_sim_time_does_not_yield_future_signature AssertionError 遠端設定 use_sim_time（successful=True）後，取得時間戳在未來 365 天的合法簽章
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 226 ms 後第一筆 seq 2；age>50ms：{}
+failed test_p1_07_executed_command_not_replayable_after_verifier_restart HarnessError verifier 沒有回應 event
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 1 筆 [5]..[5]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 8746 ms 後第一筆 seq 0；age>50ms：{}
+failed test_p1_09_disabled_key_stops_working_without_restart AssertionError trust store 改為 enabled: false 後 3 s 內的結果：['OK', 'OK', 'OK', 'OK', 'OK', 'OK']
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 7 筆 [1]..[1]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 512 ms 後第一筆 seq 1；age>50ms：{}
+failed test_p1_09_trust_store_path_change_is_applied_or_refused AssertionError 更換 trust_store_path 回報成功，但舊 store 仍生效：OK
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 2 筆 [1]..[1]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 1011 ms 後第一筆 seq 1；age>50ms：{}
+failed test_p1_15_legitimate_commands_survive_flood AssertionError 灌送錯誤 digest（sent=96000 15676/s）時，10 Hz 合法命令只送達 4/20
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 6 筆 [-1001]..[112]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 264 ms 後第一筆 seq 1；age>50ms：{}
+failed test_p1_16_command_older_than_ttl_before_signing_is_not_executed AssertionError 操作端 1.5 s 前發出的命令（TTL 500 ms）仍被執行，回報 age_ns=[4238289]
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 4 筆 [-1001]..[51]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 1516 ms 後第一筆 seq 2；age>50ms：{}
+failed test_p1_17_benchmark_waits_for_match_before_publishing AssertionError signer 配對前就發佈，遺失 28/80 筆：[0, 1, 2]..[27]
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 17 筆 [63]..[79]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 52 ms 後第一筆 seq 14；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 8.5 ms；100/100 筆 e2e_ns 等於 age_ns
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/100
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 8.5 ms（列 46），最大間隔 411 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_19_benchmark_terminates_despite_loss AssertionError 最後一筆命令後 10 s 仍未結束；CSV 53/80 筆
+     測試架探針混入 CSV [[10, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 26/52
+     CSV 53 筆 [10]..[52]，實際通過 53 筆 [27]..[79]，CSV 編號不在實際通過者 27；最大 e2e 6.1 ms（列 0），最大間隔 52 ms 後第一筆 seq 21；age>50ms：{}
+failed test_p1_20_csv_sequence_identifies_the_command AssertionError CSV 記錄 2..53，實際通過的命令是 61..79
+     測試架探針混入 CSV [[38, 1], [39, 1], [40, 1]]；結果為 OK 的列中，編號對不到實際通過命令者 49/49
+     CSV 52 筆 [2]..[53]，實際通過 19 筆 [61]..[79]，CSV 編號不在實際通過者 52；最大 e2e 2.5 ms（列 17），最大間隔 52 ms 後第一筆 seq 34；age>50ms：{}
+failed test_p1_21_lost_commands_reduce_success_rate AssertionError 送出 100 筆、記錄 99 筆，成功率寫成 100.0%
+failed test_p1_24_sign_ns_is_measured AssertionError 100/100 筆 sign_ns 為 0
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/100
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.3 ms（列 37），最大間隔 53 ms 後第一筆 seq 40；age>50ms：{}
+failed test_p1_28_command_executed_once_with_two_verifiers AssertionError 送出 10 筆命令，/cmd_vel/verified 收到 20 筆
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 20 筆 [0]..[9]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 57 ms 後第一筆 seq 5；age>50ms：{}
+failed test_p1_30_signer_recovers_or_exits_when_key_missing_at_start AssertionError 私鑰恢復 5 s 後，signer 仍存活但不簽章
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+failed test_p1_30_verifier_recovers_or_exits_when_store_missing_at_start AssertionError trust store 恢復 5 s 後，verifier 仍存活但回應 INTERNAL_ERROR
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 624 ms 後第一筆 seq 6；age>50ms：{}
+failed test_p1_31_downstream_is_stopped_or_resumed_after_signer_crash AssertionError signer 死亡後 6 s 沒有重生，也沒有停止命令；最後一筆 linear.x=0.2 angular.z=0.108
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 5 筆 [0]..[0]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 101 ms 後第一筆 seq 4；age>50ms：{}
+failed test_p1_36_signer_warns_or_refuses_loose_private_key AssertionError 0777 的私鑰照常載入，日誌為 'liboqs-python faulthandler is disabled\n'
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+failed test_p1_36_verifier_warns_or_refuses_loose_trust_store AssertionError 0777 的 trust store 照常載入，日誌為 'liboqs-python faulthandler is disabled\n'
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+failed test_p1_40_sigterm_is_a_clean_exit[signer] AssertionError signer 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException']
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}
+failed test_p1_40_sigterm_is_a_clean_exit[verifier] AssertionError verifier 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException']
+     測試架探針混入 CSV []；結果為 OK 的列中，編號對不到實際通過命令者 0/0
+     CSV 0 筆 []..[]，實際通過 0 筆 []..[]，CSV 編號不在實際通過者 0；最大 e2e 0.0 ms（列 -1），最大間隔 0 ms 後第一筆 seq None；age>50ms：{}

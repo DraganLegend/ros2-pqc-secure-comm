@@ -1,0 +1,60 @@
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.9 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.9 ms（列 55），最大間隔 409 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 3.8 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 3.8 ms（列 39），最大間隔 412 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 2.5 ms；68/68 筆 e2e_ns 等於 age_ns
+     CSV 68 筆 [32]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 2.5 ms（列 53），最大間隔 405 ms 後第一筆 seq 12；age>50ms：{}
+passed test_p1_18_e2e_includes_time_before_signing  
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 409.9 ms（列 11），最大間隔 410 ms 後第一筆 seq 12；age>50ms：{'11': 409.9}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 6.7 ms；65/65 筆 e2e_ns 等於 age_ns
+     CSV 65 筆 [0]..[64]，實際通過 65 筆 [35]..[99]，CSV 編號不在實際通過者 35；最大 e2e 6.7 ms（列 18），最大間隔 407 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 6.1 ms；68/68 筆 e2e_ns 等於 age_ns
+     CSV 68 筆 [1]..[68]，實際通過 69 筆 [31]..[99]，CSV 編號不在實際通過者 30；最大 e2e 6.1 ms（列 19），最大間隔 410 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 8.8 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 8.8 ms（列 45），最大間隔 408 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.3 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.3 ms（列 94），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 8.8 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 8.8 ms（列 94），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 7.5 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 7.5 ms（列 0），最大間隔 407 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.0 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.0 ms（列 89），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.0 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.0 ms（列 97），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.6 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.6 ms（列 44），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.1 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.1 ms（列 70），最大間隔 407 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 3.8 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 3.8 ms（列 81），最大間隔 408 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 4.8 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 4.8 ms（列 37），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.2 ms；63/63 筆 e2e_ns 等於 age_ns
+     CSV 63 筆 [0]..[62]，實際通過 63 筆 [37]..[99]，CSV 編號不在實際通過者 37；最大 e2e 5.2 ms（列 55），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.1 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.1 ms（列 88），最大間隔 406 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 7.3 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 7.3 ms（列 21），最大間隔 407 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 3.4 ms；65/65 筆 e2e_ns 等於 age_ns
+     CSV 65 筆 [0]..[64]，實際通過 65 筆 [35]..[99]，CSV 編號不在實際通過者 35；最大 e2e 3.4 ms（列 50），最大間隔 408 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 4.0 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 4.0 ms（列 14），最大間隔 408 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.7 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.7 ms（列 15），最大間隔 408 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.6 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.6 ms（列 34），最大間隔 407 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 4.9 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 4.9 ms（列 60），最大間隔 410 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 4.4 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 4.4 ms（列 43），最大間隔 407 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 5.9 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 5.9 ms（列 33），最大間隔 408 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 6.1 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 6.1 ms（列 18），最大間隔 410 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 3.9 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 3.9 ms（列 41），最大間隔 410 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 9.3 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 9.3 ms（列 19），最大間隔 409 ms 後第一筆 seq 12；age>50ms：{}
+failed test_p1_18_e2e_includes_time_before_signing AssertionError signer 停頓 400 ms，但 e2e_ns 最大只有 3.4 ms；100/100 筆 e2e_ns 等於 age_ns
+     CSV 100 筆 [0]..[99]，實際通過 100 筆 [0]..[99]，CSV 編號不在實際通過者 0；最大 e2e 3.4 ms（列 0），最大間隔 409 ms 後第一筆 seq 12；age>50ms：{}
