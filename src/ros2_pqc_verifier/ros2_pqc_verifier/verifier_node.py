@@ -9,7 +9,7 @@ from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
-from ros2_pqc_crypto.adapters import TwistAdapter
+from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist
 from ros2_pqc_crypto.constants import (
     HASH_SCHEME_SHA256,
     PAYLOAD_SCHEMA_TWIST_V1,
@@ -152,6 +152,9 @@ class VerifierNode(Node):
             elif msg.payload_schema != self._expected_payload_schema:
                 result_code = RESULT_SCHEMA_ERROR
                 reason = f'Unexpected payload_schema: {msg.payload_schema}'
+            elif not is_finite_twist(msg.command):
+                result_code = RESULT_SCHEMA_ERROR
+                reason = 'Command contains NaN or infinity.'
             elif msg.sig_scheme != SIG_SCHEME_ML_DSA_44 or msg.hash_scheme != HASH_SCHEME_SHA256:
                 result_code = RESULT_ALG_UNSUPPORTED
                 reason = (

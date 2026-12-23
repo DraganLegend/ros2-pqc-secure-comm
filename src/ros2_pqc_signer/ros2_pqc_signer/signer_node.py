@@ -19,7 +19,7 @@ from ros2_pqc_crypto.constants import (
 )
 from ros2_pqc_crypto.key_store import load_key_bytes
 from ros2_pqc_crypto.oqs_backend import OqsMlDsa44Backend
-from ros2_pqc_crypto.adapters import TwistAdapter
+from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist
 from ros2_pqc_crypto.timing import attach_signer_timing
 from ros2_pqc_interfaces.msg import SignedTwist
 
@@ -90,6 +90,10 @@ class SignerNode(Node):
             self.get_logger().error(
                 'Unsupported signer configuration; v1 only supports ML-DSA-44 with SHA-256.'
             )
+            return
+
+        if not is_finite_twist(msg):
+            self.get_logger().error('Refusing to sign a command with NaN or infinity.', throttle_duration_sec=1.0)
             return
 
         raw_stamp_ns, self._raw_stamp_ns = self._raw_stamp_ns, None
