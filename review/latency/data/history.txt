@@ -1,0 +1,5 @@
+n=99 缺 sequence=[0] e2e_ns 全等於 age_ns=True
+全部 p50/p95/p99/max     3.269 7.456 116.083 162.747
+去除 sequence 1-4        3.252 6.499 7.451 7.568
+推算 verifier 開始處理時間 = 週期*(seq-1) + age（ms，以 seq 1 簽章時間為 0）
+  seq1=162.7，seq2=165.1，seq3=164.8，seq4=166.6，seq5=203.2，seq6=252.0，seq7=304.1

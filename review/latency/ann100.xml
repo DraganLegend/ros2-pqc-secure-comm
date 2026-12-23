@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 介入實驗：只改 Fast DDS 起始 participant announcement 的週期（預設 5 次、100 ms） -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <participant profile_name="ann" is_default_profile="true">
+    <rtps><builtin><discovery_config><initialAnnouncements>
+      <count>5</count><period><nanosec>100000000</nanosec></period>
+    </initialAnnouncements></discovery_config></builtin></rtps>
+  </participant>
+</profiles>

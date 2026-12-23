@@ -1,0 +1,41 @@
+E1. 出現 e2e > 10 ms 的 run 數，對照 matched（Fisher 雙尾）
+  cold: 5/30 對 matched 0/30，p=0.0522
+  cold_nocrypto: 8/30 對 matched 0/30，p=0.0046
+  cold_precrypto: 13/30 對 matched 0/30，p=0.0000
+  ann100: 14/30 對 matched 0/30，p=0.0000
+  ack70: 6/30 對 matched 0/30，p=0.0237
+  預設設定三組合併 25/90 對 matched 0/30，p=0.0004
+  cold_nocrypto 對 cold，p=0.5321
+E2. runner 看得到的長尾 run，與產品 age_ns 看得到的（>10 ms）
+  cold: e2e 5，age 1，只在 e2e 出現 4
+  cold_1cpu: e2e 20，age 3，只在 e2e 出現 17
+  cold_nocrypto: e2e 8，age 4，只在 e2e 出現 4
+  cold_precrypto: e2e 13，age 5，只在 e2e 出現 8
+  ann100: e2e 14，age 4，只在 e2e 出現 10
+  ack70: e2e 6，age 1，只在 e2e 出現 5
+E3. age 佔真實 e2e 的比例（warm，逐訊息配對）
+  e2e p50=2.359 age p50=1.121 差值 p50=1.223 ms；比例 p50=0.483
+E4. 首筆與其後的密碼運算（ms），每 run 第一筆成功者
+  matched: sign 首筆 p50=0.98 max=1.58，其後 p50=0.19 max=1.54；verify 首筆 p50=0.20 max=0.31，其後 p50=0.10 max=1.15
+  cold: sign 首筆 p50=0.91 max=3.17，其後 p50=0.18 max=0.47；verify 首筆 p50=0.17 max=0.28，其後 p50=0.10 max=0.27
+  cold_precrypto: sign 首筆 p50=0.15 max=0.58，其後 p50=0.18 max=0.58；verify 首筆 p50=0.09 max=0.16，其後 p50=0.10 max=0.44
+  warm: sign 首筆 p50=0.19 max=0.39，其後 p50=0.17 max=0.47；verify 首筆 p50=0.11 max=0.14，其後 p50=0.09 max=0.28
+E5. 產品 verify_ns 對照純 backend.verify（warm）
+  verify_ns p50=0.365，backend.verify p50=0.095 ms
+E6. signer sequence 與 runner 編號不同的訊息（product 啟動方式的各條件）
+  cold: 2/30 次執行錯位，78/1198 筆
+  cold_nocrypto: 2/30 次執行錯位，78/1198 筆
+  cold_precrypto: 3/30 次執行錯位，117/1197 筆
+  cold_1cpu: 30/30 次執行錯位，1162/1162 筆
+  cold_burn8: 24/30 次執行錯位，906/1146 筆
+  ann100: 2/30 次執行錯位，78/1198 筆
+  ack70: 0/30 次執行錯位，0/1200 筆
+E7. 任一段遺失的 run 數（這類 run 在未修改的 latency_runner 會卡住）
+  cold: 4/30
+  cold_1cpu: 30/30
+  cold_burn8: 30/30
+  ann100: 8/30
+  ack70: 3/30
+  matched: 0/30
+  warm: 0/10
+  warm_burn8: 0/10

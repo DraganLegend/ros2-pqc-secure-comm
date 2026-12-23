@@ -1,0 +1,11 @@
+latency_runner exit=124（124 = 14 s 逾時；100 筆 / 20 Hz 應約 5 s 結束）
+CSV 筆數=70/100
+首兩列：
+81a839b1cc6b,app_sig,0,0,435199,4815380,4815380,0
+81a839b1cc6b,app_sig,1,0,388008,1113245,1113245,0
+末列：
+81a839b1cc6b,app_sig,69,0,383103,1340586,1340586,0
+收到的一則 SignedTwist：sequence 與 runner 寫入 linear.x 的編號
+  linear:
+    x: 30.0
+sequence: 0
