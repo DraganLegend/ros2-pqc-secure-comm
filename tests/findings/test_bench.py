@@ -42,7 +42,7 @@ def drain(rig, r, count):
     """等到 runner 結束，或命令流停止 1.5 s。整段都沒有命令被簽出時回傳 False。"""
     def idle():
         return not r.alive() or (rig.signed_t and time.monotonic() - rig.signed_t[-1] > 1.5)
-    ok = rig.until(idle, count / RATE + 8)
+    ok = rig.until(idle, count / RATE + 12)
     rig.spin(0.3)
     return ok and bool(rig.signed)
 
@@ -52,8 +52,27 @@ def rows(path):
 
 
 def commands(rig):
-    """實際通過驗證的命令編號（runner 寫在 linear.x）。"""
-    return sorted(int(m.linear.x) for m in rig.verified)
+    """實際通過驗證的命令編號（runner 寫在 linear.x）。負數是量測前的探針，不屬於量測。"""
+    return sorted(int(m.linear.x) for m in rig.verified if m.linear.x >= 0)
+
+
+def signed_commands(rig):
+    return {int(m.command.linear.x) for m in rig.signed if m.command.linear.x >= 0}
+
+
+def lose_some(rig, count=100):
+    """量測中途暫停 signer 1 s，讓 raw 佇列（深度 10）溢位而遺失，與啟動時序（P1-17）無關。"""
+    s = start_nodes(rig)
+    r, out = start_runner(rig, count)
+    need(rig.until(lambda: len(signed_commands(rig)) >= 12, 40), '命令流未開始')
+    s.send(signal.SIGSTOP)
+    rig.spin(1.0)                         # 20 筆命令，超過佇列深度
+    s.send(signal.SIGCONT)
+    need(drain(rig, r, count), '命令流沒有停止')
+    first = min(signed_commands(rig))
+    lost = sorted(set(range(first, count)) - set(commands(rig)))
+    need(lost, '停頓 1 s 沒有造成中途遺失')
+    return r, out, lost
 
 
 def clean_run(rig, count=40):
@@ -76,21 +95,20 @@ def clean_run(rig, count=40):
 def test_p1_17_benchmark_waits_for_match_before_publishing(rig):
     r, _ = runner_first(rig)
     need(drain(rig, r, 80), '命令流未開始或沒有停止')
-    got = {int(m.command.linear.x) for m in rig.signed}
+    got = signed_commands(rig)
     lost = sorted(set(range(80)) - got)
     assert lost == [], f'signer 配對前就發佈，遺失 {len(lost)}/80 筆：{lost[:3]}..{lost[-1:]}'
 
 
 def test_control_p1_17_nodes_first(rig):
     clean_run(rig)
-    assert {int(m.command.linear.x) for m in rig.signed} == set(range(40))
+    assert signed_commands(rig) == set(range(40))
 
 
 def test_p1_19_benchmark_terminates_despite_loss(rig):
-    r, out = runner_first(rig)
-    need(drain(rig, r, 80), '命令流未開始或沒有停止')
+    r, out, lost = lose_some(rig)
     ended = rig.until(lambda: not r.alive(), 10)
-    assert ended, f'最後一筆命令後 10 s 仍未結束；CSV {len(rows(out))}/80 筆'
+    assert ended, f'遺失 {len(lost)} 筆，最後一筆命令後 10 s 仍未結束；CSV {len(rows(out))}/100 筆'
 
 
 def test_control_p1_19_terminates_without_loss(rig):
@@ -99,13 +117,14 @@ def test_control_p1_19_terminates_without_loss(rig):
 
 
 def test_p1_20_csv_sequence_identifies_the_command(rig):
-    r, out = runner_first(rig)
-    need(drain(rig, r, 80), '命令流未開始或沒有停止')
+    r, out, _ = lose_some(rig)
     if r.alive():
         r.kill(signal.SIGINT)
-    seqs, real = sorted(int(x['sequence']) for x in rows(out)), commands(rig)
+    seqs = sorted(int(x['sequence']) for x in rows(out) if x['result_code'] == '0')
+    real = commands(rig)
     need(real, '沒有命令通過')
-    assert seqs == real, f'CSV 記錄 {seqs[0]}..{seqs[-1]}，實際通過的命令是 {real[0]}..{real[-1]}'
+    wrong = sorted(set(seqs) ^ set(real))
+    assert seqs == real, f'CSV 的 OK 編號與實際通過的命令有 {len(wrong)} 個不同：{wrong[:3]}..{wrong[-1:]}'
 
 
 def test_control_p1_20_without_loss(rig):
@@ -118,7 +137,7 @@ def test_control_p1_20_without_loss(rig):
 def run_with_signer_stall(rig, stall):
     s = start_nodes(rig)
     r, out = start_runner(rig, 100)            # 夠長，啟動遺失（P1-17）後仍有足夠樣本
-    need(rig.until(lambda: len(rig.signed) >= 12, 20), '命令流未開始')
+    need(rig.until(lambda: len(signed_commands(rig)) >= 12, 40), '命令流未開始')
     if stall:
         s.send(signal.SIGSTOP)
         rig.spin(stall)
@@ -135,7 +154,8 @@ def test_p1_18_e2e_includes_time_before_signing(rig):
     need(gap > 0.35, f'注入的停頓沒有生效：{gap:.3f} s')
     top = max(int(x['e2e_ns']) for x in data) / 1e6
     same = sum(x['e2e_ns'] == x['age_ns'] for x in data)
-    assert top >= 300, f'signer 停頓 400 ms，但 e2e_ns 最大只有 {top:.1f} ms；{same}/{len(data)} 筆 e2e_ns 等於 age_ns'
+    assert same < len(data), f'{same}/{len(data)} 筆 e2e_ns 就是 age_ns，不含簽章前的時間'
+    assert top >= 300, f'signer 停頓 400 ms，但 e2e_ns 最大只有 {top:.1f} ms'
 
 
 def test_control_p1_18_no_stall(rig):

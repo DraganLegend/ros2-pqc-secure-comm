@@ -67,11 +67,24 @@ def run_session(rig):
     return s, v
 
 
+def verifier_hears_signer(rig):
+    """signer_up 只證明測試節點看得到新 signer。這裡再等 verifier 對新 signer 的命令回覆 event，不論結果。"""
+    n, end = len(rig.events), time.monotonic() + 20
+    while len(rig.events) == n:
+        need(time.monotonic() < end, 'verifier 沒有收到新 signer 的任何訊息')
+        rig.warm -= 1
+        rig.raw.publish(twist(rig.warm))
+        rig.spin(0.05)
+    rig.spin(0.3)
+
+
 def test_p1_02_commands_accepted_after_signer_restart(rig):
     s, _ = run_session(rig)
     s.kill()
+    rig.spin(0.3)                        # 舊 signer 的 event 先收完
     rig.signer()
     rig.signer_up()
+    verifier_hears_signer(rig)
     n = send_ten(rig, 2000)
     assert n == 10, f'signer 重啟後 10 筆合法命令只有 {n} 筆被執行，最後 reason：{rig.events[-1].reason}'
 
@@ -84,6 +97,7 @@ def test_control_p1_02_both_restarted(rig):
     rig.verifier_up()
     rig.signer()
     rig.signer_up()
+    verifier_hears_signer(rig)
     assert send_ten(rig, 2000) == 10
 
 
