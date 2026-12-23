@@ -73,12 +73,17 @@ When clocks disagree, a node cannot tell a new command from an old one that was 
 | Situation | Stopped for | Recovery |
 |---|---|---|
 | Commander clock slow by more than `ttl_ms` | until synchronized | correct the commander clock |
-| Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, then restart the verifier. If `clock_state_path` is set, delete that file first |
+| Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, then restart the verifier. If `clock_state_path` is set, delete that file first. If the signer runs on the same host, restart **only the verifier**; after a full reboot use a new `key_id` |
 | Signer clock D seconds ahead | until synchronized | correct the clock; do not restart the signer |
 | Signer clock D seconds ahead, corrected, then signer restarted | about D seconds | use a new `key_id` and remove the old one from the trust store. This is the safest way |
 
 Restarting the verifier also ends the last kind of stop, but it forgets used sequences. Commands recorded while the signer was
-ahead could then run once their time comes, so change the `key_id` if that is a concern.
+ahead could then run once their time comes, so change the `key_id` if that is a concern. The same applies when signer and verifier share a host whose clock ran ahead for a
+while: if both restart, commands recorded during that time may run.
+
+When the verifier clock is D seconds behind, normal commands look like they come from the future. The log then says the signer
+is ahead, but the verifier clock may be the slow one, so check both. If a host that has not synchronized after boot receives a
+replayed old recording, normal commands stop until it synchronizes.
 
 ### Namespace
 

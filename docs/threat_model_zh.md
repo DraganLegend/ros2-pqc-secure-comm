@@ -71,12 +71,15 @@ Signer 會丟棄在 DDS 與佇列中停留超過 `ttl_ms` 的 raw 命令，依�
 | 情況 | 停擺多久 | 復原方式 |
 |---|---|---|
 | commander 時鐘慢超過 `ttl_ms` | 直到對時 | 校正 commander 的時鐘 |
-| verifier 時鐘倒退 D 秒，包含「短暫超前 D 秒後校正」 | 約 D 秒 | 確認時鐘正確後重啟 verifier。有設定 `clock_state_path` 時，要先刪除該檔案 |
+| verifier 時鐘倒退 D 秒，包含「短暫超前 D 秒後校正」 | 約 D 秒 | 確認時鐘正確後重啟 verifier。有設定 `clock_state_path` 時，要先刪除該檔案。與 signer 同機時**只重啟 verifier**；整機重開過就改用新的 `key_id` |
 | signer 時鐘超前 D 秒 | 直到對時 | 校正時鐘；signer 不必重啟，也請不要重啟 |
 | signer 時鐘超前 D 秒，校正後又重啟 signer | 約 D 秒 | 改用新的 `key_id`，並從 trust store 移除舊的。這是最安全的做法 |
 
 重啟 verifier 也能解除最後一種停擺，但它會忘記用過的 sequence。若有人錄下超前期間簽的命令，時間到了就能執行，
-所以有這種疑慮時請換 `key_id`。
+所以有這種疑慮時請換 `key_id`。signer 與 verifier 同機、時鐘曾短暫超前時也一樣：兩端都重啟，超前期間錄下的命令就可能執行。
+
+verifier 的時鐘落後 D 秒時，正常命令看起來都像來自未來。此時日誌會寫 signer 超前，但也可能是 verifier 自己的時鐘落後，
+請兩邊都檢查。開機後尚未對時的主機若收到重送的舊錄音，正常命令會停擺到對時為止。
 
 ### Namespace
 
