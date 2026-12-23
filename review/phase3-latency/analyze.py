@@ -313,7 +313,7 @@ def floor(runs):
 
 
 def main():
-    warnings.filterwarnings('ignore', 'All-NaN')
+    warnings.filterwarnings('ignore', category=RuntimeWarning)  # 空組顯示為 nan
     runs = load(sys.argv[1])
     for step in (integrity, percentiles, segments, overhead, contrasts, tail, scheduling, cold, floor):
         try:

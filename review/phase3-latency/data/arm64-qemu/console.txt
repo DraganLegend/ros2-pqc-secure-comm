@@ -1,0 +1,128 @@
+Starting >>> ros2_pqc_interfaces
+Starting >>> ros2_pqc_crypto
+Starting >>> ros2_pqc_demo
+Finished <<< ros2_pqc_demo [11.6s]
+Finished <<< ros2_pqc_crypto [11.8s]
+[Processing: ros2_pqc_interfaces]
+[Processing: ros2_pqc_interfaces]
+Finished <<< ros2_pqc_interfaces [1min 15s]
+Starting >>> ros2_pqc_bench
+Starting >>> ros2_pqc_signer
+Starting >>> ros2_pqc_verifier
+Finished <<< ros2_pqc_bench [16.2s]
+Finished <<< ros2_pqc_signer [16.7s]
+Finished <<< ros2_pqc_verifier [16.7s]
+Starting >>> ros2_pqc_bringup
+Finished <<< ros2_pqc_bringup [13.0s]
+
+Summary: 7 packages finished [1min 46s]
+Starting >>> ros2_pqc_crypto
+Starting >>> ros2_pqc_interfaces
+Starting >>> ros2_pqc_demo
+Finished <<< ros2_pqc_crypto [11.6s]
+Finished <<< ros2_pqc_demo [13.0s]
+[Processing: ros2_pqc_interfaces]
+[Processing: ros2_pqc_interfaces]
+Finished <<< ros2_pqc_interfaces [1min 15s]
+Starting >>> ros2_pqc_bench
+Starting >>> ros2_pqc_signer
+Starting >>> ros2_pqc_verifier
+Finished <<< ros2_pqc_verifier [13.4s]
+Finished <<< ros2_pqc_bench [13.7s]
+Finished <<< ros2_pqc_signer [13.9s]
+Starting >>> ros2_pqc_bringup
+Finished <<< ros2_pqc_bringup [12.4s]
+
+Summary: 7 packages finished [1min 43s]
+liboqs-python faulthandler is disabled
+/usr/local/lib/python3.10/dist-packages/oqs/__init__.py:1: UserWarning: liboqs version (major, minor) 0.14.0 differs from liboqs-python version 0.17.1-dev
+  from oqs.oqs import (
+wrote private key: /ros2_ws/src/keys/signer/mldsa44_private.key
+wrote public key: /ros2_ws/src/keys/trust/demo_source_mldsa44_pub.key
+wrote trust store: /ros2_ws/src/keys/trust/trust_store.yaml
+Starting >>> ros2_pqc_crypto
+Starting >>> ros2_pqc_interfaces
+Starting >>> ros2_pqc_demo
+Finished <<< ros2_pqc_interfaces [3.46s]
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0
+cachedir: /ws_new/build/ros2_pqc_crypto/.pytest_cache
+rootdir: /ws_new/src/ros2_pqc_crypto
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collected 12 items
+
+test/test_crypto_core.py ....                                            [ 33%]
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0
+cachedir: /ws_new/build/ros2_pqc_demo/.pytest_cache
+rootdir: /ws_new/src/ros2_pqc_demo
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collected 0 items
+
+---------- generated xml file: /ws_new/build/ros2_pqc_demo/pytest.xml ----------
+============================ no tests ran in 0.10s =============================
+Finished <<< ros2_pqc_demo [6.39s]
+test/test_timing.py ........                                             [100%]
+
+--------- generated xml file: /ws_new/build/ros2_pqc_crypto/pytest.xml ---------
+============================== 12 passed in 3.02s ==============================
+Finished <<< ros2_pqc_crypto [7.26s]
+Starting >>> ros2_pqc_bench
+Starting >>> ros2_pqc_signer
+Starting >>> ros2_pqc_verifier
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0
+cachedir: /ws_new/build/ros2_pqc_bench/.pytest_cache
+rootdir: /ws_new/src/ros2_pqc_bench
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collected 0 items
+
+--------- generated xml file: /ws_new/build/ros2_pqc_bench/pytest.xml ----------
+============================ no tests ran in 0.11s =============================
+Finished <<< ros2_pqc_bench [6.41s]
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0
+cachedir: /ws_new/build/ros2_pqc_verifier/.pytest_cache
+rootdir: /ws_new/src/ros2_pqc_verifier
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collected 0 items
+
+-------- generated xml file: /ws_new/build/ros2_pqc_verifier/pytest.xml --------
+============================ no tests ran in 0.11s =============================
+Finished <<< ros2_pqc_verifier [6.95s]
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0
+cachedir: /ws_new/build/ros2_pqc_signer/.pytest_cache
+rootdir: /ws_new/src/ros2_pqc_signer
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collected 0 items
+
+--------- generated xml file: /ws_new/build/ros2_pqc_signer/pytest.xml ---------
+============================ no tests ran in 0.12s =============================
+Finished <<< ros2_pqc_signer [9.21s]
+Starting >>> ros2_pqc_bringup
+Finished <<< ros2_pqc_bringup [0.35s]
+
+Summary: 7 packages finished [19.8s]
+Summary: 12 tests, 0 errors, 0 failures, 0 skipped
+Linux 6.18.44-fc-v5705 aarch64
+4
+model name	: ARMv8 Processor rev 0 (v8l)
+numpy 1.21.5
+94b421ebb82405c843dba4e9aa521a56ee5a333d
+ros-humble-fastrtps	2.6.12-1jammy.20261027.203845
+ros-humble-rclpy	3.3.22-1jammy.20261106.154437
+ros-humble-rmw-fastrtps-cpp	6.2.11-1jammy.20261106.151223
+13:50:29 ovh_on.0 20s sigkill=0
+13:50:42 base.0 13s sigkill=0
+MATRIX DONE
+/p3/analyze.py:187: RuntimeWarning: Mean of empty slice.
+  return f'{x.mean():+8.4f} [{x.mean() - half:+8.4f}, {x.mean() + half:+8.4f}]'
+/usr/lib/python3/dist-packages/numpy/core/_methods.py:189: RuntimeWarning: invalid value encountered in double_scalars
+  ret = ret.dtype.type(ret / rcount)
+完成：結果在 stats.txt
+[phase3] /tmp/claude-0/-home-user/d25a2f15-783e-5142-add5-080541a58b6a/scratchpad/qemu-quick/stats.txt
+
+real	4m49.111s
+user	0m0.081s
+sys	0m0.051s

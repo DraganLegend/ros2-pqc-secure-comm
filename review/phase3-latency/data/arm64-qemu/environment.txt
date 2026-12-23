@@ -1,0 +1,8 @@
+Linux 6.18.44-fc-v5705 aarch64
+4
+model name	: ARMv8 Processor rev 0 (v8l)
+numpy 1.21.5
+94b421ebb82405c843dba4e9aa521a56ee5a333d
+ros-humble-fastrtps	2.6.12-1jammy.20261027.203845
+ros-humble-rclpy	3.3.22-1jammy.20261106.154437
+ros-humble-rmw-fastrtps-cpp	6.2.11-1jammy.20261106.151223
