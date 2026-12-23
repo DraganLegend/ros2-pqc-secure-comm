@@ -102,6 +102,17 @@ def test_signer_records_ordered_stages_and_passes_calls_through(monkeypatch, tmp
         assert stages == sorted(stages) and stages[0] > 0
 
 
+def test_signer_records_survive_large_and_sparse_sequences(monkeypatch, tmp_path) -> None:
+    monkeypatch.setenv(timing.TIMING_DIR_ENV, str(tmp_path))
+    node = _signer()
+    timing.attach_signer_timing(node)
+    for sequence in (10**18, 10**18 + 5_000_000):
+        node._sequence = sequence
+        node._subscription.callback(_twist(1.0))
+    records = timing.read_records(tmp_path / 'signer.bin', timing.SIGNER_FIELDS)
+    assert [r['sequence'] for r in records] == [10**18, 10**18 + 5_000_000]
+
+
 def test_failed_sign_still_raises_and_has_no_publish_stage(monkeypatch, tmp_path) -> None:
     monkeypatch.setenv(timing.TIMING_DIR_ENV, str(tmp_path))
     node = _signer(sign_result=ValueError('boom'))

@@ -121,25 +121,36 @@ def _attach_signer(node, directory: Path) -> None:
     if node._backend is None or node._private_key is None:
         raise RuntimeError('signer backend is not initialized')
     recorder = _Recorder(directory / 'signer.bin', SIGNER_FIELDS)
+    # Slots are counted here: signer sequence numbers start at the current time and
+    # are not contiguous, so they cannot serve as a file position.
     slot = [0]
+    published = [False]
 
-    # The first store happens before publish, so a reader that has seen the
-    # resulting message can rely on the sign stage being present.
-    recorder.wrap(node._adapter, 'build_canonical_bytes', 'encode')
+    def before_publish(_msg) -> None:
+        # Stored before publish, so a reader that has seen the resulting message
+        # can rely on the sign stage being present.
+        recorder.store(slot[0])
+        published[0] = True
+
+    recorder.wrap(
+        node._adapter, 'build_canonical_bytes', 'encode',
+        before=lambda *_args, sequence, **_kwargs: recorder.set('sequence', sequence),
+    )
     recorder.wrap(node._backend, 'sign', 'sign')
-    recorder.wrap(node._publisher, 'publish', 'publish', before=lambda _msg: recorder.store(slot[0]))
+    recorder.wrap(node._publisher, 'publish', 'publish', before=before_publish)
     original = node._subscription.callback
 
     def callback(msg) -> None:
         begin = time.perf_counter_ns()
         recorder.clear()
-        slot[0] = node._sequence
+        published[0] = False
         recorder.set('callback_begin', begin)
-        recorder.set('sequence', node._sequence)
         recorder.set('tag', msg.linear.x)
         original(msg)
-        recorder.set('callback_end', time.perf_counter_ns())
-        recorder.store(slot[0])
+        if published[0]:
+            recorder.set('callback_end', time.perf_counter_ns())
+            recorder.store(slot[0])
+            slot[0] += 1
 
     node._subscription.callback = callback
 
@@ -175,25 +186,30 @@ def _attach_verifier(node, directory: Path) -> None:
 
 
 def _attach_runner(node, directory: Path) -> None:
-    """Fill the CSV ``sign_ns`` column from the signer's records (app_sig mode)."""
+    """Fill the CSV ``sign_ns`` column from the signer's records (app_sig mode).
+
+    Rows are matched by ``tag``, the runner's own command number.
+    """
     if node._mode != 'app_sig':
         return
     layout = _layout(SIGNER_FIELDS)
-    begin, end = SIGNER_FIELDS.index('sign_begin'), SIGNER_FIELDS.index('sign_end')
+    tag, begin, end = (SIGNER_FIELDS.index(name) for name in ('tag', 'sign_begin', 'sign_end'))
     original = node._write_result
     source: list = []
+    durations: dict = {}
+    position = [0]
 
-    def sign_ns(sequence: int):
+    def sign_ns(command: int):
         if not source:
             with (directory / 'signer.bin').open('rb') as handle:
                 source.append(mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ))
-        offset = sequence * layout.size
-        if not 0 <= offset <= len(source[0]) - layout.size:
-            return ''
-        record = layout.unpack_from(source[0], offset)
-        if not record[0] or record[1] != sequence or not record[end]:
-            return ''
-        return record[end] - record[begin]
+        while position[0] <= len(source[0]) - layout.size:
+            record = layout.unpack_from(source[0], position[0])
+            if not record[0]:
+                break
+            durations[record[tag]] = record[end] - record[begin]
+            position[0] += layout.size
+        return durations.pop(command, '')
 
     def write_result(**row) -> None:
         try:
