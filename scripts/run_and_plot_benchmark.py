@@ -55,7 +55,7 @@ def remove_stale_csv(path: Path) -> None:
         path.unlink()
 
 
-def load_csv(path: Path, expected_mode: str) -> pd.DataFrame:
+def load_csv(path: Path, expected_mode: str, count: int) -> pd.DataFrame:
     log(f'Loading CSV: {path}')
     if not path.exists():
         raise BenchmarkError(f'Missing CSV: {path}')
@@ -69,6 +69,11 @@ def load_csv(path: Path, expected_mode: str) -> pd.DataFrame:
 
     if frame.empty:
         raise BenchmarkError(f'CSV has no benchmark rows: {path}')
+
+    if len(frame) > count:
+        raise BenchmarkError(
+            f'CSV has {len(frame)} rows but --count is {count}; pass the number of commands sent: {path}'
+        )
 
     missing = REQUIRED_COLUMNS.difference(frame.columns)
     if missing:
@@ -210,34 +215,34 @@ def plot_latency_cdf(app_sig: pd.DataFrame, output_path: Path) -> None:
     log(f'Saved: {output_path}')
 
 
-def plot_success_rate(app_sig: pd.DataFrame, output_path: Path) -> None:
+def plot_success_rate(app_sig: pd.DataFrame, sent: int, output_path: Path) -> None:
     log('Generating verification success-rate chart')
-    total = len(app_sig)
-    if total == 0:
-        save_no_data_plot(output_path, 'Verification Success Rate', 'No app_sig rows available')
+    if sent == 0:
+        save_no_data_plot(output_path, 'Verification Success Rate', 'No app_sig commands sent')
         return
 
     ok_count = int((app_sig['result_code'] == RESULT_OK).sum())
-    fail_count = total - ok_count
-    ok_rate = ok_count / total * 100.0
+    fail_count = len(app_sig) - ok_count
+    lost_count = sent - len(app_sig)
+    ok_rate = ok_count / sent * 100.0
 
     fig, ax = plt.subplots(figsize=(8, 2.6))
     ax.barh(['Verification success'], [ok_rate], color='#16a34a', edgecolor='#475569', linewidth=1)
     ax.text(
         min(ok_rate + 2, 98),
         0,
-        f'{ok_rate:.1f}% ({ok_count}/{total})',
+        f'{ok_rate:.1f}% ({ok_count}/{sent})',
         ha='right' if ok_rate > 96 else 'left',
         va='center',
         fontsize=12,
         fontweight='bold',
         color='#0f172a',
     )
-    if fail_count:
+    if fail_count or lost_count:
         ax.text(
             0.01,
             0.12,
-            f'Non-OK results: {fail_count}/{total}',
+            f'Non-OK results: {fail_count}/{sent}, lost: {lost_count}/{sent}',
             transform=ax.transAxes,
             ha='left',
             va='bottom',
@@ -246,7 +251,7 @@ def plot_success_rate(app_sig: pd.DataFrame, output_path: Path) -> None:
         )
 
     ax.set_title('Verification Success Rate')
-    ax.set_xlabel('Share of app_sig samples (%)')
+    ax.set_xlabel('Share of app_sig commands sent (%)')
     ax.set_xlim(0, 100)
     ax.grid(axis='x', color='#e2e8f0', linewidth=0.8)
     ax.spines['left'].set_visible(False)
@@ -258,7 +263,7 @@ def plot_success_rate(app_sig: pd.DataFrame, output_path: Path) -> None:
     log(f'Saved: {output_path}')
 
 
-def summarize_mode(mode: str, frame: pd.DataFrame) -> dict[str, object]:
+def summarize_mode(mode: str, frame: pd.DataFrame, sent: int) -> dict[str, object]:
     values = positive_latency(frame)
     total = len(frame)
     ok_count = int((frame['result_code'] == RESULT_OK).sum())
@@ -269,15 +274,17 @@ def summarize_mode(mode: str, frame: pd.DataFrame) -> dict[str, object]:
         'p95_ms': values.quantile(0.95),
         'p99_ms': values.quantile(0.99),
         'max_ms': values.max(),
-        'success_rate': ok_count / total * 100.0 if total else 0.0,
+        # Commands that never came back are failures too, so divide by the number sent.
+        'success_rate': ok_count / sent * 100.0 if sent else 0.0,
+        'lost': sent - total,
     }
 
 
-def build_summary(plain: pd.DataFrame, app_sig: pd.DataFrame) -> pd.DataFrame:
+def build_summary(plain: pd.DataFrame, app_sig: pd.DataFrame, sent: int) -> pd.DataFrame:
     return pd.DataFrame(
         [
-            summarize_mode('plain', plain),
-            summarize_mode('app_sig', app_sig),
+            summarize_mode('plain', plain, sent),
+            summarize_mode('app_sig', app_sig, sent),
         ]
     )
 
@@ -290,19 +297,19 @@ def print_summary(summary: pd.DataFrame) -> None:
     print(display.to_string(index=False), flush=True)
 
 
-def save_summary_markdown(summary: pd.DataFrame, output_path: Path) -> None:
+def save_summary_markdown(summary: pd.DataFrame, sent: int, output_path: Path) -> None:
     lines = [
         '# Benchmark Summary',
         '',
         'Units: milliseconds.',
         '',
-        '| mode | samples | p50_ms | p95_ms | p99_ms | max_ms | success_rate |',
-        '| --- | ---: | ---: | ---: | ---: | ---: | ---: |',
+        '| mode | samples | p50_ms | p95_ms | p99_ms | max_ms | success_rate | lost |',
+        '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
     ]
     for row in summary.to_dict('records'):
         lines.append(
             '| {mode} | {samples} | {p50_ms:.3f} | {p95_ms:.3f} | {p99_ms:.3f} | '
-            '{max_ms:.3f} | {success_rate:.1f}% |'.format(**row)
+            '{max_ms:.3f} | {success_rate:.1f}% | {lost} |'.format(**row)
         )
     app_sig = summary.loc[summary['mode'] == 'app_sig'].iloc[0]
     lines.extend(
@@ -310,8 +317,8 @@ def save_summary_markdown(summary: pd.DataFrame, output_path: Path) -> None:
             '',
             'Verification success rate: {:.1f}% ({}/{})'.format(
                 app_sig['success_rate'],
-                int(round(app_sig['samples'] * app_sig['success_rate'] / 100.0)),
-                int(app_sig['samples']),
+                int(round(sent * app_sig['success_rate'] / 100.0)),
+                sent,
             ),
             '',
             (
@@ -335,7 +342,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description='Run ROS 2 PQC benchmarks and generate latency plots.'
     )
-    parser.add_argument('--count', type=int, default=100)
+    parser.add_argument('--count', type=int, default=100, help='Commands sent per mode.')
     parser.add_argument('--rate-hz', type=float, default=20.0)
     parser.add_argument('--plain-csv', type=Path, default=Path('/tmp/plain.csv'))
     parser.add_argument('--app-sig-csv', type=Path, default=Path('/tmp/app_sig.csv'))
@@ -394,14 +401,14 @@ def main() -> int:
                 ]
             )
 
-        plain = load_csv(plain_csv, 'plain')
-        app_sig = load_csv(app_sig_csv, 'app_sig')
+        plain = load_csv(plain_csv, 'plain', args.count)
+        app_sig = load_csv(app_sig_csv, 'app_sig', args.count)
         combined = pd.concat([plain, app_sig], ignore_index=True)
         log(f'Loaded {len(combined)} samples: plain={len(plain)}, app_sig={len(app_sig)}')
 
-        summary = build_summary(plain, app_sig)
+        summary = build_summary(plain, app_sig, args.count)
         print_summary(summary)
-        save_summary_markdown(summary, summary_md)
+        save_summary_markdown(summary, args.count, summary_md)
         plot_latency_box(
             plain,
             app_sig,
@@ -418,7 +425,7 @@ def main() -> int:
             note='Zoomed view improves readability of the main distribution.',
         )
         plot_latency_cdf(app_sig, latency_cdf)
-        plot_success_rate(app_sig, success_rate)
+        plot_success_rate(app_sig, args.count, success_rate)
         log('Benchmark pipeline complete')
         return 0
     except BenchmarkError as exc:
