@@ -6,6 +6,7 @@ import time
 import rclpy
 from geometry_msgs.msg import Twist
 from rcl_interfaces.msg import SetParametersResult
+from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -106,6 +107,11 @@ class VerifierNode(Node):
             '/pqc/verify_event',
             event_qos,
         )
+        self._trust_store_error = ''
+        # Wall and simulated time may stop or jump; the check must keep running.
+        self._housekeeping_timer = self.create_timer(
+            1.0, self._reload_trust_store, clock=Clock(clock_type=ClockType.STEADY_TIME)
+        )
         self.add_on_set_parameters_callback(self._reject_parameter_changes)
         attach_verifier_timing(self)
 
@@ -113,6 +119,20 @@ class VerifierNode(Node):
     def _reject_parameter_changes(_parameters) -> SetParametersResult:
         """Parameters are read once at startup; use_sim_time would also bypass the TTL."""
         return SetParametersResult(successful=False, reason='Parameters are fixed at startup; restart the node.')
+
+    def _reload_trust_store(self) -> None:
+        if self._trust_store is None:
+            return
+        try:
+            reloaded = self._trust_store.reload_if_changed()
+        except Exception as exc:
+            if str(exc) != self._trust_store_error:
+                self._trust_store_error = str(exc)
+                self.get_logger().error(f'Trust store is unusable, no key is trusted: {exc}')
+            return
+        self._trust_store_error = ''
+        if reloaded:
+            self.get_logger().info('Trust store reloaded.')
 
     def _check_clock_step(self, now_ns: int) -> None:
         """After a backward clock step, refuse everything signed before the step.

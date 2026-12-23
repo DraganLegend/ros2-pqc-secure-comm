@@ -48,10 +48,31 @@ class TrustedKey:
 class TrustStore:
     def __init__(self, keys: Dict[Tuple[str, str], TrustedKey]) -> None:
         self._keys = keys
+        self._path: Optional[Path] = None
+        self._version: Optional[tuple] = None
 
     @classmethod
     def from_file(cls, trust_store_path: str | Path) -> 'TrustStore':
-        store_path = Path(trust_store_path).expanduser()
+        store = cls({})
+        store._path = Path(trust_store_path).expanduser()
+        store.reload_if_changed()
+        return store
+
+    def reload_if_changed(self) -> bool:
+        """Pick up edits to the store file. Returns True if it was loaded again.
+
+        No key is trusted while the file is missing or invalid; the next call retries.
+        """
+        version = _file_version(self._path)
+        if version is not None and version == self._version:
+            return False
+        self._keys, self._version = {}, None
+        self._keys = self._parse(self._path)
+        self._version = version
+        return True
+
+    @staticmethod
+    def _parse(store_path: Path) -> Dict[Tuple[str, str], TrustedKey]:
         if not store_path.is_file():
             raise KeyStoreError(f'Trust store does not exist: {store_path}')
 
@@ -97,7 +118,7 @@ class TrustStore:
                 enabled=enabled,
             )
 
-        return cls(keys)
+        return keys
 
     def get_public_key(
         self,
@@ -110,6 +131,14 @@ class TrustStore:
         if entry is None or not entry.enabled or entry.sig_scheme != sig_scheme:
             return None
         return load_key_bytes(entry.public_key_path)
+
+
+def _file_version(path: Path) -> Optional[tuple]:
+    try:
+        info = path.stat()
+    except OSError:
+        return None
+    return info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
 def _reject_unknown_fields(mapping: dict, allowed: set, label: str) -> None:

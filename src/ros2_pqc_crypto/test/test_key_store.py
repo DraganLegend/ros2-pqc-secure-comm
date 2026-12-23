@@ -43,3 +43,26 @@ def test_enabled_must_be_explicit(tmp_path) -> None:
     assert _key(TrustStore.from_file(_write(tmp_path, 'trusted_keys:\n' + ENTRY))) is None
     path = _write(tmp_path, 'trusted_keys:\n' + ENTRY + '  enabled: true\n')
     assert _key(TrustStore.from_file(path)) == b'public-key'
+
+
+def test_reload_applies_edits_and_fails_closed(tmp_path) -> None:
+    enabled = 'trusted_keys:\n' + ENTRY + '  enabled: true\n'
+    path = _write(tmp_path, enabled)
+    store = TrustStore.from_file(path)
+    assert not store.reload_if_changed()
+
+    path.write_text(enabled.replace('true', 'false'), encoding='utf-8')
+    assert store.reload_if_changed() and _key(store) is None
+
+    path.write_text(enabled, encoding='utf-8')
+    assert store.reload_if_changed() and _key(store) == b'public-key'
+
+    for breakage in (lambda: path.write_text('trusted_keys: [', encoding='utf-8'), path.unlink):
+        breakage()
+        for _ in range(2):
+            with pytest.raises(KeyStoreError):
+                store.reload_if_changed()
+            assert _key(store) is None
+
+    path.write_text(enabled, encoding='utf-8')
+    assert store.reload_if_changed() and _key(store) == b'public-key'
