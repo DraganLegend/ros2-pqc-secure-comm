@@ -6,6 +6,7 @@ import time
 import rclpy
 from geometry_msgs.msg import Twist
 from rcl_interfaces.msg import SetParametersResult
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
@@ -47,6 +48,8 @@ class SignerNode(Node):
 
         # Lower bound for the next sequence number; see _on_raw_twist.
         self._sequence = 0
+        # DDS source time of the raw command being handled, set by RawStampExecutor.
+        self._raw_stamp_ns = None
         self._adapter = TwistAdapter(
             payload_schema=payload_schema,
             payload_version=PAYLOAD_VERSION_V1,
@@ -89,6 +92,18 @@ class SignerNode(Node):
             )
             return
 
+        raw_stamp_ns, self._raw_stamp_ns = self._raw_stamp_ns, None
+        if not raw_stamp_ns:
+            self.get_logger().warning(
+                'Raw command has no source time; delay before signing is not checked.', once=True
+            )
+        elif (raw_age_ns := time.time_ns() - raw_stamp_ns) > self._ttl_ms * 1_000_000:
+            self.get_logger().warning(
+                f'Dropping raw command that waited {raw_age_ns / 1e6:.0f} ms before signing (ttl_ms={self._ttl_ms}).',
+                throttle_duration_sec=1.0,
+            )
+            return
+
         try:
             now = self.get_clock().now()
             source_stamp_ns = now.nanoseconds
@@ -128,11 +143,34 @@ class SignerNode(Node):
             self.get_logger().error(f'Signing failed, dropping message: {exc}')
 
 
+class RawStampExecutor(SingleThreadedExecutor):
+    """Hand the signer the DDS source time of each raw command.
+
+    rclpy in Humble discards the message info before calling subscription callbacks.
+    With a single thread, the callback runs before the next message is taken.
+    """
+
+    def __init__(self, signer: SignerNode) -> None:
+        super().__init__()
+        self._signer = signer
+
+    def _take_subscription(self, sub):
+        if sub is not self._signer._subscription:
+            return super()._take_subscription(sub)
+        with sub.handle:
+            taken = sub.handle.take_message(sub.msg_type, sub.raw)
+        if taken is None:
+            return None
+        message, info = taken
+        self._signer._raw_stamp_ns = info['source_timestamp']
+        return message
+
+
 def main(args=None) -> None:
     rclpy.init(args=args)
     node = SignerNode()
     try:
-        rclpy.spin(node)
+        rclpy.spin(node, executor=RawStampExecutor(node))
     except KeyboardInterrupt:
         pass
     finally:
