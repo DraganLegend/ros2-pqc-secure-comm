@@ -1,0 +1,232 @@
+[r2a]
+### verifier_restart ttl=500ms cycles=15 SIGINT default transports
+    8s 內未恢復通訊, 改用 SIGINT 重啟
+    seq=70 第二次被接受, age=463ms
+    seq=120 第二次被接受, age=499ms
+  SIGINT 到新 verifier 首個 event (s): min=0.394 median=0.471 max=0.889
+  1.5s 內有 event 的次數 13/15
+  重放成功 2/15 次; 全程結果碼 {'OK': 153, 'EXPIRED': 2392, 'REPLAY': 6}
+  /cmd_vel/verified 重複執行的指令數: 2
+exit=0
+[r2a2]
+### verifier_restart ttl=500ms cycles=15 SIGKILL UDP only
+    seq=10 第二次被接受, age=447ms
+    seq=20 第二次被接受, age=403ms
+    seq=30 第二次被接受, age=427ms
+    seq=40 第二次被接受, age=476ms
+    seq=50 第二次被接受, age=365ms
+    seq=60 第二次被接受, age=382ms
+    seq=70 第二次被接受, age=390ms
+    seq=80 第二次被接受, age=348ms
+    seq=90 第二次被接受, age=351ms
+    seq=100 第二次被接受, age=346ms
+    seq=110 第二次被接受, age=305ms
+    seq=120 第二次被接受, age=358ms
+    seq=130 第二次被接受, age=363ms
+    seq=140 第二次被接受, age=335ms
+    seq=150 第二次被接受, age=366ms
+  SIGKILL 到新 verifier 首個 event (s): min=0.237 median=0.296 max=0.407
+  1.5s 內有 event 的次數 15/15
+  重放成功 15/15 次; 全程結果碼 {'OK': 166, 'REPLAY': 356, 'EXPIRED': 2966}
+  /cmd_vel/verified 重複執行的指令數: 15
+exit=0
+[r2b]
+### verifier_restart ttl=1000ms cycles=8 SIGINT default transports
+    seq=10 第二次被接受, age=613ms
+    seq=20 第二次被接受, age=488ms
+    seq=30 第二次被接受, age=643ms
+    seq=40 第二次被接受, age=479ms
+    seq=50 第二次被接受, age=504ms
+    seq=60 第二次被接受, age=572ms
+    seq=70 第二次被接受, age=647ms
+    seq=80 第二次被接受, age=521ms
+  SIGINT 到新 verifier 首個 event (s): min=0.411 median=0.504 max=0.578
+  1.5s 內有 event 的次數 8/8
+  重放成功 8/8 次; 全程結果碼 {'OK': 89, 'REPLAY': 657, 'EXPIRED': 848}
+  /cmd_vel/verified 重複執行的指令數: 8
+exit=0
+[r2a3]
+### verifier_restart ttl=500ms cycles=6 SIGKILL default transports
+    8s 內未恢復通訊, 改用 SIGINT 重啟
+  SIGKILL 到新 verifier 首個 event (s): min=1.299 median=1.317 max=1.317
+  1.5s 內有 event 的次數 2/6
+  重放成功 0/6 次; 全程結果碼 {'OK': 61, 'EXPIRED': 136}
+  /cmd_vel/verified 重複執行的指令數: 0
+exit=0
+[r8a]
+### ready_time SIGKILL default transports
+  每次秒數: [2.59, inf, inf, inf]
+  n=4 median=inf max=inf 超過 3s: 3
+exit=0
+[r8b]
+### ready_time SIGINT default transports
+  每次秒數: [0.46, 0.41, 0.41, 0.46, 0.76, 0.35, 0.41, 0.46, 0.46, 0.41, 0.36, 0.35]
+  n=12 median=0.41 max=0.76 超過 3s: 0
+exit=0
+[r8c]
+### ready_time SIGKILL UDP only
+  每次秒數: [0.41, 0.46, 0.46, 0.41, 0.41, 0.36, 0.41, 0.36, 0.36, 0.36, 0.41, 0.36]
+  n=12 median=0.41 max=0.46 超過 3s: 0
+exit=0
+[r8d]
+### ready_time SIGINT UDP only
+  每次秒數: [0.36, 0.3, 0.35, 0.36, 0.41, 0.35, 0.4, 0.46, 0.35, 0.36, 0.41, 0.41]
+  n=12 median=0.36 max=0.46 超過 3s: 0
+exit=0
+[r8e]
+### stuck_probe
+  第 1 次 kill -9 後 6s 未恢復; verifier 程序存活: True, errors: []
+  另開全新程序去探測同一個 verifier: 10s 內無法通訊
+  原程序等到 56.5s 仍未恢復
+  再正常重啟 verifier: 0.7s 恢復
+  /dev/shm 檔數: 62
+exit=0
+[r1a]
+### signer_restart n=200 hz=20 SIGKILL
+  重啟前: {'OK': 201} highest seq H = 200
+  signer exit=-9; 重啟後: {'REPLAY': 201, 'OK': 11} signer log errors: []
+  拒收 seq 0..200 共 201 筆; 首次恢復 seq=201
+  kill 後 0.32s 收到第一筆拒收, 10.42s 恢復; 拒收歷時 10.09s, (H+1)/rate=10.05s
+exit=0
+[r1b]
+### signer_restart n=400 hz=50 SIGKILL
+  重啟前: {'OK': 401} highest seq H = 400
+  signer exit=-9; 重啟後: {'REPLAY': 401, 'OK': 11} signer log errors: []
+  拒收 seq 0..400 共 401 筆; 首次恢復 seq=401
+  kill 後 0.36s 收到第一筆拒收, 8.48s 恢復; 拒收歷時 8.12s, (H+1)/rate=8.02s
+exit=0
+[r1c]
+### signer_restart n=30 hz=20 SIGKILL
+  重啟前: {'OK': 31} highest seq H = 30
+  signer exit=-9; 重啟後: {'REPLAY': 31, 'OK': 11} signer log errors: []
+  拒收 seq 0..30 共 31 筆; 首次恢復 seq=31
+  kill 後 3.28s 收到第一筆拒收, 4.72s 恢復; 拒收歷時 1.44s, (H+1)/rate=1.55s
+exit=0
+[r1d]
+### signer_restart n=100 hz=20 SIGINT
+  重啟前: {'OK': 101} highest seq H = 100
+  signer exit=0; 重啟後: {'REPLAY': 101, 'OK': 11} signer log errors: []
+  拒收 seq 0..100 共 101 筆; 首次恢復 seq=101
+  kill 後 2.84s 收到第一筆拒收, 7.80s 恢復; 拒收歷時 4.96s, (H+1)/rate=5.05s
+exit=0
+[r1e]
+### signer_restart_then_verifier
+  signer 重啟後: {'REPLAY': 20}
+  再重啟 verifier 後: {'OK': 20} seq [21, 22, 23] ...
+exit=0
+[r1f]
+### signer_restart_gaps
+  重啟前: {'OK': 101, 'EXPIRED': 5} 未登錄 seq: [81, 82, 83, 84, 85] highest: 105
+  重啟後: {'REPLAY': 101, 'OK': 15} 放行 seq: [81, 82, 83, 84, 85, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115]
+exit=0
+[r2c]
+### verifier_restart ttl=5000ms cycles=6 SIGKILL UDP only
+    seq=10 第二次被接受, age=341ms
+    seq=20 第二次被接受, age=412ms
+    seq=30 第二次被接受, age=348ms
+    seq=40 第二次被接受, age=847ms
+    seq=50 第二次被接受, age=399ms
+    seq=60 第二次被接受, age=426ms
+  SIGKILL 到新 verifier 首個 event (s): min=0.273 median=0.344 max=0.779
+  1.5s 內有 event 的次數 6/6
+  重放成功 6/6 次; 全程結果碼 {'OK': 67, 'REPLAY': 1237}
+  /cmd_vel/verified 重複執行的指令數: 6
+exit=0
+[r2d]
+### verifier_overlap ttl=500ms
+  重疊期間送 10 筆, /cmd_vel/verified 收到 20 筆
+exit=0
+[r2e]
+### downtime_loss
+  停機期間送 20 筆 (TTL 60s, 排除過期因素), 新 verifier 補收 0 筆; 之後 10 筆: {'OK': 10}
+  signer 停機期間送 20 筆 raw, 新 signer 補簽 0 筆
+exit=0
+[r2f]
+### durability
+  TRANSIENT_LOCAL 預存 10 筆, verifier 就緒後再等 3s 共收到 0 筆
+  對照: verifier 就緒後直接重送 1 筆: {'OK': 1}
+  /cmd_vel/raw ros2_pqc_signer SUBSCRIPTION: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+  /cmd_vel/signed ros2_pqc_signer PUBLISHER: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+  /cmd_vel/signed ros2_pqc_verifier SUBSCRIPTION: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+  /cmd_vel/signed ros2_pqc_verifier SUBSCRIPTION: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+  /cmd_vel/verified ros2_pqc_verifier PUBLISHER: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+  /cmd_vel/verified ros2_pqc_verifier PUBLISHER: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+  /pqc/verify_event ros2_pqc_verifier PUBLISHER: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+  /pqc/verify_event ros2_pqc_verifier PUBLISHER: RELIABLE VOLATILE lifespan=9223372036854775807 deadline=9223372036854775807 liveliness=AUTOMATIC
+exit=0
+[r3a]
+### both_restart
+  同時重啟, 無攻擊者: {'OK': 21}
+  先重啟 verifier, 收到舊 signer 一筆, 再重啟 signer: {'REPLAY': 21}
+exit=0
+[r3b]
+### both_restart_poison ttl=500ms
+  重放舊 session seq=202: 接受 0 次; 結果碼 {'EXPIRED': 244}
+  新 session 約 220 筆: {'OK': 221} 首個 OK seq = 0
+exit=0
+[r3c]
+### both_restart_poison ttl=5000ms
+  重放舊 session seq=202: 接受 1 次; 結果碼 {'OK': 1, 'REPLAY': 353}
+  新 session 約 220 筆: {'REPLAY': 140, 'OK': 81} 首個 OK seq = 139
+exit=0
+[r4]
+### clock_rollback ttl=500ms
+  時鐘正常, 未重啟, 重放 100 筆 5s 前的訊息: {'EXPIRED': 101}
+  時鐘倒退 1h, 未重啟: {'REPLAY': 101}
+  時鐘正常, 已重啟: {'EXPIRED': 101}
+  時鐘倒退 1h, 已重啟: {'OK': 101}
+  /cmd_vel/verified 新增 101 筆
+  其後新 signer session 約 20 筆: {'REPLAY': 21}
+exit=0
+[r5]
+### keys_state
+  基準: signed=20 {'OK': 20}
+  執行中換鑰, 都不重啟: signed=20 {'SIG_INVALID': 20}
+  換鑰後只重啟 signer: signed=20 {'REPLAY': 20}
+  換鑰後兩者都重啟: signed=20 {'OK': 20}
+  停用金鑰, verifier 未重啟: signed=20 {'OK': 20}
+  停用金鑰, verifier 已重啟: signed=20 {'KEY_NOT_TRUSTED': 20}
+  啟動時缺 trust store: signed=20 {'INTERNAL': 20}
+   程序存活: True ['[ERROR] [1798020955.559948595] [ros2_pqc_verifier]: Failed to initialize verifier backend: Trust store does not exist: /tmp/keys-3590/trust/trust_store.yaml']
+  檔案恢復, 未再重啟: signed=20 {'INTERNAL': 20}
+  啟動時缺私鑰: signed=0 {}
+   程序存活: True ['[ERROR] [1798020958.281930828] [ros2_pqc_signer]: Failed to initialize signer backend: Key file does not exist: /tmp/keys-3590/signer/mldsa44_private.key']
+  私鑰恢復, 未再重啟: signed=0 {}
+  私鑰截斷為 0 bytes: signed=0 {}
+   signer log: ['[ERROR] [1798020967.454259538] [ros2_pqc_signer]: Signing failed, dropping message: Secret key length must be 2560 bytes, got 0 bytes']
+  私鑰截斷為 1000 bytes: signed=0 {}
+   signer log: ['[ERROR] [1798020972.164753430] [ros2_pqc_signer]: Signing failed, dropping message: Secret key length must be 2560 bytes, got 1000 bytes']
+exit=0
+[r6a]
+### signals
+  signer SIGINT: exit=0 []
+  verifier SIGINT: exit=0 []
+  signer SIGTERM: exit=1 ['rclpy.executors.ExternalShutdownException\n']
+  verifier SIGTERM: exit=1 ['rclpy.executors.ExternalShutdownException\n']
+  signer SIGKILL: exit=-9 []
+  verifier SIGKILL: exit=-9 []
+exit=0
+[r7]
+### launch_crash
+  crash 前 verified: 22
+  signer kill -9 後 8s: verified 新增 0, event 新增 0, launch 存活 True
+   ["[ERROR] [signer_node-1]: process has died [pid 3628, exit code -9, cmd '/ros2_ws/install/ros2_pqc_signer/lib/ros2_pqc_signer/signer_node --ros-args -r __node:=ros2_pqc_signer --params-file /ros2_ws/install/ros2_pqc_bringup/share/ros2_pqc_bringup/config/signer.yaml --params-file /tmp/launch_params_jy9d8xra']."]
+  最後一筆 verified 是否為 0 速度: False linear.x = 0.2
+exit=0
+[r6b]
+### shm（kill -9 殘留）
+  前 (檔案數, KiB): (93, 9500)
+  累計 kill -9 5 次: (118, 12480)
+  累計 kill -9 10 次: (118, 12480)
+  累計 kill -9 15 次: (120, 13020)
+Traceback (most recent call last):
+  File "/src/review/restart/scenarios.py", line 319, in <module>
+    RUN[sys.argv[1]]()
+  File "/src/review/restart/scenarios.py", line 238, in shm
+    v, s = b.verifier(), b.signer(); b.wait_match(); t = time.time(); b.send(20, 50); time.sleep(.3)
+  File "/src/review/restart/harness.py", line 120, in wait_match
+    self.verifier_ready(); self.signer_ready()
+  File "/src/review/restart/harness.py", line 108, in verifier_ready
+    raise TimeoutError('verifier not ready')
+TimeoutError: verifier not ready
+exit=1
