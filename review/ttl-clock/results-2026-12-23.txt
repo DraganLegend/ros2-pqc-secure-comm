@@ -1,0 +1,108 @@
+===== boundary =====
+[ERROR] [1798020195.505741157] [ros2_pqc_signer]: Signing failed, dropping message: argument out of range
+[ERROR] [1798020195.506357949] [ros2_pqc_signer]: Signing failed, dropping message: 'I' format requires 0 <= number <= 4294967295
+[ERROR] [1798020195.507941268] [ros2_pqc_signer]: Signing failed, dropping message: The 'sec' field must be an integer in [-2147483648, 2147483647]
+B1   as-expected age == ttl (500 ms): OK age_ns=500000000 forwarded=1
+B2   as-expected age == ttl + 1 ns: EXPIRED age_ns=500000001 forwarded=0
+B3   as-expected ttl=0, age=0: OK age_ns=0 forwarded=1
+B4   as-expected ttl=0, age=1 ns: EXPIRED age_ns=1 forwarded=0
+B5   as-expected ttl=2^32-1, age=49 days: OK age_ns=4233600000000000 forwarded=1
+B6   as-expected ttl=2^32-1, age=50 days: EXPIRED age_ns=4320000000000000 forwarded=0
+B7   as-expected stamp 1 ns in the future: OK age_ns=0 forwarded=1
+B7   as-expected stamp 60 s in the future: OK age_ns=0 forwarded=1
+B7   as-expected stamp 365 days in the future: OK age_ns=0 forwarded=1
+-- 簽章涵蓋範圍
+B8   as-expected source_stamp modified: DIGEST_MISMATCH age_ns=0 forwarded=0
+B8   as-expected source_stamp modified + digest recomputed: SIG_INVALID age_ns=0 forwarded=0
+B9   as-expected ttl_ms modified: DIGEST_MISMATCH age_ns=5000000000 forwarded=0
+B9   as-expected ttl_ms modified + digest recomputed: SIG_INVALID age_ns=5000000000 forwarded=0
+B10  as-expected header.stamp modified (not signed, not used by verifier): OK age_ns=0 forwarded=1
+B10  as-expected header.stamp modified, message really expired: EXPIRED age_ns=5000000000 forwarded=0
+B11  as-expected non-normalised nanosec, same total ns: OK age_ns=0 forwarded=1
+B12  as-expected forged source_stamp.sec = -2^31: INTERNAL_ERROR age_ns=3947483648000000000 forwarded=0 | Internal verification error: argument out of range
+-- 與 replay 檢查的互動
+B13  as-expected first delivery: OK age_ns=0 forwarded=1
+B13  as-expected duplicate inside ttl: REPLAY age_ns=100000000 forwarded=0
+B13  as-expected duplicate after ttl: EXPIRED age_ns=600000000 forwarded=0
+B14  as-expected newer STOP first: OK age_ns=10000000 forwarded=1
+B14  as-expected older GO afterwards, inside ttl: OK age_ns=450000000 forwarded=1
+     forwarded linear.x order: [0.0, 1.0]
+B15  as-expected withheld message arrives late: EXPIRED age_ns=5000000000 forwarded=0
+B15  as-expected same message after verifier clock steps back 5 s: OK age_ns=0 forwarded=1
+-- age 只在 callback 開頭取樣
+B16  as-expected injected 2 s stall inside verify (wall 2.0 s): OK age_ns=0 forwarded=1
+-- signer 極值
+B17  signer ttl_ms=-1: DROPPED (nothing published)
+B17  signer ttl_ms=2^32: DROPPED (nothing published)
+B18  signer stamp=2^31-1 s (2038-01-19): published
+B18  signer stamp=2^31 s: DROPPED (nothing published)
+BOUNDARY all results as expected
+exit=0
+===== control =====
+[control] 對照組：無偏移、ttl=500，扣留 3 秒。
+  prompt delivery: seq=0 ttl_ms=500 -> OK reported_age=3.8ms harness_now-stamp=0.2s forwarded=1
+  withheld 3 s: seq=1 ttl_ms=500 -> EXPIRED reported_age=3009.5ms harness_now-stamp=3.2s forwarded=0
+[control] REPRODUCED / as predicted
+exit=0
+===== skew =====
+[skew] E1：signer 時鐘快 60 秒。
+  signer clock +60 s, withheld 5 s (10x ttl): seq=0 ttl_ms=500 -> OK reported_age=0.0ms harness_now-stamp=-54.8s forwarded=1
+[skew] REPRODUCED / as predicted
+exit=0
+===== ttlmax =====
+[ttlmax] E2：signer 設 ttl_ms 最大值，verifier 是否有上限。
+  ttl_ms=2^32-1, withheld 5 s: seq=0 ttl_ms=4294967295 -> OK reported_age=5011.9ms harness_now-stamp=5.2s forwarded=1
+[ttlmax] REPRODUCED / as predicted
+exit=0
+===== reorder =====
+[reorder] E3：TTL 內扣留 GO，STOP 先到，之後再放行 GO。
+  STOP (newer): seq=1 ttl_ms=500 -> OK reported_age=2.6ms harness_now-stamp=0.2s forwarded=1
+  GO (older, withheld): seq=0 ttl_ms=500 -> OK reported_age=216.5ms harness_now-stamp=0.4s forwarded=1
+  /cmd_vel/verified linear.x order: [0.0, 1.0]
+[reorder] REPRODUCED / as predicted
+exit=0
+===== rollback =====
+[rollback] E4：verifier 系統時鐘倒退。
+  withheld 3 s: seq=0 ttl_ms=500 -> EXPIRED reported_age=3007.8ms harness_now-stamp=3.2s forwarded=0
+  same message after verifier clock steps back 10 s: seq=0 ttl_ms=500 -> OK reported_age=0.0ms harness_now-stamp=4.9s forwarded=1
+[rollback] REPRODUCED / as predicted
+exit=0
+===== forward =====
+[forward] E4b：verifier 時鐘往前跳，合法訊息的可用性。
+  before jump: seq=0 ttl_ms=500 -> OK reported_age=3.9ms harness_now-stamp=0.2s forwarded=1
+  fresh message, verifier clock +2 s: seq=1 ttl_ms=500 -> EXPIRED reported_age=2002.6ms harness_now-stamp=0.2s forwarded=0
+[forward] REPRODUCED / as predicted
+exit=0
+===== simparam =====
+[simparam] E5：重啟前錄到的訊息，經參數服務關掉 verifier 的時鐘後重送。不需扣留封包。
+  session A: 80 signed messages captured, verified=80
+  session B legitimate: seq=0 -> OK
+  session A replay before attack: seq=79 ttl_ms=500 -> EXPIRED reported_age=5084.5ms harness_now-stamp=5.3s forwarded=0
+  $ ros2 param set /ros2_pqc_verifier use_sim_time true
+    Set parameter successful
+  session A replay after use_sim_time=true: seq=79 ttl_ms=500 -> OK reported_age=0.0ms harness_now-stamp=9.7s forwarded=1
+  session B next legitimate message: seq=1 -> REPLAY
+  verified since restart: [0.0, 9.0]
+[simparam] REPRODUCED / as predicted
+exit=0
+===== simsigner =====
+[simsigner] E6：把 signer 的時鐘交給 /clock，取得未來時間戳的合法簽章；verifier 不動。
+  $ ros2 param set /ros2_pqc_signer use_sim_time true
+    Set parameter successful
+  signer clock from attacker /clock (+365 d), withheld 5 s: seq=0 ttl_ms=500 -> OK reported_age=0.0ms harness_now-stamp=-31535993.7s forwarded=1
+[simsigner] REPRODUCED / as predicted
+exit=0
+===== rawstale =====
+[rawstale] E7：signer 停頓時排隊的 raw 指令，恢復後取得新時間戳。
+  raw command issued 6.8 s earlier: seq=0 ttl_ms=500 -> OK reported_age=3.9ms harness_now-stamp=0.2s forwarded=1
+[rawstale] REPRODUCED / as predicted
+exit=0
+===== ttlparam =====
+[ttlparam] E8：執行期修改 ttl_ms 是否生效。
+  $ ros2 param set /ros2_pqc_signer ttl_ms 50
+    Set parameter successful
+  $ ros2 param get /ros2_pqc_signer ttl_ms
+    Integer value is: 50
+  ttl_ms in next signed message: 500
+[ttlparam] REPRODUCED / as predicted
+exit=0
