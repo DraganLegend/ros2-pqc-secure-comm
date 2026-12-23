@@ -1,0 +1,30 @@
+$ ROS_DOMAIN_ID=3 EXAMPLES=1 python3 fuzz_atheris.py sequence -seed=1 -runs=50000 -max_len=3000 -print_final_stats=1 -artifact_prefix=/tmp/out/sequence-1- /tmp/seq1
+INFO: Using built-in libfuzzer
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 1
+INFO:        0 files found in /tmp/seq1
+INFO: A corpus is not provided, starting from an empty corpus
+#2	INITED cov: 2 ft: 2 corp: 1/1b exec/s: 0 rss: 82Mb
+#50000	DONE   cov: 44 ft: 206 corp: 62/3541b lim: 226 exec/s: 1136 rss: 406Mb
+###### Recommended dictionary. ######
+"\377\377" # Uses: 1672
+"\000\000\000\000\000\000\000\012" # Uses: 762
+"-\250\250YW.%\306k\036\264\274\313\274O\236\234\324UJ\024\306\331\010\246\321S\204S\357\333\010" # Uses: 429
+"\001\000\000\000" # Uses: 558
+"\377\377\377\377\377\377\377\356" # Uses: 362
+"\000\000\000\000\000\000\000\021" # Uses: 213
+"\001\000\000\000\000\000\000\000" # Uses: 134
+"\377\377\377\377\377\377\377\034" # Uses: 137
+"\324\221;\\\201|\242\327\313\325\274\336Y[\306\361\312X\000\275\224N\373\354C\036\200\264pvpZ" # Uses: 122
+"\000\000\000\000\000\000\000R" # Uses: 47
+###### End of recommended dictionary. ######
+Done 50000 runs in 44 second(s)
+stat::number_of_executed_units: 50000
+stat::average_exec_per_sec:     1136
+stat::new_units_added:          125
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              406
+exit=0

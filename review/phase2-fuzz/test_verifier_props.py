@@ -1,0 +1,106 @@
+"""決策邏輯層：未修改的 VerifierNode callback，加上可控時鐘與記錄用 publisher（不經 DDS）。"""
+import pytest
+from hypothesis import assume, given, strategies as st
+
+import spec
+from harness import Bench, check, to_ros
+from ops import MUTATIONS, T0, Op, build, mutate, new_stats, run_sequence
+from ros2_pqc_crypto.replay_window import ReplayWindow
+from spec import U32, U64, Msg, replace
+from strategies import cmd, n, ops, text, u8, u32, u64
+
+STATS = new_stats()
+
+
+@pytest.fixture(scope='module')
+def bench():
+    yield Bench()
+    print('\nresult code 分布:', dict(STATS))
+
+
+@n(600)
+@given(seq=ops(), window=st.sampled_from([1, 2, 3, 64]))
+def test_sequences_match_reference_model(bench, seq, window):
+    """V1 任意訊息序列的每個判定、事件與發佈內容都符合參考模型；移除被拒訊息不影響其餘結果。"""
+    run_sequence(bench, seq, window, STATS)
+
+
+@n(1500)
+@given(who=st.sampled_from([0, 1, 2]), seq=u64, cmd=cmd, ttl=u32,
+       mutation=st.sampled_from(MUTATIONS[1:-1]), arg=st.integers(0, 2**67))
+def test_any_single_field_change_is_rejected(bench, who, seq, cmd, ttl, mutation, arg):
+    """V2 單一受保護欄位在簽章後被改，一定不發佈；之後的原訊息仍被接受（沒有推進視窗）。"""
+    bench.reset()
+    op = Op(who=who, seq=seq, cmd=cmd, ttl=ttl, mutation=mutation, arg=arg)
+    original = build(replace(op, mutation='none'), bench.keys, T0, [])
+    changed = (build(op, bench.keys, T0, []) if mutation.startswith('wrong') else
+               mutate(original, op, bench.keys.identities(), None))
+    assert changed != original
+    event, verified = bench.feed(to_ros(changed), T0)
+    assert not event.ok and not verified
+    event, verified = bench.feed(to_ros(original), T0)
+    assert event.ok and verified == [original.cmd]
+
+
+@n(1500)
+@given(m=st.builds(Msg, cmd=cmd, sec=st.integers(-2**31, 2**31 - 1), nsec=u32, seq=u64, ttl=u32,
+                   source=st.one_of(text, st.just('A0000')), key=st.one_of(text, st.just('k1')),
+                   version=st.one_of(st.just(1), u8), schema=st.one_of(st.just(spec.SCHEMA), text),
+                   sig_scheme=st.one_of(st.just(1), u8), hash_scheme=st.one_of(st.just(1), u8),
+                   digest=st.binary(max_size=80), signature=st.binary(max_size=3000), frame=text),
+       right_digest=st.booleans())
+def test_arbitrary_unsigned_message_never_published(bench, m, right_digest):
+    """V3 沒有私鑰的任意訊息（digest 可自行算對）一律拒絕、恰好一個事件、不拋例外，之後仍能處理合法訊息。"""
+    model = bench.reset()
+    if right_digest and m.stamp_ns >= 0:
+        m = replace(m, digest=spec.msg_digest(m))
+    event, verified = bench.feed(to_ros(m), T0)
+    check(m, model.step(m, T0), event, verified, T0)
+    assert not event.ok
+    good = build(Op(seq=m.seq), bench.keys, T0, [])
+    assert bench.feed(to_ros(good), T0)[0].ok
+
+
+@n(1500)
+@given(ttl=u32, delta=st.one_of(st.integers(-2, 2), st.integers(-10**12, 10**12)))
+def test_ttl_boundary(bench, ttl, delta):
+    """V4 age == ttl 接受、多 1 ns 拒絕（文件：age_ns > ttl_ms * 1_000_000 才過期）。"""
+    bench.reset()
+    age = ttl * 10**6 + delta
+    assume(0 <= age <= T0)
+    event, _ = bench.feed(to_ros(build(Op(ttl=ttl, age=age), bench.keys, T0, [])), T0)
+    assert event.result_code == (spec.EXPIRED if delta > 0 else spec.OK)
+
+
+@n(1500)
+@given(size=st.sampled_from([1, 2, 3, 5, 64, 1000]), base=st.sampled_from([0, 2**32 - 40, 2**63, U64 - 2100]),
+       steps=st.lists(st.tuples(st.integers(0, 2), st.one_of(st.integers(0, 12), st.integers(0, 2100))), max_size=60))
+def test_replay_window_matches_reference(size, base, steps):
+    """V5 ReplayWindow 單獨比對；三組身分互不影響。"""
+    window, model = ReplayWindow(size), {}
+    for who, d in steps:
+        ident = [('a', 'k'), ('b', 'k'), ('a', 'j')][who]
+        assert window.check_and_update(*ident, base + d) == model.setdefault(ident, spec.RefWindow(size)).accept(base + d)
+
+
+# ---- 以下性質依文件應成立，目前已知不成立。strict=True：一旦修好，測試會以 XPASS 失敗提醒更新。
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason='P1-32')
+@n(200)
+@given(k=st.integers(1, 3))
+def test_source_stamp_field_change_is_rejected_strict(bench, k):
+    """V6 改寫 source_stamp 欄位（sec-k, nanosec+k*10^9）應被拒絕。V2 只改單一子欄位，不涵蓋這種寫法。"""
+    bench.reset()
+    m = build(Op(), bench.keys, T0, [])
+    event, _ = bench.feed(to_ros(replace(m, sec=m.sec - k, nsec=m.nsec + k * 10**9)), T0)
+    assert not event.ok
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason='P1-03')
+@n(200)
+@given(ahead=st.integers(1, 10**15))
+def test_age_ns_reports_the_documented_difference_strict(bench, ahead):
+    """V7 benchmark_plan：age_ns 是接收時間與 source stamp 的差距。未來時間戳不應回報成 0。"""
+    bench.reset()
+    event, _ = bench.feed(to_ros(build(Op(age=-ahead), bench.keys, T0, [])), T0)
+    assert event.age_ns != 0 or not event.ok

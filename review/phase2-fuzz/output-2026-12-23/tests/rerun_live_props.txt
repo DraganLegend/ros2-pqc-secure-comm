@@ -1,0 +1,14 @@
+$ ROS_DOMAIN_ID=42 python3 -m pytest ... test_live_props.py   # 修正 live.py 的 stop() 後重跑
+liboqs-python faulthandler is disabled
+.xxxx                                                                    [100%]
+=========================== short test summary info ============================
+XFAIL test_live_props.py::test_every_received_message_produces_an_event_strict
+  P1-34
+XFAIL test_live_props.py::test_wire_string_suffix_is_rejected_strict[schema]
+  P1-32
+XFAIL test_live_props.py::test_wire_string_suffix_is_rejected_strict[source]
+  P1-32
+XFAIL test_live_props.py::test_wire_string_suffix_is_rejected_strict[key]
+  P1-32
+1 passed, 4 xfailed in 7.29s
+exit=0

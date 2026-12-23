@@ -1,0 +1,97 @@
+$ ROS_DOMAIN_ID=2 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --hypothesis-seed=20261223 test_verifier_props.py
+.....xx
+result code 分布: {'OK': 715, 'OK 且含 NaN/Inf(P1-22)': 573, 'EXPIRED': 193, 'REPLAY': 320, 'DIGEST_MISMATCH': 478, 'OK 且為未來時間戳(P1-03)': 151, 'KEY_NOT_TRUSTED': 604, 'ALG_UNSUPPORTED': 107, 'SIG_INVALID': 211, 'SCHEMA_ERROR': 108, 'INTERNAL_ERROR': 5}
+
+============================ Hypothesis Statistics =============================
+test_verifier_props.py::test_sequences_match_reference_model:
+
+  - during generate phase (9.98 seconds):
+    - Typical runtimes: ~ 4-34 ms, of which ~ 2-23 ms in data generation
+    - 600 passing, 0 failing, and 40 invalid test cases
+
+  - Stopped because settings.max_examples=600
+
+
+test_verifier_props.py::test_any_single_field_change_is_rejected:
+
+  - during generate phase (5.10 seconds):
+    - Typical runtimes: ~ 2-3 ms, of which ~ 1ms in data generation
+    - 1500 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_arbitrary_unsigned_message_never_published:
+
+  - during generate phase (8.60 seconds):
+    - Typical runtimes: ~ 3-4 ms, of which ~ 2-3 ms in data generation
+    - 1500 passing, 0 failing, and 26 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_ttl_boundary:
+
+  - during generate phase (3.06 seconds):
+    - Typical runtimes: ~ 0-1 ms, of which < 1ms in data generation
+    - 1500 passing, 0 failing, and 178 invalid test cases
+    - Events:
+      * 10.61%, gave up because: failed to satisfy assume() in test_ttl_boundary (line 70)
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_replay_window_matches_reference:
+
+  - during generate phase (4.19 seconds):
+    - Typical runtimes: ~ 0-3 ms, of which ~ 0-2 ms in data generation
+    - 1500 passing, 0 failing, and 102 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_source_stamp_field_change_is_rejected_strict:
+
+  - during generate phase (0.03 seconds):
+    - Typical runtimes: ~ 33ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Found 1 distinct error in this phase
+
+  - during shrink phase (0.01 seconds):
+    - Typical runtimes: ~ 10ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Tried 1 shrinks of which 0 were successful
+
+  - during explain phase (0.02 seconds):
+    - Typical runtimes: ~ 7ms, of which < 1ms in data generation
+    - 0 passing, 2 failing, and 0 invalid test cases
+
+  - Stopped because nothing left to do
+
+
+test_verifier_props.py::test_age_ns_reports_the_documented_difference_strict:
+
+  - during generate phase (0.00 seconds):
+    - Typical runtimes: ~ 4ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Found 1 distinct error in this phase
+
+  - during shrink phase (0.01 seconds):
+    - Typical runtimes: ~ 7ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Tried 1 shrinks of which 0 were successful
+
+  - during explain phase (0.91 seconds):
+    - Typical runtimes: ~ 7-8 ms, of which < 1ms in data generation
+    - 0 passing, 96 failing, and 0 invalid test cases
+
+  - Stopped because nothing left to do
+
+
+=========================== short test summary info ============================
+XFAIL test_verifier_props.py::test_source_stamp_field_change_is_rejected_strict
+  P1-32
+XFAIL test_verifier_props.py::test_age_ns_reports_the_documented_difference_strict
+  P1-03
+5 passed, 2 xfailed in 33.36s
+exit=0

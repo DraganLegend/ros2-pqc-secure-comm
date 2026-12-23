@@ -1,0 +1,17 @@
+$ python3 sigterm_probe.py verifier idle 50
+liboqs-python faulthandler is disabled
+HANG 28 ['State:\tS (sleeping)', 'Threads:\t11'] liboqs-python faulthandler is disabled
+Fatal Python error: Aborted
+
+Current thread 0x00007ff1f55f34c0 (most recent call first):
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 681 in _wait_for_ready_callbacks
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784 in wait_for_ready_callbacks
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801 in _spin_once_impl
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812 in spin_once
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229 in spin
+  File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171 in main
+  File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33 in <module>
+
+Extension modules: numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, yaml._yaml, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+verifier/idle: n=50 未在 10 秒內結束=1 returncode={1: 49} 結束時間 p50=0.164s max=0.516s

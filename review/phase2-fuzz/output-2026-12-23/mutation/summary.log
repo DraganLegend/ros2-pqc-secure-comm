@@ -1,0 +1,10 @@
+exit=0 137s mutation_3
+exit=0 166s mutation_2
+exit=0 166s mutation_1
+exit=1 170s mutation_0
+/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/final2/mutation/mutation_0.txt
+輸出：/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/final2/mutation
+
+real	3m0.239s
+user	0m0.444s
+sys	0m0.165s

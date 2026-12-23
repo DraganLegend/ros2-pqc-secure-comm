@@ -1,0 +1,34 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 mutation_check.py 0/4
+正常 | 控制組：不改 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 編碼：sequence 截成 32 bits | property=是 | fuzz=canonical,sequence,cdr | 節點property=是 | 節點CDR=否
+alse):
+                    try:
+                        if self.returncode is not None:
+                            break  # Another thread waited.
+                        (pid, sts) = self._try_wait(os.WNOHANG)
+                        assert pid == self.pid or pid == 0
+                        if pid == self.pid:
+                            self._handle_exitstatus(sts)
+                            break
+                    finally:
+                        self._waitpid_lock.release()
+                remaining = self._remaining_time(endtime)
+                if remaining <= 0:
+>                   raise TimeoutExpired(self.args, timeout)
+E                   subprocess.TimeoutExpired: Command '['/usr/bin/python3', '-c', 'from ros2_pqc_verifier.verifier_node import main; main()', '--ros-args', '-p', 'trust_store_path:=/tmp/pqc_fuzz_jcd2pa0j/trust_store.yaml']' timed out after 10 seconds
+
+/usr/lib/python3.10/subprocess.py:1951: TimeoutExpired
+--------------------------- Captured stdout teardown ---------------------------
+
+result code 分布: {'OK': 54, 'SCHEMA_ERROR': 1, 'REPLAY': 13, 'SIG_INVALID': 22, 'EXPIRED': 14, 'DIGEST_MISMATCH': 10, 'ALG_UNSUPPORTED': 8, 'KEY_NOT_TRUSTED': 32} verifier RSS: 70 MiB
+=========================== short test summary info ============================
+ERROR test_live_props.py::test_live_sequences_match_reference_model - subproc...
+!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+1 passed, 4 deselected, 1 error in 13.47s
+
+問題 | 編碼：長度用字元數 | property=是 | fuzz=canonical | 節點property=錯誤rc=1 | 節點CDR=否
+抓到 | 驗證：略過 digest 比對 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：TTL 用 >= | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 驗證：重放也發佈 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=是
+抓到 | 視窗：過舊序號放行 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=否
+exit=1

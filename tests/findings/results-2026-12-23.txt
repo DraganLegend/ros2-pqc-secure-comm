@@ -1,0 +1,377 @@
+# 2026-12-23，產品基準 b15ff2d，x86_64 容器，Fast DDS UDP
+
+## A. EXISTING_TESTS=1 tests/findings/run.sh（最終版本，離開碼 1）
+| 編號 | 測試 | 結果 | 失敗（發現）或通過（對照）次數 | 首次失敗訊息 |
+|---|---|---|---|---|
+| P1-01 | `test_p1_01_unauthenticated_node_cannot_command_downstream` | REPRODUCED | 1/1 | 沒有憑證的節點經由 ['/cmd_vel/raw', '/cmd_vel/verified'] 使下游收到命令 |
+| P1-01 | `test_control_p1_01_forged_signed_message_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-02 | `test_p1_02_commands_accepted_after_signer_restart` | REPRODUCED | 1/1 | signer 重啟後 10 筆合法命令只有 0 筆被執行，最後 reason：Replayed or stale sequence detected: 10 |
+| P1-02 | `test_control_p1_02_both_restarted` | CONTROL PASS | 1/1 |  |
+| P1-03 | `test_p1_03_signer_clock_ahead_does_not_extend_ttl` | REPRODUCED | 1/1 | signer 時鐘快 60 s、扣留 5 s（TTL 500 ms）仍被接受：OK age_ns=0 |
+| P1-03 | `test_p1_03_verifier_clock_step_back_does_not_revive_expired` | REPRODUCED | 1/1 | 已判 EXPIRED 的訊息在時鐘倒退 10 s 後被接受：OK age_ns=0 |
+| P1-03 | `test_control_p1_03_normal_clock` | CONTROL PASS | 1/1 |  |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_disable_ttl` | REPRODUCED | 1/1 | 遠端設定 use_sim_time（successful=True）後，5 s 前的命令變成 OK，age_ns=0 |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_yield_future_signature` | REPRODUCED | 1/1 | 遠端設定 use_sim_time（successful=True）後，取得時間戳在未來 365 天的合法簽章 |
+| P1-04 | `test_control_p1_04_clock_topic_alone_has_no_effect` | CONTROL PASS | 1/1 |  |
+| P1-05 | `test_p1_05_older_go_not_executed_after_newer_stop` | REPRODUCED | 1/1 | stop 之後，較舊的 go 仍被執行：OK，順序 [0.0, 1.0] |
+| P1-05 | `test_control_p1_05_in_order` | CONTROL PASS | 1/1 |  |
+| P1-06 | `test_p1_06_command_for_robot_a_not_accepted_by_robot_b` | REPRODUCED | 1/1 | 給 robot_a 的命令被 robot_b 執行：OK |
+| P1-06 | `test_control_p1_06_different_topic_name_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-07 | `test_p1_07_executed_command_not_replayable_after_verifier_restart` | REPRODUCED | 1/1 | 已執行的命令在 verifier 重啟後再次執行：OK，age_ns=754617619 |
+| P1-07 | `test_control_p1_07_replay_without_restart_and_fresh_after_restart` | CONTROL PASS | 1/1 |  |
+| P1-08 | `test_p1_08_old_session_message_does_not_block_new_session` | REPRODUCED | 1/1 | 舊 session 的一筆 seq=199 使新 session 被拒：['REPLAY', 'REPLAY', 'REPLAY']... |
+| P1-08 | `test_control_p1_08_clean_double_restart` | CONTROL PASS | 1/1 |  |
+| P1-09 | `test_p1_09_disabled_key_stops_working_without_restart` | REPRODUCED | 1/1 | trust store 改為 enabled: false 後 3 s 內的結果：['OK', 'OK', 'OK', 'OK', 'OK', 'OK'] |
+| P1-09 | `test_p1_09_trust_store_path_change_is_applied_or_refused` | REPRODUCED | 1/1 | 更換 trust_store_path 回報成功，但舊 store 仍生效：OK |
+| P1-09 | `test_control_p1_09_disabled_key_after_restart` | CONTROL PASS | 1/1 |  |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted["false"]` | REPRODUCED | 1/1 | enabled: "false" 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted['no']` | REPRODUCED | 1/1 | enabled: 'no' 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[disabled]` | REPRODUCED | 1/1 | enabled: disabled 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[revoked]` | REPRODUCED | 1/1 | enabled: revoked 的金鑰仍被信任 |
+| P1-10 | `test_control_p1_10_boolean_enabled` | CONTROL PASS | 1/1 |  |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[duplicate_id]` | REPRODUCED | 1/1 | duplicate_id：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[not_after]` | REPRODUCED | 1/1 | not_after：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[revoked]` | REPRODUCED | 1/1 | revoked：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_control_p1_11_distinct_ids_load` | CONTROL PASS | 1/1 |  |
+| P1-12 | `test_p1_12_dockerfile_pins_liboqs_python` | REPRODUCED | 1/1 | liboqs-python 沒有固定版本：RUN git clone --depth 1 https://github.com/open-quantum-safe/liboqs-python.git &&      cd liboqs-python &&      pip3 install . |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[0]` | REPRODUCED | 1/1 | 產品把 0 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[1311]` | REPRODUCED | 1/1 | 產品把 1311 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[32]` | REPRODUCED | 1/1 | 產品把 32 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_control_p1_12_full_length_key_and_pinned_liboqs` | CONTROL PASS | 1/1 |  |
+| P1-13 | `test_p1_13_private_key_is_never_readable_by_others` | REPRODUCED | 1/1 | 私鑰已有內容時的權限：[('0o644', 2560)] |
+| P1-13 | `test_control_p1_13_final_mode` | CONTROL PASS | 1/1 |  |
+| P1-14 | `test_p1_14_gitignore_covers_private_key_paths` | REPRODUCED | 1/1 | 未被忽略的私鑰路徑：['src/keys/signer/backup/x.key', 'demo_keys/signer/mldsa44_private.key', 'src/keys/signer/mldsa44_private.key.bak'] |
+| P1-14 | `test_control_p1_14_default_path_is_ignored` | CONTROL PASS | 1/1 |  |
+| P1-15 | `test_p1_15_legitimate_commands_survive_flood` | REPRODUCED | 1/1 | 灌送錯誤 digest（sent=89000 14429/s）時，10 Hz 合法命令只送達 3/20 |
+| P1-15 | `test_control_p1_15_no_flood` | CONTROL PASS | 1/1 |  |
+| P1-16 | `test_p1_16_command_older_than_ttl_before_signing_is_not_executed` | REPRODUCED | 1/1 | 操作端 1.5 s 前發出的命令（TTL 500 ms）仍被執行，回報 age_ns=[1401720] |
+| P1-16 | `test_control_p1_16_short_stall` | CONTROL PASS | 1/1 |  |
+| P1-17 | `test_p1_17_benchmark_waits_for_match_before_publishing` | REPRODUCED | 1/1 | signer 配對前就發佈，遺失 30/80 筆：[0, 1, 2]..[29] |
+| P1-17 | `test_control_p1_17_nodes_first` | CONTROL PASS | 1/1 |  |
+| P1-18 | `test_p1_18_e2e_includes_time_before_signing` | REPRODUCED | 1/1 | signer 停頓 400 ms，但 e2e_ns 最大只有 7.6 ms；100/100 筆 e2e_ns 等於 age_ns |
+| P1-18 | `test_control_p1_18_no_stall` | CONTROL PASS | 1/1 |  |
+| P1-19 | `test_p1_19_benchmark_terminates_despite_loss` | REPRODUCED | 1/1 | 最後一筆命令後 10 s 仍未結束；CSV 52/80 筆 |
+| P1-19 | `test_control_p1_19_terminates_without_loss` | CONTROL PASS | 1/1 |  |
+| P1-20 | `test_p1_20_csv_sequence_identifies_the_command` | REPRODUCED | 1/1 | CSV 記錄 1..50，實際通過的命令是 30..79 |
+| P1-20 | `test_control_p1_20_without_loss` | CONTROL PASS | 1/1 |  |
+| P1-21 | `test_p1_21_lost_commands_reduce_success_rate` | REPRODUCED | 1/1 | 送出 100 筆、記錄 99 筆，成功率寫成 100.0% |
+| P1-21 | `test_control_p1_21_failed_and_complete` | CONTROL PASS | 1/1 |  |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[-inf]` | REPRODUCED | 1/1 | linear.x=-inf 以已驗證命令轉送 |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[inf]` | REPRODUCED | 1/1 | linear.x=inf 以已驗證命令轉送 |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[nan]` | REPRODUCED | 1/1 | linear.x=nan 以已驗證命令轉送 |
+| P1-22 | `test_control_p1_22_extreme_finite_value` | CONTROL PASS | 1/1 |  |
+| P1-24 | `test_p1_24_sign_ns_is_measured` | REPRODUCED | 1/1 | 100/100 筆 sign_ns 為 0 |
+| P1-24 | `test_control_p1_24_verify_ns_is_measured` | CONTROL PASS | 1/1 |  |
+| P1-25 | `test_p1_25_verifier_caps_ttl` | REPRODUCED | 1/1 | 一天前簽的命令仍被執行：OK，ttl_ms=4294967295 |
+| P1-25 | `test_control_p1_25_default_ttl_expires` | CONTROL PASS | 1/1 |  |
+| P1-26 | `test_p1_26_ttl_checked_at_publish_time` | REPRODUCED | 1/1 | 驗章途中停頓 2 s（TTL 500 ms）後仍發佈：OK age_ns=917367 |
+| P1-26 | `test_control_p1_26_short_stall` | CONTROL PASS | 1/1 |  |
+| P1-27 | `test_p1_27_ttl_change_is_applied_or_refused` | REPRODUCED | 1/1 | 設定 ttl_ms=50 回報成功，但簽出的訊息仍為 500 |
+| P1-27 | `test_control_p1_27_ttl_at_startup` | CONTROL PASS | 1/1 |  |
+| P1-28 | `test_p1_28_command_executed_once_with_two_verifiers` | REPRODUCED | 1/1 | 送出 10 筆命令，/cmd_vel/verified 收到 20 筆 |
+| P1-28 | `test_control_p1_28_single_verifier` | CONTROL PASS | 1/1 |  |
+| P1-30 | `test_p1_30_signer_recovers_or_exits_when_key_missing_at_start` | REPRODUCED | 1/1 | 私鑰恢復 5 s 後，signer 仍存活但不簽章 |
+| P1-30 | `test_p1_30_verifier_recovers_or_exits_when_store_missing_at_start` | REPRODUCED | 1/1 | trust store 恢復 5 s 後，verifier 仍存活但回應 INTERNAL_ERROR |
+| P1-30 | `test_control_p1_30_files_present_at_start` | CONTROL PASS | 1/1 |  |
+| P1-31 | `test_p1_31_downstream_is_stopped_or_resumed_after_signer_crash` | REPRODUCED | 1/1 | signer 死亡後 6 s 沒有重生，也沒有停止命令；最後一筆 linear.x=0.2 angular.z=0.126 |
+| P1-31 | `test_control_p1_31_signer_alive` | CONTROL PASS | 1/1 |  |
+| P1-32 | `test_p1_32_non_normalised_stamp_is_rejected` | REPRODUCED | 1/1 | nanosec=1721560534 超出 [0, 1e9) 仍為 OK |
+| P1-32 | `test_control_p1_32_changed_instant_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-33 | `test_p1_33_header_is_protected_or_documented` | REPRODUCED | 1/1 | 竄改 header 後為 OK，且規格與威脅模型都沒有說明 header 不受保護 |
+| P1-33 | `test_control_p1_33_signed_field_is_protected` | CONTROL PASS | 1/1 |  |
+| P1-34 | `test_p1_34_negative_stamp_is_reported_as_input_error` | REPRODUCED | 1/1 | 畸形輸入被回報為內部錯誤：Internal verification error: argument out of range |
+| P1-34 | `test_control_p1_34_bad_version_is_reported_as_schema_error` | CONTROL PASS | 1/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-payload_schema]` | REPRODUCED | 1/1 | 未受信任的 payload_schema 使事件含 4194360 字元、0 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-source_id]` | REPRODUCED | 1/1 | 未受信任的 source_id 使事件含 8388683 字元、0 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-payload_schema]` | REPRODUCED | 1/1 | 未受信任的 payload_schema 使事件含 75 字元、2 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-source_id]` | REPRODUCED | 1/1 | 未受信任的 source_id 使事件含 113 字元、4 個控制字元 |
+| P1-35 | `test_control_p1_35_normal_event` | CONTROL PASS | 1/1 |  |
+| P1-36 | `test_p1_36_signer_warns_or_refuses_loose_private_key` | REPRODUCED | 1/1 | 0777 的私鑰照常載入，日誌為 'liboqs-python faulthandler is disabled\n' |
+| P1-36 | `test_p1_36_verifier_warns_or_refuses_loose_trust_store` | REPRODUCED | 1/1 | 0777 的 trust store 照常載入，日誌為 'liboqs-python faulthandler is disabled\n' |
+| P1-36 | `test_control_p1_36_errors_are_visible_in_log` | CONTROL PASS | 1/1 |  |
+| P1-37 | `test_p1_37_overwrite_keeps_unrelated_trust_entries` | REPRODUCED | 1/1 | 更新 demo_source 的金鑰後，robot_b 的信任項目消失；剩下 [('demo_source', 'demo_mldsa44_key_1')] |
+| P1-37 | `test_p1_37_public_key_is_replaced_atomically` | REPRODUCED | 1/1 | 覆寫期間，執行中的 verifier 可讀到的公鑰大小：{1312, 0} |
+| P1-37 | `test_control_p1_37_regenerated_entry_is_usable` | CONTROL PASS | 1/1 |  |
+| P1-38 | `test_p1_38_cost_does_not_scale_with_window_size` | REPRODUCED | 1/1 | 視窗 64→4096（64 倍），每筆 3.3→125.8 µs（39 倍） |
+| P1-38 | `test_control_p1_38_same_size_is_stable` | CONTROL PASS | 1/1 |  |
+| P1-39 | `test_p1_39_existing_tests_detect_encoding_mutations` | REPRODUCED | 1/1 | 14/16 種突變未被既有測試發現：["移除 struct.pack('<B', self.payload_version)", '移除 _pack_string(self.payload_schema)', '移除 _pack_string(topic_name)', '移除 _pack_string(source_id)', '移除 _pack_string(key_id)', "移除 struct.pack('<Q', source_stamp_ns)", "移除 struct.pack('<I', ttl_ |
+| P1-39 | `test_control_p1_39_mutated_package_is_the_one_imported` | CONTROL PASS | 1/1 |  |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[signer]` | REPRODUCED | 1/1 | signer 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException'] |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[verifier]` | REPRODUCED | 1/1 | verifier 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException'] |
+| P1-40 | `test_control_p1_40_sigint_is_a_clean_exit` | CONTROL PASS | 1/1 |  |
+
+發現測試 58 個，其中 58 個失敗並重現，涵蓋 38 個 P1 編號；對照 38 個；不可採信 0 個；耗時 93 s
+
+===== 既有測試（colcon test） =====
+============================== 4 passed in 0.21s ===============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+Summary: 4 tests, 0 errors, 0 failures, 0 skipped
+
+## B. tests/findings/run.sh --repeat 8 -k 'p1_(17|18|19|20|24)'（最終版本）
+| 編號 | 測試 | 結果 | 失敗（發現）或通過（對照）次數 | 首次失敗訊息 |
+|---|---|---|---|---|
+| P1-17 | `test_p1_17_benchmark_waits_for_match_before_publishing` | REPRODUCED | 8/8 | signer 配對前就發佈，遺失 28/80 筆：[0, 1, 2]..[27] |
+| P1-17 | `test_control_p1_17_nodes_first` | CONTROL PASS | 8/8 |  |
+| P1-18 | `test_p1_18_e2e_includes_time_before_signing` | REPRODUCED | 8/8 | signer 停頓 400 ms，但 e2e_ns 最大只有 4.9 ms；100/100 筆 e2e_ns 等於 age_ns |
+| P1-18 | `test_control_p1_18_no_stall` | CONTROL PASS | 8/8 |  |
+| P1-19 | `test_p1_19_benchmark_terminates_despite_loss` | REPRODUCED | 8/8 | 最後一筆命令後 10 s 仍未結束；CSV 12/80 筆 |
+| P1-19 | `test_control_p1_19_terminates_without_loss` | CONTROL PASS | 8/8 |  |
+| P1-20 | `test_p1_20_csv_sequence_identifies_the_command` | REPRODUCED | 8/8 | CSV 記錄 0..11，實際通過的命令是 68..79 |
+| P1-20 | `test_control_p1_20_without_loss` | CONTROL PASS | 8/8 |  |
+| P1-24 | `test_p1_24_sign_ns_is_measured` | REPRODUCED | 8/8 | 100/100 筆 sign_ns 為 0 |
+| P1-24 | `test_control_p1_24_verify_ns_is_measured` | CONTROL PASS | 8/8 |  |
+
+發現測試 5 個，其中 5 個失敗並重現，涵蓋 5 個 P1 編號；對照 5 個；不可採信 0 個；耗時 241 s
+
+
+## C. tests/findings/run.sh --repeat 5（test_bench.py 修正對照之前的版本，其餘檔案相同；離開碼 2）
+| 編號 | 測試 | 結果 | 失敗（發現）或通過（對照）次數 | 首次失敗訊息 |
+|---|---|---|---|---|
+| P1-01 | `test_p1_01_unauthenticated_node_cannot_command_downstream` | REPRODUCED | 5/5 | 沒有憑證的節點經由 ['/cmd_vel/raw', '/cmd_vel/verified'] 使下游收到命令 |
+| P1-01 | `test_control_p1_01_forged_signed_message_is_rejected` | CONTROL PASS | 5/5 |  |
+| P1-02 | `test_p1_02_commands_accepted_after_signer_restart` | REPRODUCED | 5/5 | signer 重啟後 10 筆合法命令只有 0 筆被執行，最後 reason：Replayed or stale sequence detected: 12 |
+| P1-02 | `test_control_p1_02_both_restarted` | CONTROL PASS | 5/5 |  |
+| P1-03 | `test_p1_03_signer_clock_ahead_does_not_extend_ttl` | REPRODUCED | 5/5 | signer 時鐘快 60 s、扣留 5 s（TTL 500 ms）仍被接受：OK age_ns=0 |
+| P1-03 | `test_p1_03_verifier_clock_step_back_does_not_revive_expired` | REPRODUCED | 5/5 | 已判 EXPIRED 的訊息在時鐘倒退 10 s 後被接受：OK age_ns=0 |
+| P1-03 | `test_control_p1_03_normal_clock` | CONTROL PASS | 5/5 |  |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_disable_ttl` | REPRODUCED | 5/5 | 遠端設定 use_sim_time（successful=True）後，5 s 前的命令變成 OK，age_ns=0 |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_yield_future_signature` | REPRODUCED | 5/5 | 遠端設定 use_sim_time（successful=True）後，取得時間戳在未來 365 天的合法簽章 |
+| P1-04 | `test_control_p1_04_clock_topic_alone_has_no_effect` | CONTROL PASS | 5/5 |  |
+| P1-05 | `test_p1_05_older_go_not_executed_after_newer_stop` | REPRODUCED | 5/5 | stop 之後，較舊的 go 仍被執行：OK，順序 [0.0, 1.0] |
+| P1-05 | `test_control_p1_05_in_order` | CONTROL PASS | 5/5 |  |
+| P1-06 | `test_p1_06_command_for_robot_a_not_accepted_by_robot_b` | REPRODUCED | 5/5 | 給 robot_a 的命令被 robot_b 執行：OK |
+| P1-06 | `test_control_p1_06_different_topic_name_is_rejected` | CONTROL PASS | 5/5 |  |
+| P1-07 | `test_p1_07_executed_command_not_replayable_after_verifier_restart` | REPRODUCED | 5/5 | 已執行的命令在 verifier 重啟後再次執行：OK，age_ns=642371409 |
+| P1-07 | `test_control_p1_07_replay_without_restart_and_fresh_after_restart` | CONTROL PASS | 5/5 |  |
+| P1-08 | `test_p1_08_old_session_message_does_not_block_new_session` | REPRODUCED | 5/5 | 舊 session 的一筆 seq=199 使新 session 被拒：['REPLAY', 'REPLAY', 'REPLAY']... |
+| P1-08 | `test_control_p1_08_clean_double_restart` | CONTROL PASS | 5/5 |  |
+| P1-09 | `test_p1_09_disabled_key_stops_working_without_restart` | REPRODUCED | 5/5 | trust store 改為 enabled: false 後 3 s 內的結果：['OK', 'OK', 'OK', 'OK', 'OK', 'OK'] |
+| P1-09 | `test_p1_09_trust_store_path_change_is_applied_or_refused` | REPRODUCED | 5/5 | 更換 trust_store_path 回報成功，但舊 store 仍生效：OK |
+| P1-09 | `test_control_p1_09_disabled_key_after_restart` | CONTROL PASS | 5/5 |  |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted["false"]` | REPRODUCED | 5/5 | enabled: "false" 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted['no']` | REPRODUCED | 5/5 | enabled: 'no' 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[disabled]` | REPRODUCED | 5/5 | enabled: disabled 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[revoked]` | REPRODUCED | 5/5 | enabled: revoked 的金鑰仍被信任 |
+| P1-10 | `test_control_p1_10_boolean_enabled` | CONTROL PASS | 5/5 |  |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[duplicate_id]` | REPRODUCED | 5/5 | duplicate_id：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[not_after]` | REPRODUCED | 5/5 | not_after：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[revoked]` | REPRODUCED | 5/5 | revoked：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_control_p1_11_distinct_ids_load` | CONTROL PASS | 5/5 |  |
+| P1-12 | `test_p1_12_dockerfile_pins_liboqs_python` | REPRODUCED | 5/5 | liboqs-python 沒有固定版本：RUN git clone --depth 1 https://github.com/open-quantum-safe/liboqs-python.git &&      cd liboqs-python &&      pip3 install . |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[0]` | REPRODUCED | 5/5 | 產品把 0 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[1311]` | REPRODUCED | 5/5 | 產品把 1311 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[32]` | REPRODUCED | 5/5 | 產品把 32 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_control_p1_12_full_length_key_and_pinned_liboqs` | CONTROL PASS | 5/5 |  |
+| P1-13 | `test_p1_13_private_key_is_never_readable_by_others` | REPRODUCED | 5/5 | 私鑰已有內容時的權限：[('0o644', 2560)] |
+| P1-13 | `test_control_p1_13_final_mode` | CONTROL PASS | 5/5 |  |
+| P1-14 | `test_p1_14_gitignore_covers_private_key_paths` | REPRODUCED | 5/5 | 未被忽略的私鑰路徑：['src/keys/signer/backup/x.key', 'demo_keys/signer/mldsa44_private.key', 'src/keys/signer/mldsa44_private.key.bak'] |
+| P1-14 | `test_control_p1_14_default_path_is_ignored` | CONTROL PASS | 5/5 |  |
+| P1-15 | `test_p1_15_legitimate_commands_survive_flood` | REPRODUCED | 5/5 | 灌送錯誤 digest（sent=95000 15408/s）時，10 Hz 合法命令只送達 12/20 |
+| P1-15 | `test_control_p1_15_no_flood` | CONTROL PASS | 5/5 |  |
+| P1-16 | `test_p1_16_command_older_than_ttl_before_signing_is_not_executed` | REPRODUCED | 5/5 | 操作端 1.5 s 前發出的命令（TTL 500 ms）仍被執行，回報 age_ns=[1785026] |
+| P1-16 | `test_control_p1_16_short_stall` | CONTROL PASS | 5/5 |  |
+| P1-17 | `test_p1_17_benchmark_waits_for_match_before_publishing` | REPRODUCED | 5/5 | signer 配對前就發佈，遺失 27/80 筆：[0, 1, 2]..[26] |
+| P1-17 | `test_control_p1_17_nodes_first` | CONTROL PASS | 5/5 |  |
+| P1-18 | `test_p1_18_e2e_includes_time_before_signing` | REPRODUCED | 5/5 | signer 停頓 400 ms，但 e2e_ns 最大只有 6.3 ms；40/40 筆 e2e_ns 等於 age_ns |
+| P1-18 | `test_control_p1_18_no_stall` | CONTROL PASS | 5/5 |  |
+| P1-19 | `test_p1_19_benchmark_terminates_despite_loss` | REPRODUCED | 5/5 | 最後一筆命令後 10 s 仍未結束；CSV 53/80 筆 |
+| P1-19 | `test_control_p1_19_terminates_without_loss` | CONTROL PASS | 5/5 |  |
+| P1-20 | `test_p1_20_csv_sequence_identifies_the_command` | REPRODUCED | 5/5 | CSV 記錄 0..11，實際通過的命令是 68..79 |
+| P1-20 | `test_control_p1_20_without_loss` | HARNESS ERROR | 4/5 | 命令流沒有停止 |
+| P1-21 | `test_p1_21_lost_commands_reduce_success_rate` | REPRODUCED | 5/5 | 送出 100 筆、記錄 99 筆，成功率寫成 100.0% |
+| P1-21 | `test_control_p1_21_failed_and_complete` | CONTROL PASS | 5/5 |  |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[-inf]` | REPRODUCED | 5/5 | linear.x=-inf 以已驗證命令轉送 |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[inf]` | REPRODUCED | 5/5 | linear.x=inf 以已驗證命令轉送 |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[nan]` | REPRODUCED | 5/5 | linear.x=nan 以已驗證命令轉送 |
+| P1-22 | `test_control_p1_22_extreme_finite_value` | CONTROL PASS | 5/5 |  |
+| P1-24 | `test_p1_24_sign_ns_is_measured` | REPRODUCED | 5/5 | 40/40 筆 sign_ns 為 0 |
+| P1-24 | `test_control_p1_24_verify_ns_is_measured` | HARNESS ERROR | 2/5 | 命令流未開始 |
+| P1-25 | `test_p1_25_verifier_caps_ttl` | REPRODUCED | 5/5 | 一天前簽的命令仍被執行：OK，ttl_ms=4294967295 |
+| P1-25 | `test_control_p1_25_default_ttl_expires` | CONTROL PASS | 5/5 |  |
+| P1-26 | `test_p1_26_ttl_checked_at_publish_time` | REPRODUCED | 5/5 | 驗章途中停頓 2 s（TTL 500 ms）後仍發佈：OK age_ns=1009567 |
+| P1-26 | `test_control_p1_26_short_stall` | CONTROL PASS | 5/5 |  |
+| P1-27 | `test_p1_27_ttl_change_is_applied_or_refused` | REPRODUCED | 5/5 | 設定 ttl_ms=50 回報成功，但簽出的訊息仍為 500 |
+| P1-27 | `test_control_p1_27_ttl_at_startup` | CONTROL PASS | 5/5 |  |
+| P1-28 | `test_p1_28_command_executed_once_with_two_verifiers` | REPRODUCED | 5/5 | 送出 10 筆命令，/cmd_vel/verified 收到 20 筆 |
+| P1-28 | `test_control_p1_28_single_verifier` | CONTROL PASS | 5/5 |  |
+| P1-30 | `test_p1_30_signer_recovers_or_exits_when_key_missing_at_start` | REPRODUCED | 5/5 | 私鑰恢復 5 s 後，signer 仍存活但不簽章 |
+| P1-30 | `test_p1_30_verifier_recovers_or_exits_when_store_missing_at_start` | REPRODUCED | 5/5 | trust store 恢復 5 s 後，verifier 仍存活但回應 INTERNAL_ERROR |
+| P1-30 | `test_control_p1_30_files_present_at_start` | CONTROL PASS | 5/5 |  |
+| P1-31 | `test_p1_31_downstream_is_stopped_or_resumed_after_signer_crash` | REPRODUCED | 5/5 | signer 死亡後 6 s 沒有重生，也沒有停止命令；最後一筆 linear.x=0.2 angular.z=0.108 |
+| P1-31 | `test_control_p1_31_signer_alive` | CONTROL PASS | 5/5 |  |
+| P1-32 | `test_p1_32_non_normalised_stamp_is_rejected` | REPRODUCED | 5/5 | nanosec=1807781454 超出 [0, 1e9) 仍為 OK |
+| P1-32 | `test_control_p1_32_changed_instant_is_rejected` | CONTROL PASS | 5/5 |  |
+| P1-33 | `test_p1_33_header_is_protected_or_documented` | REPRODUCED | 5/5 | 竄改 header 後為 OK，且規格與威脅模型都沒有說明 header 不受保護 |
+| P1-33 | `test_control_p1_33_signed_field_is_protected` | CONTROL PASS | 5/5 |  |
+| P1-34 | `test_p1_34_negative_stamp_is_reported_as_input_error` | REPRODUCED | 5/5 | 畸形輸入被回報為內部錯誤：Internal verification error: argument out of range |
+| P1-34 | `test_control_p1_34_bad_version_is_reported_as_schema_error` | CONTROL PASS | 5/5 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-payload_schema]` | REPRODUCED | 5/5 | 未受信任的 payload_schema 使事件含 4194360 字元、0 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-source_id]` | REPRODUCED | 5/5 | 未受信任的 source_id 使事件含 8388683 字元、0 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-payload_schema]` | REPRODUCED | 5/5 | 未受信任的 payload_schema 使事件含 75 字元、2 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-source_id]` | REPRODUCED | 5/5 | 未受信任的 source_id 使事件含 113 字元、4 個控制字元 |
+| P1-35 | `test_control_p1_35_normal_event` | CONTROL PASS | 5/5 |  |
+| P1-36 | `test_p1_36_signer_warns_or_refuses_loose_private_key` | REPRODUCED | 5/5 | 0777 的私鑰照常載入，日誌為 'liboqs-python faulthandler is disabled\n' |
+| P1-36 | `test_p1_36_verifier_warns_or_refuses_loose_trust_store` | REPRODUCED | 5/5 | 0777 的 trust store 照常載入，日誌為 'liboqs-python faulthandler is disabled\n' |
+| P1-36 | `test_control_p1_36_errors_are_visible_in_log` | CONTROL PASS | 5/5 |  |
+| P1-37 | `test_p1_37_overwrite_keeps_unrelated_trust_entries` | REPRODUCED | 5/5 | 更新 demo_source 的金鑰後，robot_b 的信任項目消失；剩下 [('demo_source', 'demo_mldsa44_key_1')] |
+| P1-37 | `test_p1_37_public_key_is_replaced_atomically` | REPRODUCED | 5/5 | 覆寫期間，執行中的 verifier 可讀到的公鑰大小：{1312, 0} |
+| P1-37 | `test_control_p1_37_regenerated_entry_is_usable` | CONTROL PASS | 5/5 |  |
+| P1-38 | `test_p1_38_cost_does_not_scale_with_window_size` | REPRODUCED | 5/5 | 視窗 64→4096（64 倍），每筆 3.4→128.2 µs（38 倍） |
+| P1-38 | `test_control_p1_38_same_size_is_stable` | CONTROL PASS | 5/5 |  |
+| P1-39 | `test_p1_39_existing_tests_detect_encoding_mutations` | REPRODUCED | 5/5 | 14/16 種突變未被既有測試發現：["移除 struct.pack('<B', self.payload_version)", '移除 _pack_string(self.payload_schema)', '移除 _pack_string(topic_name)', '移除 _pack_string(source_id)', '移除 _pack_string(key_id)', "移除 struct.pack('<Q', source_stamp_ns)", "移除 struct.pack('<I', ttl_ |
+| P1-39 | `test_control_p1_39_mutated_package_is_the_one_imported` | CONTROL PASS | 5/5 |  |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[signer]` | REPRODUCED | 5/5 | signer 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException'] |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[verifier]` | REPRODUCED | 5/5 | verifier 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException'] |
+| P1-40 | `test_control_p1_40_sigint_is_a_clean_exit` | CONTROL PASS | 5/5 |  |
+
+發現測試 58 個，其中 58 個失敗並重現，涵蓋 38 個 P1 編號；對照 38 個；不可採信 2 個；耗時 441 s
+
+===== test_control_p1_20_without_loss =====
+liboqs-python faulthandler is disabled
+.                                                                        [100%]
+1 passed in 5.32s
+
+
+===== test_control_p1_24_verify_ns_is_measured =====
+liboqs-python faulthandler is disabled
+F                                                                        [100%]
+=================================== FAILURES ===================================
+___________________ test_control_p1_24_verify_ns_is_measured ___________________
+
+rig = <lib.Rig object at 0x7fc28fd8af80>
+
+    def test_control_p1_24_verify_ns_is_measured(rig):
+>       data, _ = run_with_signer_stall(rig, 0)
+
+test_bench.py:153: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+test_bench.py:120: in run_with_signer_stall
+    need(rig.until(lambda: len(rig.signed) >= 12, 20), '命令流未開始')
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cond = False, why = '命令流未開始'
+
+    def need(cond, why):
+        if not cond:
+>           raise HarnessError(why)
+E           lib.HarnessError: 命令流未開始
+
+lib.py:47: HarnessError
+=========================== short test summary info ============================
+FAILED test_bench.py::test_control_p1_24_verify_ns_is_measured - lib.HarnessE...
+1 failed in 22.44s
+
+
+===== 既有測試（colcon test） =====
+============================== 4 passed in 0.14s ===============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+Summary: 4 tests, 0 errors, 0 failures, 0 skipped
+
+
+## D. PRODUCT=<暫時修補的複本> tests/findings/run.sh（最終版本；修補不在 repo 內）
+| 編號 | 測試 | 結果 | 失敗（發現）或通過（對照）次數 | 首次失敗訊息 |
+|---|---|---|---|---|
+| P1-01 | `test_p1_01_unauthenticated_node_cannot_command_downstream` | REPRODUCED | 1/1 | 沒有憑證的節點經由 ['/cmd_vel/raw', '/cmd_vel/verified'] 使下游收到命令 |
+| P1-01 | `test_control_p1_01_forged_signed_message_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-02 | `test_p1_02_commands_accepted_after_signer_restart` | NOT REPRODUCED | 0/1 |  |
+| P1-02 | `test_control_p1_02_both_restarted` | CONTROL PASS | 1/1 |  |
+| P1-03 | `test_p1_03_signer_clock_ahead_does_not_extend_ttl` | NOT REPRODUCED | 0/1 |  |
+| P1-03 | `test_p1_03_verifier_clock_step_back_does_not_revive_expired` | NOT REPRODUCED | 0/1 |  |
+| P1-03 | `test_control_p1_03_normal_clock` | CONTROL PASS | 1/1 |  |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_disable_ttl` | NOT REPRODUCED | 0/1 |  |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_yield_future_signature` | NOT REPRODUCED | 0/1 |  |
+| P1-04 | `test_control_p1_04_clock_topic_alone_has_no_effect` | CONTROL PASS | 1/1 |  |
+| P1-05 | `test_p1_05_older_go_not_executed_after_newer_stop` | NOT REPRODUCED | 0/1 |  |
+| P1-05 | `test_control_p1_05_in_order` | CONTROL PASS | 1/1 |  |
+| P1-06 | `test_p1_06_command_for_robot_a_not_accepted_by_robot_b` | NOT REPRODUCED | 0/1 |  |
+| P1-06 | `test_control_p1_06_different_topic_name_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-07 | `test_p1_07_executed_command_not_replayable_after_verifier_restart` | NOT REPRODUCED | 0/1 |  |
+| P1-07 | `test_control_p1_07_replay_without_restart_and_fresh_after_restart` | CONTROL PASS | 1/1 |  |
+| P1-08 | `test_p1_08_old_session_message_does_not_block_new_session` | NOT REPRODUCED | 0/1 |  |
+| P1-08 | `test_control_p1_08_clean_double_restart` | CONTROL PASS | 1/1 |  |
+| P1-09 | `test_p1_09_disabled_key_stops_working_without_restart` | NOT REPRODUCED | 0/1 |  |
+| P1-09 | `test_p1_09_trust_store_path_change_is_applied_or_refused` | NOT REPRODUCED | 0/1 |  |
+| P1-09 | `test_control_p1_09_disabled_key_after_restart` | CONTROL PASS | 1/1 |  |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted["false"]` | NOT REPRODUCED | 0/1 |  |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted['no']` | NOT REPRODUCED | 0/1 |  |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[disabled]` | NOT REPRODUCED | 0/1 |  |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[revoked]` | NOT REPRODUCED | 0/1 |  |
+| P1-10 | `test_control_p1_10_boolean_enabled` | CONTROL PASS | 1/1 |  |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[duplicate_id]` | NOT REPRODUCED | 0/1 |  |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[not_after]` | NOT REPRODUCED | 0/1 |  |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[revoked]` | NOT REPRODUCED | 0/1 |  |
+| P1-11 | `test_control_p1_11_distinct_ids_load` | CONTROL PASS | 1/1 |  |
+| P1-12 | `test_p1_12_dockerfile_pins_liboqs_python` | NOT REPRODUCED | 0/1 |  |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[0]` | NOT REPRODUCED | 0/1 |  |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[1311]` | NOT REPRODUCED | 0/1 |  |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[32]` | NOT REPRODUCED | 0/1 |  |
+| P1-12 | `test_control_p1_12_full_length_key_and_pinned_liboqs` | CONTROL PASS | 1/1 |  |
+| P1-13 | `test_p1_13_private_key_is_never_readable_by_others` | NOT REPRODUCED | 0/1 |  |
+| P1-13 | `test_control_p1_13_final_mode` | CONTROL PASS | 1/1 |  |
+| P1-14 | `test_p1_14_gitignore_covers_private_key_paths` | NOT REPRODUCED | 0/1 |  |
+| P1-14 | `test_control_p1_14_default_path_is_ignored` | CONTROL PASS | 1/1 |  |
+| P1-15 | `test_p1_15_legitimate_commands_survive_flood` | REPRODUCED | 1/1 | 灌送錯誤 digest（sent=86000 13973/s）時，10 Hz 合法命令只送達 0/20 |
+| P1-15 | `test_control_p1_15_no_flood` | CONTROL PASS | 1/1 |  |
+| P1-16 | `test_p1_16_command_older_than_ttl_before_signing_is_not_executed` | NOT REPRODUCED | 0/1 |  |
+| P1-16 | `test_control_p1_16_short_stall` | CONTROL PASS | 1/1 |  |
+| P1-17 | `test_p1_17_benchmark_waits_for_match_before_publishing` | NOT REPRODUCED | 0/1 |  |
+| P1-17 | `test_control_p1_17_nodes_first` | CONTROL PASS | 1/1 |  |
+| P1-18 | `test_p1_18_e2e_includes_time_before_signing` | NOT REPRODUCED | 0/1 |  |
+| P1-18 | `test_control_p1_18_no_stall` | CONTROL PASS | 1/1 |  |
+| P1-19 | `test_p1_19_benchmark_terminates_despite_loss` | NOT REPRODUCED | 0/1 |  |
+| P1-19 | `test_control_p1_19_terminates_without_loss` | CONTROL PASS | 1/1 |  |
+| P1-20 | `test_p1_20_csv_sequence_identifies_the_command` | NOT REPRODUCED | 0/1 |  |
+| P1-20 | `test_control_p1_20_without_loss` | CONTROL PASS | 1/1 |  |
+| P1-21 | `test_p1_21_lost_commands_reduce_success_rate` | NOT REPRODUCED | 0/1 |  |
+| P1-21 | `test_control_p1_21_failed_and_complete` | CONTROL PASS | 1/1 |  |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[-inf]` | NOT REPRODUCED | 0/1 |  |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[inf]` | NOT REPRODUCED | 0/1 |  |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[nan]` | NOT REPRODUCED | 0/1 |  |
+| P1-22 | `test_control_p1_22_extreme_finite_value` | CONTROL PASS | 1/1 |  |
+| P1-24 | `test_p1_24_sign_ns_is_measured` | NOT REPRODUCED | 0/1 |  |
+| P1-24 | `test_control_p1_24_verify_ns_is_measured` | CONTROL PASS | 1/1 |  |
+| P1-25 | `test_p1_25_verifier_caps_ttl` | NOT REPRODUCED | 0/1 |  |
+| P1-25 | `test_control_p1_25_default_ttl_expires` | CONTROL PASS | 1/1 |  |
+| P1-26 | `test_p1_26_ttl_checked_at_publish_time` | NOT REPRODUCED | 0/1 |  |
+| P1-26 | `test_control_p1_26_short_stall` | CONTROL PASS | 1/1 |  |
+| P1-27 | `test_p1_27_ttl_change_is_applied_or_refused` | NOT REPRODUCED | 0/1 |  |
+| P1-27 | `test_control_p1_27_ttl_at_startup` | CONTROL PASS | 1/1 |  |
+| P1-28 | `test_p1_28_command_executed_once_with_two_verifiers` | NOT REPRODUCED | 0/1 |  |
+| P1-28 | `test_control_p1_28_single_verifier` | CONTROL PASS | 1/1 |  |
+| P1-30 | `test_p1_30_signer_recovers_or_exits_when_key_missing_at_start` | NOT REPRODUCED | 0/1 |  |
+| P1-30 | `test_p1_30_verifier_recovers_or_exits_when_store_missing_at_start` | NOT REPRODUCED | 0/1 |  |
+| P1-30 | `test_control_p1_30_files_present_at_start` | CONTROL PASS | 1/1 |  |
+| P1-31 | `test_p1_31_downstream_is_stopped_or_resumed_after_signer_crash` | NOT REPRODUCED | 0/1 |  |
+| P1-31 | `test_control_p1_31_signer_alive` | CONTROL PASS | 1/1 |  |
+| P1-32 | `test_p1_32_non_normalised_stamp_is_rejected` | NOT REPRODUCED | 0/1 |  |
+| P1-32 | `test_control_p1_32_changed_instant_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-33 | `test_p1_33_header_is_protected_or_documented` | NOT REPRODUCED | 0/1 |  |
+| P1-33 | `test_control_p1_33_signed_field_is_protected` | CONTROL PASS | 1/1 |  |
+| P1-34 | `test_p1_34_negative_stamp_is_reported_as_input_error` | NOT REPRODUCED | 0/1 |  |
+| P1-34 | `test_control_p1_34_bad_version_is_reported_as_schema_error` | CONTROL PASS | 1/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-payload_schema]` | NOT REPRODUCED | 0/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-source_id]` | NOT REPRODUCED | 0/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-payload_schema]` | NOT REPRODUCED | 0/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-source_id]` | NOT REPRODUCED | 0/1 |  |
+| P1-35 | `test_control_p1_35_normal_event` | CONTROL PASS | 1/1 |  |
+| P1-36 | `test_p1_36_signer_warns_or_refuses_loose_private_key` | NOT REPRODUCED | 0/1 |  |
+| P1-36 | `test_p1_36_verifier_warns_or_refuses_loose_trust_store` | NOT REPRODUCED | 0/1 |  |
+| P1-36 | `test_control_p1_36_errors_are_visible_in_log` | CONTROL PASS | 1/1 |  |
+| P1-37 | `test_p1_37_overwrite_keeps_unrelated_trust_entries` | NOT REPRODUCED | 0/1 |  |
+| P1-37 | `test_p1_37_public_key_is_replaced_atomically` | NOT REPRODUCED | 0/1 |  |
+| P1-37 | `test_control_p1_37_regenerated_entry_is_usable` | CONTROL PASS | 1/1 |  |
+| P1-38 | `test_p1_38_cost_does_not_scale_with_window_size` | NOT REPRODUCED | 0/1 |  |
+| P1-38 | `test_control_p1_38_same_size_is_stable` | CONTROL PASS | 1/1 |  |
+| P1-39 | `test_p1_39_existing_tests_detect_encoding_mutations` | NOT REPRODUCED | 0/1 |  |
+| P1-39 | `test_control_p1_39_mutated_package_is_the_one_imported` | CONTROL PASS | 1/1 |  |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[signer]` | NOT REPRODUCED | 0/1 |  |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[verifier]` | NOT REPRODUCED | 0/1 |  |
+| P1-40 | `test_control_p1_40_sigint_is_a_clean_exit` | CONTROL PASS | 1/1 |  |
+
+發現測試 58 個，其中 2 個失敗並重現，涵蓋 2 個 P1 編號；對照 38 個；不可採信 0 個；耗時 105 s
