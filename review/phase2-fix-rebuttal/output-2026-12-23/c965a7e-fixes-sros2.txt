@@ -1,0 +1,32 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 18 items / 18 deselected
+
+============================ 18 deselected in 0.29s ============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... collected 2 items / 2 deselected
+
+============================ 2 deselected in 0.13s =============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 8 items
+
+test_sros2.py::test_p1_01_attack[outsider-raw-77.000] PASSED             [ 12%]
+test_sros2.py::test_p1_01_attack[outsider-verified-88.000] PASSED        [ 25%]
+test_sros2.py::test_p1_01_attack[consumer-raw-77.000] PASSED             [ 37%]
+test_sros2.py::test_p1_01_attack[consumer-verified-88.000] PASSED        [ 50%]
+test_sros2.py::test_p1_15_flood[outsider] PASSED                         [ 62%]
+test_sros2.py::test_p1_15_flood[consumer] PASSED                         [ 75%]
+test_sros2.py::test_p1_04_parameter_service[outsider] PASSED             [ 87%]
+test_sros2.py::test_p1_04_parameter_service[consumer] PASSED             [100%]
+
+======================== 8 passed in 135.13s (0:02:15) =========================

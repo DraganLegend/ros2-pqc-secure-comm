@@ -1,0 +1,18 @@
+exit=0 9s props_harness
+exit=0 33s props_canonical_b
+exit=0 39s props_canonical_c
+exit=0 31s props_canonical_a
+exit=0 61s props_verifier
+exit=0 41s fuzz_cdr_2
+exit=0 42s fuzz_cdr_1
+exit=0 74s fuzz_sequence_1
+exit=0 78s fuzz_sequence_2
+exit=0 15s live_props_1
+exit=0 25s live_cdr_1
+exit=0 32s fuzz_canonical
+exit=1 3s known_failures_logic
+exit=1 8s known_failures_live
+exit=0 14s live_props_2
+exit=0 25s live_cdr_2
+exit=0 50s coverage
+輸出：/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r3/fuzz

@@ -1,0 +1,71 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 18 items / 11 deselected / 7 selected
+
+test_rules.py::test_command_from_fast_signer_is_not_revived_by_clock_step FAILED [ 14%]
+test_rules.py::test_verifier_clock_excursion_stops_until_caught_up_or_restarted PASSED [ 28%]
+test_rules.py::test_future_command_cannot_be_replayed_when_its_time_comes PASSED [ 42%]
+test_rules.py::test_future_command_cannot_be_replayed_without_newer_traffic FAILED [ 57%]
+test_rules.py::test_signer_restart_after_excursion_needs_a_new_key_id FAILED [ 71%]
+test_rules.py::test_raw_command_older_than_ttl_is_not_signed PASSED      [ 85%]
+test_rules.py::test_clock_state_covers_a_signer_that_runs_ahead FAILED   [100%]
+
+=================================== FAILURES ===================================
+__________ test_command_from_fast_signer_is_not_revived_by_clock_step __________
+test_rules.py:50: in test_command_from_fast_signer_is_not_revived_by_clock_step
+    assert v.feed(held, offset_ns=0).code == 'EXPIRED'      # 3 s 後，系統時鐘又走到簽章時間
+E   AssertionError: assert 'OK' == 'EXPIRED'
+E     - EXPIRED
+E     + OK
+----------------------------- Captured stderr call -----------------------------
+[WARN] [1798055615.585619329] [ros2_pqc_signer]: Raw command has no source time; delay before signing is not checked.
+[ERROR] [1798055615.588536304] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+_________ test_future_command_cannot_be_replayed_without_newer_traffic _________
+test_rules.py:81: in test_future_command_cannot_be_replayed_without_newer_traffic
+    assert v.feed(early, offset_ns=6 * S).code == 'REPLAY'
+E   AssertionError: assert 'OK' == 'REPLAY'
+E     - REPLAY
+E     + OK
+----------------------------- Captured stderr call -----------------------------
+[WARN] [1798055616.100976409] [ros2_pqc_signer]: Raw command has no source time; delay before signing is not checked.
+____________ test_signer_restart_after_excursion_needs_a_new_key_id ____________
+test_rules.py:89: in test_signer_restart_after_excursion_needs_a_new_key_id
+    assert v.feed(LocalSigner().sign(2)).code == 'REPLAY'
+E   AssertionError: assert 'OK' == 'REPLAY'
+E     - REPLAY
+E     + OK
+----------------------------- Captured stderr call -----------------------------
+[WARN] [1798055616.236674025] [ros2_pqc_signer]: Raw command has no source time; delay before signing is not checked.
+[WARN] [1798055616.238857740] [rcl.logging_rosout]: Publisher already registered for provided node name. If this is due to multiple nodes with the same name then all logs for that logger name will go out over the existing publisher. As soon as any node with that name is destructed it will unregister the publisher, preventing any further logs for that name from being published on the rosout topic.
+[WARN] [1798055616.246890592] [ros2_pqc_signer]: Raw command has no source time; delay before signing is not checked.
+_______________ test_clock_state_covers_a_signer_that_runs_ahead _______________
+test_rules.py:181: in test_clock_state_covers_a_signer_that_runs_ahead
+    assert int(state.read_text()) >= now + 100 * MS
+E   AssertionError: assert 1798055616398422283 >= (1798055616398258539 + (100 * 1000000))
+E    +  where 1798055616398422283 = int('1798055616398422283')
+E    +    where '1798055616398422283' = <bound method Path.read_text of PosixPath('/tmp/p1-0gpap39a/clock')>()
+E    +      where <bound method Path.read_text of PosixPath('/tmp/p1-0gpap39a/clock')> = PosixPath('/tmp/p1-0gpap39a/clock').read_text
+=========================== short test summary info ============================
+FAILED test_rules.py::test_command_from_fast_signer_is_not_revived_by_clock_step
+FAILED test_rules.py::test_future_command_cannot_be_replayed_without_newer_traffic
+FAILED test_rules.py::test_signer_restart_after_excursion_needs_a_new_key_id
+FAILED test_rules.py::test_clock_state_covers_a_signer_that_runs_ahead - Asse...
+================== 4 failed, 3 passed, 11 deselected in 1.27s ==================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... collected 2 items / 2 deselected
+
+============================ 2 deselected in 0.20s =============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 8 items / 8 deselected
+
+============================ 8 deselected in 0.24s =============================

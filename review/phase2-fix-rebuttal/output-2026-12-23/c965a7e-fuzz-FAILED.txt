@@ -1,0 +1,23 @@
+exit=0 6s props_harness
+exit=0 31s props_canonical_b
+exit=0 34s props_canonical_c
+exit=0 31s props_canonical_a
+exit=1 120s props_verifier
+exit=77 3s fuzz_sequence_1
+exit=77 3s fuzz_sequence_2
+exit=0 40s fuzz_cdr_2
+exit=0 40s fuzz_cdr_1
+exit=0 26s live_cdr_1
+exit=0 33s fuzz_canonical
+exit=1 312s live_props_1
+exit=1 4s known_failures_logic
+exit=1 7s known_failures_live
+exit=0 27s live_cdr_2
+exit=0 48s coverage
+exit=1 82s live_props_2
+/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r2/fuzz/props_verifier.txt
+/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r2/fuzz/fuzz_sequence_1.txt
+/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r2/fuzz/fuzz_sequence_2.txt
+/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r2/fuzz/live_props_1.txt
+/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r2/fuzz/live_props_2.txt
+輸出：/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r2/fuzz
