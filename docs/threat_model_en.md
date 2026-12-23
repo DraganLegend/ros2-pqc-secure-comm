@@ -57,13 +57,28 @@ age_ns = verifier_receive_time_ns - source_stamp_ns
 
 If `age_ns > ttl_ms * 1_000_000`, the result is `RESULT_EXPIRED`. A timestamp more than `max_future_skew_ms` ahead of the
 verifier is also `RESULT_EXPIRED`, so signer and verifier clocks must agree within 100 ms.
+A command refused for being ahead still uses up its sequence, so it cannot be replayed once its time comes.
 
-When the system clock steps back by more than `max_future_skew_ms`, everything signed before the time already reached is
-refused. A step of D seconds therefore stops legitimate commands for about D seconds. Restarting the verifier resumes them at
-once; check first that the clock is right.
+When the system clock steps back by more than `max_future_skew_ms`, everything signed before the time already reached (plus
+`max_future_skew_ms`) is refused.
 
 The signer drops raw commands that spent more than `ttl_ms` in DDS and its queue, based on the DDS source timestamp. The
-publisher supplies that time unsigned, so this guards against delay, not forgery.
+publisher supplies that time unsigned, so this guards against delay, not forgery. A commander on another host needs a
+synchronized clock too: if it is slow by more than `ttl_ms`, every command is dropped; if it is fast, that much delay goes unnoticed.
+
+### Stops Caused by Clock Errors, and Recovery
+
+When clocks disagree, a node cannot tell a new command from an old one that was held back, so it refuses both:
+
+| Situation | Stopped for | Recovery |
+|---|---|---|
+| Commander clock slow by more than `ttl_ms` | until synchronized | correct the commander clock |
+| Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, then restart the verifier |
+| Signer clock D seconds ahead | until synchronized | correct the clock; do not restart the signer |
+| Signer clock D seconds ahead, corrected, then signer restarted | about D seconds | use a new `key_id` and remove the old one from the trust store. This is the safest way |
+
+Restarting the verifier also ends the last kind of stop, but it forgets used sequences. Commands recorded while the signer was
+ahead could then run once their time comes, so change the `key_id` if that is a concern.
 
 ### Namespace
 
@@ -82,8 +97,11 @@ value that is not a boolean is an error. Use a new `key_id` when you replace a k
 
 ## Known Limits
 
-- If the signer clock runs ahead and a message is held back, it can be accepted up to `ttl_ms` + 100 ms after signing. A raw
-  command may also wait `ttl_ms` before signing, so the time from operator to execution can approach `2 * ttl_ms` plus clock error.
+- With both clocks within the limit, a held-back command can be accepted up to `ttl_ms` + 200 ms after signing (100 ms of signer
+  lead plus 100 ms of undetected backward steps). A raw command may also wait `ttl_ms` before signing, so the time from operator
+  to execution can approach `2 * ttl_ms` + 200 ms.
+- If the signer clock is F seconds ahead and a command is held back so that the verifier never receives it or a newer one, that
+  command can run about F seconds later. The verifier has no way to know about it.
 - A restarted verifier cannot notice that the clock went back while it was stopped. `clock_state_path` makes it remember the
   time, with a gap of up to about one second. It writes to disk synchronously every second, which may lengthen the latency tail,
   so it is off by default.

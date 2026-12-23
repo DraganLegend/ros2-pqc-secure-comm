@@ -126,8 +126,10 @@ A message with a valid signature is `RESULT_OK` only if all of these hold:
 | All six velocity values are finite. Checked before the key lookup; the signer refuses them too | `RESULT_SCHEMA_ERROR` |
 | `now - source_stamp <= ttl_ms` | `RESULT_EXPIRED` |
 | `source_stamp - now <= max_future_skew_ms` (default 100) | `RESULT_EXPIRED` |
-| `source_stamp` is later than the moment the verifier became ready, and later than the time reached before the last backward clock step | `RESULT_EXPIRED` |
+| `source_stamp` is later than the moment the verifier became ready, and later than the time reached before the last backward clock step plus `max_future_skew_ms` | `RESULT_EXPIRED` |
 | `sequence` is greater than every accepted one for the same `(source_id, key_id)` (`replay_window_size: 1`) | `RESULT_REPLAY` |
+
+A correctly signed command refused because `source_stamp` is ahead still uses up its `sequence`. No other refused command does.
 
 A `replay_window_size` above 1 accepts reordered commands. An older "go" can then run after a newer "stop", so do not use it for
 velocity commands.

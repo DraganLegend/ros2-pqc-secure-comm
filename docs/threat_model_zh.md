@@ -56,12 +56,27 @@ age_ns = verifier_receive_time_ns - source_stamp_ns
 
 若 `age_ns > ttl_ms * 1_000_000`，結果為 `RESULT_EXPIRED`。時間戳領先 verifier 超過 `max_future_skew_ms` 也是
 `RESULT_EXPIRED`，所以 signer 與 verifier 的時鐘必須同步在 100 ms 內。
+因領先而被拒的命令仍會用掉它的 sequence，時間到了也不能重送。
 
-系統時鐘倒退超過 `max_future_skew_ms` 時，倒退前已到達的時間以前簽的命令一律拒絕。時鐘倒退 D 秒，合法命令就會停擺約 D 秒；
-重啟 verifier 可以立即恢復，但重啟前請確認時鐘已經正確。
+系統時鐘倒退超過 `max_future_skew_ms` 時，倒退前已到達的時間（再加 `max_future_skew_ms`）以前簽的命令一律拒絕。
 
 Signer 會丟棄在 DDS 與佇列中停留超過 `ttl_ms` 的 raw 命令，依據是 DDS 的 source timestamp。這個時間沒有簽章，
-由發佈端提供，只能防止延遲，不能防止偽造。
+由發佈端提供，只能防止延遲，不能防止偽造。commander 與 signer 在不同主機時也必須對時：commander 的時鐘慢超過 `ttl_ms`，
+命令會全部被丟棄；時鐘偏快，則會少算同樣長度的延遲。
+
+### 時鐘異常時的停擺與復原
+
+時鐘不一致時，節點無法分辨「合法的新命令」與「被扣住的舊命令」，因此選擇不放行：
+
+| 情況 | 停擺多久 | 復原方式 |
+|---|---|---|
+| commander 時鐘慢超過 `ttl_ms` | 直到對時 | 校正 commander 的時鐘 |
+| verifier 時鐘倒退 D 秒，包含「短暫超前 D 秒後校正」 | 約 D 秒 | 確認時鐘正確後重啟 verifier |
+| signer 時鐘超前 D 秒 | 直到對時 | 校正時鐘；signer 不必重啟，也請不要重啟 |
+| signer 時鐘超前 D 秒，校正後又重啟 signer | 約 D 秒 | 改用新的 `key_id`，並從 trust store 移除舊的。這是最安全的做法 |
+
+重啟 verifier 也能解除最後一種停擺，但它會忘記用過的 sequence。若有人錄下超前期間簽的命令，時間到了就能執行，
+所以有這種疑慮時請換 `key_id`。
 
 ### Namespace
 
@@ -79,8 +94,9 @@ Verifier 每秒檢查一次檔案，停用或移除金鑰約 1 秒內生效。�
 
 ## 已知限制
 
-- signer 時鐘超前且訊息被扣住時，命令最久可在實際經過 `ttl_ms` + 100 ms 後被接受。加上簽章前可停留 `ttl_ms`，
-  從操作端送出到執行最長接近 `2 * ttl_ms`，再加時鐘誤差。
+- 兩端時鐘都在容許範圍內時，被扣住的命令最久可在簽章後 `ttl_ms` + 200 ms 內被接受（signer 領先與未偵測的小幅倒退各 100 ms）。
+  加上簽章前可停留 `ttl_ms`，從操作端送出到執行最長接近 `2 * ttl_ms` + 200 ms。
+- signer 時鐘超前 F 秒，而且命令被扣住、verifier 從未收到它或更新的命令時，該命令可在約 F 秒後被執行。verifier 無從得知它的存在。
 - verifier 停止期間時鐘倒退，重啟後的 verifier 無法察覺。設定 `clock_state_path` 可以記住上次的時間，最多有約 1 秒缺口。
   這會每秒同步寫入一次磁碟，可能增加延遲尾端，所以預設關閉。
 - `use_sim_time: true` 時，時間由 `/clock` 決定，能發佈 `/clock` 的人就能控制 TTL。只用於模擬。

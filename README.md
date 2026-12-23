@@ -103,7 +103,7 @@ python3 scripts/run_and_plot_benchmark.py \
 - Payload encryption is not included.
 - Dynamic key exchange and key rotation are not implemented.
 - Only the signer-to-verifier hop is protected. `/cmd_vel/raw`, `/cmd_vel/verified` and flooding need [SROS2](docs/sros2_en.md).
-- Signer and verifier clocks must agree within 100 ms.
+- Signer and verifier clocks must agree within 100 ms, commander and signer clocks within `ttl_ms`. See [recovery from clock errors](docs/threat_model_en.md).
 - `sign_ns` is reserved for future signer-side timing and is currently recorded as 0.
 - Current benchmark results are from a local single-machine run.
 - Cross-device and real-robot network latency are future evaluation targets.

@@ -125,8 +125,10 @@ angular.z
 | 六個速度值都是有限值。這項在查詢金鑰之前檢查；signer 也不會簽 | `RESULT_SCHEMA_ERROR` |
 | `now - source_stamp <= ttl_ms` | `RESULT_EXPIRED` |
 | `source_stamp - now <= max_future_skew_ms`（預設 100） | `RESULT_EXPIRED` |
-| `source_stamp` 晚於 verifier 就緒的時刻，也晚於最近一次時鐘倒退前已到達的時間 | `RESULT_EXPIRED` |
+| `source_stamp` 晚於 verifier 就緒的時刻，也晚於最近一次時鐘倒退前已到達的時間加 `max_future_skew_ms` | `RESULT_EXPIRED` |
 | `sequence` 大於同一 `(source_id, key_id)` 接受過的最大值（`replay_window_size: 1`） | `RESULT_REPLAY` |
+
+因 `source_stamp` 領先而被拒的命令，只要簽章正確，就會用掉它的 `sequence`；其他被拒的命令不會。
 
 `replay_window_size` 大於 1 會接受亂序命令，較舊的「前進」可能在較新的「停止」之後執行，不適合速度命令。
 
