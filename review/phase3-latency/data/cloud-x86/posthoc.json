@@ -1,0 +1,76 @@
+{
+ "wrapper_cost": {
+  "signer_added_us_per_message": [
+   2.359,
+   2.343,
+   2.298,
+   2.292,
+   2.295
+  ],
+  "verifier_added_us_per_message": [
+   2.502,
+   2.077,
+   2.081,
+   2.082,
+   2.082
+  ]
+ },
+ "gc": [
+  {
+   "timing": false,
+   "verified": 10100,
+   "signer": {
+    "before_first_message": [
+     96,
+     8,
+     0
+    ],
+    "after_last_message": [
+     97,
+     8,
+     0
+    ]
+   },
+   "verifier": {
+    "before_first_message": [
+     97,
+     8,
+     0
+    ],
+    "after_last_message": [
+     97,
+     8,
+     0
+    ]
+   }
+  },
+  {
+   "timing": true,
+   "verified": 10100,
+   "signer": {
+    "before_first_message": [
+     96,
+     8,
+     0
+    ],
+    "after_last_message": [
+     97,
+     8,
+     0
+    ]
+   },
+   "verifier": {
+    "before_first_message": [
+     97,
+     8,
+     0
+    ],
+    "after_last_message": [
+     97,
+     8,
+     0
+    ]
+   }
+  }
+ ]
+}

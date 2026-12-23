@@ -1,0 +1,13 @@
+Architecture:                            x86_64
+CPU(s):                                  4
+Model name:                              Intel(R) Xeon(R) Processor @ 2.30GHz
+Thread(s) per core:                      1
+Core(s) per socket:                      4
+Socket(s):                               1
+Hypervisor vendor:                       KVM
+L2 cache:                                8 MiB (4 instances)
+L3 cache:                                504 MiB (1 instance)
+               total        used        free      shared  buff/cache   available
+Mem:        16473148      661272    11070656       47904     5105252    15811876
+cgroup: tmpfs
+docker 29.10.1 amd64

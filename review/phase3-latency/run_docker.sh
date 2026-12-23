@@ -30,5 +30,5 @@ NET="pqc-p3-$$"
 docker network create "$NET" >/dev/null
 trap 'docker network rm "$NET" >/dev/null' EXIT
 $AWAKE docker run --rm --init --platform "linux/$ARCH" --network "$NET" --cap-add SYS_NICE --shm-size 2g \
-  -e TESTS="${TESTS-1}" -v "$REPO:/src:ro" -v "$OUT:/out" "$IMAGE" bash /src/review/phase3-latency/in_container.sh "$@"
+  -e TESTS="${TESTS-1}" -e POSTHOC="${POSTHOC:-}" -v "$REPO:/src:ro" -v "$OUT:/out" "$IMAGE" bash /src/review/phase3-latency/in_container.sh "$@"
 echo "[phase3] $OUT/stats.txt"

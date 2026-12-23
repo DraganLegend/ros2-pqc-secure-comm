@@ -1,0 +1,8 @@
+Linux 6.18.44-fc-v5705 x86_64
+4
+model name	: Intel(R) Xeon(R) Processor @ 2.30GHz
+numpy 1.21.5
+94b421ebb82405c843dba4e9aa521a56ee5a333d
+ros-humble-fastrtps	2.6.12-1jammy.20261031.123121
+ros-humble-rclpy	3.3.22-1jammy.20261105.222008
+ros-humble-rmw-fastrtps-cpp	6.2.11-1jammy.20261105.211300

@@ -193,7 +193,7 @@ def overhead(runs):
         for label, pair in paired(runs, a, b).items():
             diff = pair[:, 1] - pair[:, 0]
             print(f'{b} - {a:13s} {label:6s} {interval(diff)}  每回合 {fmt(diff)}')
-        both = [(np.median(runs[n][k]['runner_events'][WARM:, 3]) / 1e6 for n in (a, b)) for k in runs.get(a, {}) if k in runs.get(b, {})]
+        both = [[np.median(runs[n][k]['runner_events'][WARM:, 3]) / 1e6 for n in (a, b)] for k in runs.get(a, {}) if k in runs.get(b, {})]
         diff = [vb - va for va, vb in both]
         print(f'{b} - {a:13s} verify_ns 中位數 {interval(diff)}\n')
 
@@ -231,6 +231,19 @@ def gc_overlap(d, sent, got):
                 if 0 <= j and got[j] > lo and sent[j] < hi:
                     total[j] += (min(hi, got[j]) - max(lo, sent[j])) / 1e6
     return total, longest
+
+
+def gc_counts(runs):
+    print('== 5b. GC：第一筆送出前與之後的回收次數（signer / verifier，每回合）==')
+    for name, blocks in runs.items():
+        rows = []
+        for d in blocks.values():
+            if 'signer_gc_begin' in d and 'runner_sent0@start' not in d:
+                before = [d[f'{p}_gc_begin'] < d['runner_sent0'][0] for p in ('signer', 'verifier')]
+                rows.append('/'.join(str(int(x.sum())) for x in before) + '→' + '/'.join(str(int((~x).sum())) for x in before))
+        if rows:
+            print(f'{name:14s} ' + '  '.join(rows))
+    print()
 
 
 def tail(runs):
@@ -315,11 +328,12 @@ def floor(runs):
 def main():
     warnings.filterwarnings('ignore', category=RuntimeWarning)  # 空組顯示為 nan
     runs = load(sys.argv[1])
-    for step in (integrity, percentiles, segments, overhead, contrasts, tail, scheduling, cold, floor):
+    for step in (integrity, percentiles, segments, overhead, contrasts, gc_counts, tail, scheduling, cold, floor):
         try:
             step(runs)
         except (KeyError, ValueError) as exc:
             print(f'[{step.__name__} 無法計算：{exc!r}]\n')
 
 
-main()
+if __name__ == '__main__':
+    main()

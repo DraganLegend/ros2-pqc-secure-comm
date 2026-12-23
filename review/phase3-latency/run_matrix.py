@@ -6,6 +6,7 @@
 同一回合內的條件順序以固定種子打亂，全程不平行。
 """
 import argparse
+import importlib.util
 import os
 import random
 import shutil
@@ -50,6 +51,7 @@ COLD = {
 }
 GROUPS = {'overhead': list(OVERHEAD), 'stable': list(STABLE), 'cold': list(COLD), 'slow': list(SLOW), 'floor': ['floor']}
 state = {'domain': 0, 'sigkill': 0}
+timing_modules = {}
 
 
 def base_env(workspace):
@@ -115,13 +117,18 @@ def launch(name, work, *, warm, count, start):
         if host:
             data.update({f'{role}_{k}': v for k, v in np.load(work / f'{role}.npz.done').items()})
         if timing:
-            data.update(read_timing(work / f'{role}.bin', role))
+            data.update(read_timing(work / f'{role}.bin', role, workspace))
     return data
 
 
-def read_timing(path, role):
-    sys.path.insert(0, f"{WS['new']}/src/ros2_pqc_crypto")
-    from ros2_pqc_crypto import timing
+def read_timing(path, role, workspace):
+    """欄位定義取自被測版本自己的 timing.py，兩個版本的欄位可以不同。"""
+    if workspace not in timing_modules:
+        source = f'{WS[workspace]}/src/ros2_pqc_crypto/ros2_pqc_crypto/timing.py'
+        spec = importlib.util.spec_from_file_location(f'timing_{workspace}', source)
+        timing_modules[workspace] = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(timing_modules[workspace])
+    timing = timing_modules[workspace]
     fields = timing.SIGNER_FIELDS if role == 'signer' else timing.VERIFIER_FIELDS
     dtype = np.dtype([(f, '<f8' if f == 'tag' else '<u8' if f == 'sequence' else '<i8') for f in fields])
     rows = np.fromfile(path, dtype)
@@ -196,4 +203,5 @@ def main():
     print('MATRIX DONE', flush=True)
 
 
-main()
+if __name__ == '__main__':
+    main()

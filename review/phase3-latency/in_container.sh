@@ -23,6 +23,7 @@ fi
   dpkg-query -W ros-humble-fastrtps ros-humble-rmw-fastrtps-cpp ros-humble-rclpy; } | tee /out/environment.txt
 # 複製一份再執行，量測途中修改 repo 不會影響結果。
 [ -d /p3 ] || cp -r "$P3" /p3
+if [ -n "${POSTHOC:-}" ]; then python3 /p3/posthoc.py /out; exit; fi
 python3 /p3/run_matrix.py /out/raw "$@" 2>&1 | tee -a /out/matrix.log
 python3 /p3/analyze.py /out/raw > /out/stats.txt
 echo "完成：結果在 stats.txt"
