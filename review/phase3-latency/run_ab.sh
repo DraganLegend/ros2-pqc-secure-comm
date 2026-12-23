@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 修正前後 A/B 交替量測的單一入口，於 Linux 主機執行。中斷後用同一命令續跑。
-#   AFTER=<修正版 commit> bash review/phase3-latency/run_ab.sh                 6 輪、每輪每版 10,000 筆，計時關與開都量
-#   AFTER=<修正版 commit> bash review/phase3-latency/run_ab.sh --timing off    只量端到端
+#   AFTER=<修正版 commit> bash review/phase3-latency/run_ab.sh                 穩定期與啟動期都量，各 6 輪，約 1 小時 45 分
+#   AFTER=<修正版 commit> bash review/phase3-latency/run_ab.sh --mode stable   只量穩定期；--mode cold 只量啟動期
 # BEFORE 預設為修正前基準。結果在 OUT（預設 results/ab-<A>-<B>）。量測期間不要在同一台機器跑其他工作。
 set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
