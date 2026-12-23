@@ -115,6 +115,33 @@ def test_clock_steps_never_extend_lifetime(bench, ttl, lead, path):
         held.append((mono, build(Op(ttl=ttl, age=-lead), bench.keys, now, [])))
 
 
+@n(400)
+@given(ahead=st.one_of(st.integers(SKEW_NS + 1, 10**9), st.integers(SKEW_NS + 1, 10**13)), ttl=u32, late=st.integers(-SKEW_NS, 10**9))
+def test_refused_future_command_stays_refused(bench, ahead, ttl, late):
+    """V11 因領先而被拒的命令，等它的時間到了再送仍不接受；同身分序號更大的新命令不受影響（P1-03）。"""
+    bench.reset()
+    m = build(Op(seq=5, ttl=ttl, age=-ahead), bench.keys, T0, [])
+    assert bench.feed(to_ros(m), T0)[0].result_code == spec.EXPIRED
+    now = T0 + ahead + late
+    assert not bench.feed(to_ros(m), now)[0].ok
+    assert bench.feed(to_ros(build(Op(seq=6), bench.keys, now, [])), now)[0].ok
+
+
+@n(400)
+@given(lead=st.integers(0, SKEW_NS), gap=st.integers(0, SKEW_NS), back=st.integers(SKEW_NS + 1, 10**11), age=st.integers(-SKEW_NS, 10**9))
+def test_command_held_across_clock_step_stays_refused(bench, lead, gap, back, age):
+    """V12 倒退前簽的命令，在倒退後任何時間送達都不接受，即使 signer 領先到容許上限（P1-03）。"""
+    bench.reset()
+    bench.node._clock_offset_ns = T0
+    held = build(Op(ttl=U32, age=-lead), bench.keys, T0, [])
+    other = to_ros(build(Op(who=1), bench.keys, T0, []))
+    bench.feed(other, T0, 0)
+    bench.feed(other, T0 + gap - back, gap)                      # 倒退在簽章後 gap 內被察覺
+    now = T0 + lead + age                                        # 倒退後的時鐘又走到簽章時間附近
+    assume(now >= T0 + gap - back)
+    assert not bench.feed(to_ros(held), now, now - T0 + back)[0].ok
+
+
 @n(1500)
 @given(size=st.sampled_from([1, 2, 3, 5, 64, 1000]), base=st.sampled_from([0, 2**32 - 40, 2**63, U64 - 2100]),
        steps=st.lists(st.tuples(st.integers(0, 2), st.one_of(st.integers(0, 12), st.integers(0, 2100))), max_size=60))
