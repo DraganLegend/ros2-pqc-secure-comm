@@ -1,0 +1,344 @@
+old wrapper commit: 9ab93b648e0253087f3c627af3674c058ede391b 2025-12-01T16:49:50-05:00
+
+===== store (exit=0) =====
+liboqs-python faulthandler is disabled
+oqs wrapper 檔案 /usr/local/lib/python3.10/dist-packages/oqs/__init__.py liboqs 0.14.0
+
+## TS-01 enabled 的型別
+MATCH    enabled: false
+           observed='NOT_TRUSTED'
+MATCH    enabled: no
+           observed='NOT_TRUSTED'
+MATCH    enabled: off
+           observed='NOT_TRUSTED'
+MATCH    enabled: 0
+           observed='NOT_TRUSTED'
+MATCH    enabled: null
+           observed='NOT_TRUSTED'
+MATCH    enabled: "false"
+           observed='TRUSTED'
+MATCH    enabled: 'no'
+           observed='TRUSTED'
+MATCH    enabled: "0"
+           observed='TRUSTED'
+MATCH    enabled: disabled
+           observed='TRUSTED'
+MATCH    enabled: revoked
+           observed='TRUSTED'
+MATCH    enabled: n
+           observed='TRUSTED'
+MATCH    enabled: [false]
+           observed='TRUSTED'
+
+## TS-02 重複項目與未知欄位
+MATCH    同 id 兩筆：先 disabled、後 enabled
+           observed='TRUSTED'
+MATCH    同 id 兩筆：先 enabled、後 disabled
+           observed='NOT_TRUSTED'
+MATCH    同 id 兩筆不同公鑰：後者生效
+           observed='TRUSTED(pk2)'
+MATCH    同一筆內 enabled 重複：false 後 true
+           observed='TRUSTED'
+MATCH    revoked: true 被忽略
+           observed='TRUSTED'
+MATCH    not_after 過期日被忽略
+           observed='TRUSTED'
+
+## 對照組：未知、停用、演算法、格式錯誤
+MATCH    enabled 缺漏
+           observed='NOT_TRUSTED'
+MATCH    未知 key_id
+           observed='NOT_TRUSTED'
+MATCH    未知 source_id
+           observed='NOT_TRUSTED'
+MATCH    key_id 大小寫不同
+           observed='NOT_TRUSTED'
+MATCH    key_id 尾端空白
+           observed='NOT_TRUSTED'
+MATCH    跨 source 混搭 (A,k2)
+           observed='NOT_TRUSTED'
+MATCH    查詢 scheme=2
+           observed='NOT_TRUSTED'
+MATCH    sig_scheme 未知名稱
+           observed='KeyStoreError'
+MATCH    sig_scheme: 99 可載入但不匹配
+           observed='NOT_TRUSTED'
+MATCH    sig_scheme: true 被當成 1
+           observed='TRUSTED'
+MATCH    trusted_keys: null
+           observed='KeyStoreError'
+MATCH    空檔案
+           observed='NOT_TRUSTED'
+MATCH    頂層是 list
+           observed='AttributeError'
+MATCH    YAML 語法錯誤
+           observed='ParserError'
+MATCH    YAML python/object tag
+           observed='ConstructorError'
+MATCH    source_id 是 list
+           observed='TypeError'
+MATCH    數字 key_id 永遠不匹配字串
+           observed='NOT_TRUSTED'
+MATCH    一筆壞資料使整份失敗
+           observed='KeyStoreError'
+
+## TS-03 公鑰檔長度
+MATCH    TrustStore 對 0-byte 公鑰檔不報錯，回傳空 bytes
+           observed=b''
+MATCH    公鑰檔為0 bytes，無私鑰者的偽造簽章
+           observed='ValueError'
+MATCH    公鑰檔為前 32 bytes，無私鑰者的偽造簽章
+           observed='ValueError'
+MATCH    同一偽造簽章對完整公鑰
+           observed=False
+
+## TS-05 權限
+MATCH    0777 的 store 與公鑰
+           observed=True
+MATCH    0644 私鑰由 load_key_bytes 載入
+           observed=True
+
+## TS-06 私鑰建立時的權限窗口
+wrote private key: /tmp/tmpmbpoey9h/signer/mldsa44_private.key
+wrote public key: /tmp/tmpmbpoey9h/trust/demo_source_mldsa44_pub.key
+wrote trust store: /tmp/tmpmbpoey9h/trust/trust_store.yaml
+MATCH    chmod 前的 (mode, size) 與目標 mode
+           observed=[('0o644', 2560, '0o600')]
+MATCH    signer 目錄 mode
+           observed='0o755'
+           nobody 取得完整私鑰次數: 3/200（次數隨排程變動）
+MATCH    nobody 至少一次讀到完整私鑰
+           observed=True
+
+## TS-07 金鑰產生工具
+MATCH    repo 附帶 trust_store.yaml 時，首次產生且不加 --overwrite
+           observed='FileExistsError'
+wrote private key: /tmp/tmpy0ap0yod/signer/mldsa44_private.key
+wrote public key: /tmp/tmpy0ap0yod/trust/demo_source_mldsa44_pub.key
+wrote trust store: /tmp/tmpy0ap0yod/trust/trust_store.yaml
+MATCH    --overwrite 後留下的項目
+           observed=[('demo_source', 'demo_mldsa44_key_1')]
+wrote private key: /tmp/tmpy0ap0yod/signer/mldsa44_private.key
+wrote public key: /tmp/tmpy0ap0yod/trust/demo_source_mldsa44_pub.key
+wrote trust store: /tmp/tmpy0ap0yod/trust/trust_store.yaml
+MATCH    為不同 source_id 產生時，前一把公鑰仍在
+           observed=False
+           1000 次覆寫期間，get_public_key 讀到不完整公鑰: 2446/57014 次讀取（次數隨排程變動）
+MATCH    覆寫期間至少一次讀到不完整公鑰
+           observed=True
+
+## 路徑
+MATCH    絕對路徑可指向 store 目錄外
+           observed='TRUSTED(pk2)'
+MATCH    ../ 可指向 store 目錄外
+           observed='TRUSTED(pk2)'
+MATCH    公鑰檔不存在：載入成功，查詢時才失敗
+           observed='KeyStoreError'
+SUMMARY mismatches=[]
+
+===== store_old_wrapper (exit=0) =====
+liboqs-python faulthandler is disabled
+oqs wrapper 檔案 /tmp/oldoqs/oqs/__init__.py liboqs 0.14.0
+
+## TS-01 enabled 的型別
+MATCH    enabled: false
+           observed='NOT_TRUSTED'
+MATCH    enabled: no
+           observed='NOT_TRUSTED'
+MATCH    enabled: off
+           observed='NOT_TRUSTED'
+MATCH    enabled: 0
+           observed='NOT_TRUSTED'
+MATCH    enabled: null
+           observed='NOT_TRUSTED'
+MATCH    enabled: "false"
+           observed='TRUSTED'
+MATCH    enabled: 'no'
+           observed='TRUSTED'
+MATCH    enabled: "0"
+           observed='TRUSTED'
+MATCH    enabled: disabled
+           observed='TRUSTED'
+MATCH    enabled: revoked
+           observed='TRUSTED'
+MATCH    enabled: n
+           observed='TRUSTED'
+MATCH    enabled: [false]
+           observed='TRUSTED'
+
+## TS-02 重複項目與未知欄位
+MATCH    同 id 兩筆：先 disabled、後 enabled
+           observed='TRUSTED'
+MATCH    同 id 兩筆：先 enabled、後 disabled
+           observed='NOT_TRUSTED'
+MATCH    同 id 兩筆不同公鑰：後者生效
+           observed='TRUSTED(pk2)'
+MATCH    同一筆內 enabled 重複：false 後 true
+           observed='TRUSTED'
+MATCH    revoked: true 被忽略
+           observed='TRUSTED'
+MATCH    not_after 過期日被忽略
+           observed='TRUSTED'
+
+## 對照組：未知、停用、演算法、格式錯誤
+MATCH    enabled 缺漏
+           observed='NOT_TRUSTED'
+MATCH    未知 key_id
+           observed='NOT_TRUSTED'
+MATCH    未知 source_id
+           observed='NOT_TRUSTED'
+MATCH    key_id 大小寫不同
+           observed='NOT_TRUSTED'
+MATCH    key_id 尾端空白
+           observed='NOT_TRUSTED'
+MATCH    跨 source 混搭 (A,k2)
+           observed='NOT_TRUSTED'
+MATCH    查詢 scheme=2
+           observed='NOT_TRUSTED'
+MATCH    sig_scheme 未知名稱
+           observed='KeyStoreError'
+MATCH    sig_scheme: 99 可載入但不匹配
+           observed='NOT_TRUSTED'
+MATCH    sig_scheme: true 被當成 1
+           observed='TRUSTED'
+MATCH    trusted_keys: null
+           observed='KeyStoreError'
+MATCH    空檔案
+           observed='NOT_TRUSTED'
+MATCH    頂層是 list
+           observed='AttributeError'
+MATCH    YAML 語法錯誤
+           observed='ParserError'
+MATCH    YAML python/object tag
+           observed='ConstructorError'
+MATCH    source_id 是 list
+           observed='TypeError'
+MATCH    數字 key_id 永遠不匹配字串
+           observed='NOT_TRUSTED'
+MATCH    一筆壞資料使整份失敗
+           observed='KeyStoreError'
+
+## TS-03 公鑰檔長度
+MATCH    TrustStore 對 0-byte 公鑰檔不報錯，回傳空 bytes
+           observed=b''
+MATCH    公鑰檔為0 bytes，無私鑰者的偽造簽章
+           observed=True
+MATCH    公鑰檔為前 32 bytes，無私鑰者的偽造簽章
+           observed=True
+MATCH    同一偽造簽章對完整公鑰
+           observed=False
+SUMMARY mismatches=[]
+
+===== node_controls (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    正例
+           observed=('OK', 1)
+MATCH    未知 key_id
+           observed=('KEY_NOT_TRUSTED', 0)
+MATCH    未知 source_id
+           observed=('KEY_NOT_TRUSTED', 0)
+MATCH    停用的 key
+           observed=('KEY_NOT_TRUSTED', 0)
+MATCH    A 的私鑰宣稱是 B
+           observed=('SIG_INVALID', 0)
+MATCH    A 的合法簽章改標成 B
+           observed=('SIG_INVALID', 0)
+MATCH    簽給另一個 topic
+           observed=('DIGEST_MISMATCH', 0)
+MATCH    sig_scheme=0
+           observed=('ALG_UNSUPPORTED', 0)
+MATCH    sig_scheme=2
+           observed=('ALG_UNSUPPORTED', 0)
+MATCH    B 的正例
+           observed=('OK', 1)
+SUMMARY mismatches=[]
+
+===== node_quoted_false (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-01 store 寫 enabled: 'false'，驗章節點
+           observed=('OK', 1)
+SUMMARY mismatches=[]
+
+===== node_revoke (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-04 撤銷前
+           observed=('OK', 1)
+MATCH    TS-04 enabled 改為 false 3 秒後，未重啟
+           observed=('OK', 1)
+MATCH    TS-04 移除全部項目，未重啟
+           observed=('OK', 1)
+MATCH    TS-04 重啟後
+           observed=('KEY_NOT_TRUSTED', 0)
+SUMMARY mismatches=[]
+
+===== node_swap (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-04 原金鑰 sequence=100
+           observed=('OK', 1)
+MATCH    TS-04 只換公鑰檔：舊私鑰
+           observed=('SIG_INVALID', 0)
+MATCH    TS-08 同 key_id 換鑰後，新 signer 從 sequence=0 開始
+           observed=('REPLAY', 0)
+MATCH    TS-04 新私鑰 sequence=101，未重啟、未改 store
+           observed=('OK', 1)
+MATCH    TS-04 verifier 日誌是否提到金鑰變更
+           observed=False
+SUMMARY mismatches=[]
+
+===== node_empty_pub (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-03 公鑰檔 0 bytes，無私鑰的偽造指令（舊 wrapper=False）
+           observed=('INTERNAL_ERROR', 0)
+           reason: Internal verification error: Public key length must be 1312 bytes, got 0 bytes
+SUMMARY mismatches=[]
+
+===== node_oracle (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-09 任意節點發布 /cmd_vel/raw
+           observed=(['OK'], [9.9])
+MATCH    TS-10 直接發布 /cmd_vel/verified：(下游收到, 新增 verify_event)
+           observed=(True, 0)
+SUMMARY mismatches=[]
+
+===== node_two_verifiers (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-11 同一則簽章訊息、兩個 verifier
+           observed=(['OK', 'OK'], 2)
+SUMMARY mismatches=[]
+
+===== node_cwd (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-12 不給參數，從含 keys/trust 的 CWD 啟動
+           observed=('OK', 1)
+SUMMARY mismatches=[]
+
+===== node_perm_and_param (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-05 全部 0777 時仍接受
+           observed=('OK', 1)
+           兩個節點的完整日誌: 'liboqs-python faulthandler is disabled\nliboqs-python faulthandler is disabled\n'
+MATCH    TS-05 日誌含 WARN/ERROR/perm
+           observed=False
+MATCH    TS-04 執行中 set trust_store_path 回報
+           observed=True
+MATCH    TS-04 set 之後舊金鑰
+           observed=('OK', 1)
+SUMMARY mismatches=[]
+
+===== node_bad_store (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    對照：store 有一筆壞資料，節點存活且拒絕
+           observed=(('INTERNAL_ERROR', 0), None)
+           log: liboqs-python faulthandler is disabled
+[ERROR] [1798024349.722439859] [ros2_pqc_verifier]: Failed to initialize verifier backend: Unsupported trust-store sig_scheme: 'RSA'
+SUMMARY mismatches=[]
+
+===== node_empty_pub_old_wrapper (exit=0) =====
+liboqs-python faulthandler is disabled
+MATCH    TS-03 公鑰檔 0 bytes，無私鑰的偽造指令（舊 wrapper=True）
+           observed=('OK', 1)
+           reason: 
+SUMMARY mismatches=[]
+
+ALL OBSERVATIONS MATCH THE REPORT
+rc 0

@@ -1,0 +1,43 @@
+# 彙整階段補測輸出 2026-12-23，映像 ros2-pqc-review:humble，產品 b15ff2d 未修改
+# 第一輪（只有 reorder 三項；keys 在更早一次執行得到與第二輪相同的三行）
+reorder_restart trials=10（TTL 500 ms，UDP）go、stop 都已執行，重啟後舊 go 再次執行: 10/10；age(ms) 456 436 439 461 441 406 398 395 394 484
+reorder_control trials=20 各輪 verified 順序: {('go', 'stop'): 20}；stop 之後舊 go: 0/20
+reorder_flood trials=20 各輪 verified 順序: {(): 15, ('go', 'stop'): 3, ('go',): 2}；stop 之後舊 go: 0/20
+
+# 第二輪（run.sh 完整執行，exit 0；== 44 的 KeyboardInterrupt 是清理攻擊者程序時的訊息）
+== 41
+兩把金鑰都在 robot_b 的 trust store: robot_a 簽的命令 -> OK, verified=1；robot_b 簽的命令 -> OK, verified=1
+robot_b 的 trust store 只有自己的金鑰: robot_a 簽的命令 -> KEY_NOT_TRUSTED, verified=0；robot_b 簽的命令 -> OK, verified=1
+兩把都在，但 robot_b 用自己的 topic_name: robot_a 簽的命令 -> DIGEST_MISMATCH, verified=0；robot_b 簽的命令 -> OK, verified=1
+exit=0
+== 42
+reorder_restart trials=10（TTL 500 ms，UDP）go、stop 都已執行，重啟後舊 go 再次執行: 9/10
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [394])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [394])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [401])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [453])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [449])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [473])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [376])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0], [])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [483])
+  verified linear.x 順序, 重放被接受時的 age(ms): ([1.0, 0.0, 1.0], [473])
+exit=0
+== 43
+reorder_control trials=20 各輪 verified 順序: {('go', 'stop'): 20}
+  最後一筆是舊 go 且 stop 已先執行: 0/20
+exit=0
+== 44
+Traceback (most recent call last):
+  File "/src/review/phase1-check/check.py", line 46, in <module>
+    if case == 'attacker': attacker(sys.argv[2] if len(sys.argv) > 2 else 'none'); raise SystemExit
+  File "/src/review/phase1-check/check.py", line 41, in attacker
+    for _ in range(20): pub.publish(bogus)
+  File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/publisher.py", line 72, in publish
+    self.__publisher.publish_raw(msg)
+KeyboardInterrupt
+reorder_flood trials=20 各輪 verified 順序: {('stop',): 1, ('go', 'stop'): 3, ('go',): 3, (): 13}
+  最後一筆是舊 go 且 stop 已先執行: 0/20
+exit=0
+rc 0
+
