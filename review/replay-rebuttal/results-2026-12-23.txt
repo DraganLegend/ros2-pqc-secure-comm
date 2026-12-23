@@ -1,0 +1,69 @@
+# 反駁測試輸出　2026-12-23T10:57:24Z　映像 ros2-pqc-review:humble（Fast DDS 2.6.12）
+# 對方報告 commit f6f7c49；本輸出由 review/replay-rebuttal/run.sh 產生
+
+wrote private key: /tmp/reb-keys/signer/mldsa44_private.key
+wrote public key: /tmp/reb-keys/trust/demo_source_mldsa44_pub.key
+wrote trust store: /tmp/reb-keys/trust/trust_store.yaml
+reb keys ready
+
+===== ROS_DOMAIN_ID=71 =====
+MODE=none rate=10.0Hz sent=60 曾送達=60/60 真正未達=0 bogus被驗章(SIG_INVALID事件)=0
+  合法命令送達延遲 ms: p50=4.9 p95=7.8 max=9.3
+  verify 事件總數=60 其中OK=60 SIG_INVALID=0
+exit=0
+exit=0
+
+===== ROS_DOMAIN_ID=72 =====
+MODE=cheap rate=10.0Hz sent=60 曾送達=0/60 真正未達=60 bogus被驗章(SIG_INVALID事件)=0
+  verify 事件總數=1836 其中OK=0 SIG_INVALID=0
+exit=0
+exit=0
+
+===== ROS_DOMAIN_ID=73 =====
+MODE=expensive rate=10.0Hz sent=60 曾送達=2/60 真正未達=58 bogus被驗章(SIG_INVALID事件)=14484
+  合法命令送達延遲 ms: p50=6.4 p95=6.4 max=6.4
+  verify 事件總數=14526 其中OK=2 SIG_INVALID=14484
+exit=0
+exit=0
+
+===== ROS_DOMAIN_ID=76 =====
+MODE=expensive rate=30.0Hz sent=60 曾送達=15/60 真正未達=45 bogus被驗章(SIG_INVALID事件)=4000
+  合法命令送達延遲 ms: p50=304.7 p95=348.7 max=348.7
+  verify 事件總數=4024 其中OK=15 SIG_INVALID=4000
+exit=0
+exit=0
+
+===== ROS_DOMAIN_ID=77 =====
+MODE=cheap rate=30.0Hz sent=60 曾送達=12/60 真正未達=48 bogus被驗章(SIG_INVALID事件)=0
+  合法命令送達延遲 ms: p50=310.4 p95=337.9 max=337.9
+  verify 事件總數=6352 其中OK=12 SIG_INVALID=0
+exit=0
+exit=0
+
+===== ROS_DOMAIN_ID=83 =====
+AS-EXPECTED | 偽造簽章 高序號 | got=SIG_INVALID expected=SIG_INVALID
+AS-EXPECTED | 錯 digest 更高序號 | got=DIGEST_MISMATCH expected=DIGEST_MISMATCH
+AS-EXPECTED | 過期 更高序號 | got=EXPIRED expected=EXPIRED
+AS-EXPECTED | 未受信任 key 更高序號 | got=KEY_NOT_TRUSTED expected=KEY_NOT_TRUSTED
+AS-EXPECTED | 合法 低序號 1000 仍被接受（視窗未被推高） | got=OK expected=OK
+AS-EXPECTED | 先前偽造過的高序號改用合法簽章仍可被接受 | got=OK expected=OK
+unexpected=0
+exit=0
+
+===== ROS_DOMAIN_ID=81 =====
+AS-EXPECTED | A 接受原始訊息 | got=OK expected=OK
+AS-EXPECTED | 同一筆重放回 A（同一行程，視窗記得） | got=REPLAY expected=REPLAY
+AS-EXPECTED | 同一筆重放到 B（別的 verifier 行程，同金鑰同 topic_name） | got=OK expected=OK
+AS-EXPECTED | 同一筆送到 C（topic_name 參數不同）→ 推翻條件 | got=DIGEST_MISMATCH expected=DIGEST_MISMATCH
+unexpected=0
+exit=0
+
+===== ROS_DOMAIN_ID=74 =====
+MODE=replay trials=20 {'inverted(最後是go)': 0, 'stop_last(最後是stop)': 20, 'only_stop': 0, 'only_go': 0, 'none': 0}
+exit=0
+exit=0
+
+===== ROS_DOMAIN_ID=75 =====
+MODE=mitm trials=20 {'inverted(最後是go)': 20, 'stop_last(最後是stop)': 0, 'only_stop': 0, 'only_go': 0, 'none': 0}
+exit=0
+exit=0
