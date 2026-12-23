@@ -67,5 +67,6 @@ signer 會互相干擾，verifier 會回報 `result_code: 4`（SIG_INVALID）。
   其中一次確認缺的是 sequence 99。repo 的 `docs/benchmark_app_sig.csv` 也只有 99 筆。
 - app_sig 的 `e2e_ns` 直接取自 `age_ns`（`latency_runner.py` 的 `_on_verify_event`），而 plain 的
   `e2e_ns` 是 `perf_counter_ns` 差值，兩者的量測起點不同。
-- 本環境三次 app_sig 的 e2e 都沒有出現 README 所列 116 ms 的 p99；有紀錄最大值的兩次為 2.376 與 3.021 ms。
+- 本環境有紀錄最大值的兩次 app_sig，e2e 最大為 2.376 與 3.021 ms，未出現 README 所列 116 ms 的 p99；
+  另一次只記錄到 p95 為 1.619 ms。
   原 CSV 的前三筆是 162.7、115.1、64.8 ms，集中在啟動時。長尾是否能在此重現：NOT PROVEN。
