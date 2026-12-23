@@ -10,6 +10,25 @@ from .constants import SIG_SCHEME_NAME_TO_ID
 from .errors import KeyStoreError
 
 
+ENTRY_FIELDS = {'source_id', 'key_id', 'sig_scheme', 'public_key_path', 'enabled'}
+
+
+class _UniqueKeyLoader(yaml.SafeLoader):
+    """Reject repeated mapping keys instead of silently keeping the last one."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key_node, _ in node.value:
+            if not isinstance(key_node, yaml.ScalarNode):
+                continue
+            if key_node.value in seen:
+                raise yaml.constructor.ConstructorError(
+                    None, None, f'duplicate key {key_node.value!r}', key_node.start_mark
+                )
+            seen.add(key_node.value)
+        return super().construct_mapping(node, deep=deep)
+
+
 def load_key_bytes(path: str | Path) -> bytes:
     key_path = Path(path).expanduser()
     if not key_path.is_file():
@@ -36,8 +55,14 @@ class TrustStore:
         if not store_path.is_file():
             raise KeyStoreError(f'Trust store does not exist: {store_path}')
 
-        with store_path.open('r', encoding='utf-8') as handle:
-            payload = yaml.safe_load(handle) or {}
+        try:
+            with store_path.open('r', encoding='utf-8') as handle:
+                payload = yaml.load(handle, Loader=_UniqueKeyLoader) or {}
+        except (yaml.YAMLError, UnicodeDecodeError) as exc:
+            raise KeyStoreError(f'Trust store is not valid YAML: {exc}') from exc
+        if not isinstance(payload, dict):
+            raise KeyStoreError('Trust store must be a mapping.')
+        _reject_unknown_fields(payload, {'trusted_keys'}, 'Trust store')
 
         trusted_keys = payload.get('trusted_keys', [])
         if not isinstance(trusted_keys, list):
@@ -50,12 +75,19 @@ class TrustStore:
 
             source_id = entry.get('source_id')
             key_id = entry.get('key_id')
+            for name, value in (('source_id', source_id), ('key_id', key_id)):
+                if not isinstance(value, str) or not value:
+                    raise KeyStoreError(f'{name} must be a non-empty string, got {value!r}.')
+            label = f'Trust store entry ({source_id}, {key_id})'
+            _reject_unknown_fields(entry, ENTRY_FIELDS, label)
+            if (source_id, key_id) in keys:
+                raise KeyStoreError(f'{label} is defined more than once.')
+
             sig_scheme = _parse_sig_scheme(entry.get('sig_scheme'))
             public_key_path = _resolve_relative_path(store_path.parent, entry.get('public_key_path'))
-            enabled = bool(entry.get('enabled', False))
-
-            if not source_id or not key_id:
-                raise KeyStoreError('Each trust store entry must define source_id and key_id.')
+            enabled = entry.get('enabled', False)
+            if not isinstance(enabled, bool):
+                raise KeyStoreError(f'{label}: enabled must be true or false, got {enabled!r}.')
 
             keys[(source_id, key_id)] = TrustedKey(
                 source_id=source_id,
@@ -80,8 +112,14 @@ class TrustStore:
         return load_key_bytes(entry.public_key_path)
 
 
+def _reject_unknown_fields(mapping: dict, allowed: set, label: str) -> None:
+    unknown = sorted(str(name) for name in mapping if name not in allowed)
+    if unknown:
+        raise KeyStoreError(f'{label} has unknown fields: {", ".join(unknown)}')
+
+
 def _parse_sig_scheme(value: object) -> int:
-    if isinstance(value, int):
+    if isinstance(value, int) and not isinstance(value, bool):
         return value
     if isinstance(value, str) and value in SIG_SCHEME_NAME_TO_ID:
         return SIG_SCHEME_NAME_TO_ID[value]
