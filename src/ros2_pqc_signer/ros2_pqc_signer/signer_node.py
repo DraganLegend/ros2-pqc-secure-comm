@@ -44,6 +44,7 @@ class SignerNode(Node):
         self._topic_name = self.get_parameter('topic_name').value
         payload_schema = self.get_parameter('payload_schema').value
 
+        # Lower bound for the next sequence number; see _on_raw_twist.
         self._sequence = 0
         self._adapter = TwistAdapter(
             payload_schema=payload_schema,
@@ -84,13 +85,16 @@ class SignerNode(Node):
         try:
             now = self.get_clock().now()
             source_stamp_ns = now.nanoseconds
+            # Following the clock keeps the sequence increasing across signer restarts,
+            # so a verifier that kept running does not reject the new session as replayed.
+            sequence = max(self._sequence, source_stamp_ns)
             canonical_bytes = self._adapter.build_canonical_bytes(
                 msg,
                 topic_name=self._topic_name,
                 source_id=self._source_id,
                 key_id=self._key_id,
                 source_stamp_ns=source_stamp_ns,
-                sequence=self._sequence,
+                sequence=sequence,
                 ttl_ms=self._ttl_ms,
             )
             payload_digest = hashlib.sha256(canonical_bytes).digest()
@@ -102,7 +106,7 @@ class SignerNode(Node):
             signed_msg.payload_version = self._adapter.payload_version
             signed_msg.payload_schema = self._adapter.payload_schema
             signed_msg.source_stamp = now.to_msg()
-            signed_msg.sequence = self._sequence
+            signed_msg.sequence = sequence
             signed_msg.ttl_ms = self._ttl_ms
             signed_msg.source_id = self._source_id
             signed_msg.key_id = self._key_id
@@ -112,7 +116,7 @@ class SignerNode(Node):
             signed_msg.signature = list(signature)
 
             self._publisher.publish(signed_msg)
-            self._sequence += 1
+            self._sequence = sequence + 1
         except Exception as exc:
             self.get_logger().error(f'Signing failed, dropping message: {exc}')
 
