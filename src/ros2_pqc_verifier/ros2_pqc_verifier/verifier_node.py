@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import time
+from pathlib import Path
 
 import rclpy
 from geometry_msgs.msg import Twist
@@ -44,6 +46,7 @@ class VerifierNode(Node):
         self.declare_parameter('topic_name', '/cmd_vel/raw')
         self.declare_parameter('command_scope', '')
         self.declare_parameter('max_future_skew_ms', 100)
+        self.declare_parameter('clock_state_path', '')
 
         self._trust_store_path = self.get_parameter('trust_store_path').value
         self._expected_payload_schema = self.get_parameter('expected_payload_schema').value
@@ -97,7 +100,9 @@ class VerifierNode(Node):
         # A predecessor may have run commands stamped up to max_future_skew_ms ahead of
         # its clock. Wait that long, then refuse everything stamped before now, because
         # the replay state of the previous process is gone.
-        self._not_before_ns = self.get_clock().now().nanoseconds + self._max_future_skew_ns
+        self._not_before_ns = max(
+            self.get_clock().now().nanoseconds + self._max_future_skew_ns, self._last_known_time_ns()
+        )
         time.sleep(self._max_future_skew_ns / 1e9)
 
         self._subscription = self.create_subscription(
@@ -129,6 +134,43 @@ class VerifierNode(Node):
     def _housekeeping(self) -> None:
         self._reload_trust_store()
         self._check_verified_publishers()
+        self._check_clock_step(self.get_clock().now().nanoseconds)
+        self._save_clock_state()
+
+    def _last_known_time_ns(self) -> int:
+        """Time saved by an earlier run, to notice a clock that went back while stopped."""
+        path = self.get_parameter('clock_state_path').value
+        self._clock_state_path = Path(path).expanduser() if path else None
+        if self._clock_state_path is None:
+            return 0
+        try:
+            saved_ns = int(self._clock_state_path.read_text(encoding='ascii'))
+        except FileNotFoundError:
+            return 0
+        except (OSError, ValueError) as exc:
+            self.get_logger().error(f'Ignoring unreadable clock state: {exc}')
+            return 0
+        behind_ns = saved_ns - self.get_clock().now().nanoseconds
+        if behind_ns > 0:
+            self.get_logger().error(
+                f'System clock is {behind_ns / 1e9:.3f} s behind the previous run; '
+                'rejecting commands until it catches up.'
+            )
+        return saved_ns
+
+    def _save_clock_state(self) -> None:
+        if self._clock_state_path is None:
+            return
+        now_ns = max(self.get_clock().now().nanoseconds, self._not_before_ns)
+        temporary = self._clock_state_path.with_name(self._clock_state_path.name + '.tmp')
+        try:
+            with temporary.open('w', encoding='ascii') as handle:
+                handle.write(str(now_ns))
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, self._clock_state_path)
+        except OSError as exc:
+            self.get_logger().error(f'Cannot save clock state: {exc}', throttle_duration_sec=60.0)
 
     def _check_verified_publishers(self) -> None:
         """Report a second verifier or a node that bypasses verification.
