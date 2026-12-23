@@ -1,0 +1,5 @@
+$ python3 sigterm_probe.py plain idle 150
+liboqs-python faulthandler is disabled
+HANG 12 收到一筆訊息後結束，returncode 1
+HANG 16 收到一筆訊息後結束，returncode 1
+plain/idle: n=150 未在 10 秒內結束=2 returncode={1: 148} 結束時間 p50=0.164s max=0.169s

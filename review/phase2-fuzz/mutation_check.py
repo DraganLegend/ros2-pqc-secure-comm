@@ -1,5 +1,5 @@
 """突變檢查：在 /tmp 的產品副本植入一個錯誤，確認測試會失敗。不修改 /src 與 /ros2_ws。
-用法：mutation_check.py SHARD/SHARDS。每個突變體跑四種工具：property（canonical 與 verifier）、
+用法：mutation_check.py SHARD/SHARDS [名稱片段]。每個突變體跑四種工具：property（canonical 與 verifier）、
 coverage 引導 fuzz（三個 target）、真實節點 property、真實節點 CDR fuzz。"""
 import os, shutil, subprocess, sys, tempfile
 
@@ -45,7 +45,7 @@ def main():
     shard, shards = map(int, sys.argv[1].split('/'))
     failed = 0
     for i, (name, file, old, new) in enumerate(MUTANTS):
-        if i % shards != shard:
+        if i % shards != shard or (len(sys.argv) > 2 and sys.argv[2] not in name):
             continue
         root = tempfile.mkdtemp(prefix=f'mut{i}_')
         for pkg in ('ros2_pqc_crypto', 'ros2_pqc_verifier'):

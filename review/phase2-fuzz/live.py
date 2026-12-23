@@ -91,4 +91,9 @@ class Live(Node):
     def stop(self):
         if self.proc.poll() is None:
             self.proc.terminate()
-            self.proc.wait(10)
+            try:
+                self.proc.wait(10)
+            except subprocess.TimeoutExpired:     # N-01：閒置的 rclpy 節點偶爾不理會 SIGTERM，另由 sigterm_probe.py 量測
+                print('N-01：verifier 未在 10 秒內回應 SIGTERM，改用 SIGKILL')
+                self.proc.kill()
+                self.proc.wait(10)
