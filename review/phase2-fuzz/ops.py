@@ -89,7 +89,8 @@ def build(op, keys, now_ns, history, idents=None):
 
 
 def run_sequence(bench, ops, window=1, stats=None):
-    """逐筆與參考模型比對；再移除被拒訊息重跑，確認被拒訊息沒有影響其他訊息的結果。"""
+    """逐筆與參考模型比對；再移除被拒訊息重跑，確認被拒訊息沒有影響其他訊息的結果。
+    例外是領先超過容許值的合法簽章：它會用掉序號，因此保留在重跑中。"""
     model, now, history, trace = bench.reset(window), T0, [], []
     for op in ops:
         now += op.advance
@@ -102,11 +103,12 @@ def run_sequence(bench, ops, window=1, stats=None):
             if event.ok and now < m.stamp_ns:
                 stats['OK 且為 100 ms 內的未來時間戳'] += 1
     # 蛻變性質：不依賴參考模型
-    kept = [t for t in trace if t[2] == spec.OK]
+    ahead = lambda t: t[2] == spec.EXPIRED and t[0].stamp_ns > t[1] + spec.SKEW_NS
+    kept = [t for t in trace if t[2] == spec.OK or ahead(t)]
     if len(kept) < len(trace):
         bench.reset(window)
-        for m, at, _ in kept:
-            assert bench.feed(to_ros(m), at)[0].ok, '移除被拒訊息後，原本接受的訊息變成拒絕'
+        for m, at, code in kept:
+            assert bench.feed(to_ros(m), at)[0].result_code == code, '移除被拒訊息後，原本接受的訊息變成拒絕'
     return trace
 
 

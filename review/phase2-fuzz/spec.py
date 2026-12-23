@@ -124,11 +124,14 @@ class RefVerifier:
             return {DIGEST_MISMATCH}
         if not self.signed(kid, digest, m.signature):
             return {SIG_INVALID}
-        if now_ns - m.stamp_ns > m.ttl * 1_000_000 or m.stamp_ns > now_ns + SKEW_NS or m.stamp_ns <= self.ready[0]:
+        window = self.windows.setdefault((m.source, m.key), RefWindow(self.size))
+        if now_ns - m.stamp_ns > m.ttl * 1_000_000 or m.stamp_ns <= self.ready[0]:
+            return {EXPIRED}
+        if m.stamp_ns > now_ns + SKEW_NS:
+            window.accept(m.seq)      # 文件：序號仍視為用過，時間到了也不能重送
             return {EXPIRED}
         if m.stamp_ns <= self.ready[1]:
             raise ValueError('時間戳落在就緒時刻的不確定範圍，測試不應產生這種訊息')
-        window = self.windows.setdefault((m.source, m.key), RefWindow(self.size))
         return {OK} if window.accept(m.seq) else {REPLAY}
 
 

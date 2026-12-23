@@ -93,13 +93,14 @@ def test_ready_barrier(bench, delta):
 
 
 @n(400)
-@given(ttl=st.integers(0, 2000), path=st.lists(st.one_of(
+@given(ttl=st.integers(0, 2000), lead=st.one_of(st.sampled_from([0, SKEW_NS]), st.integers(0, SKEW_NS)), path=st.lists(st.one_of(
     st.tuples(st.integers(0, 3 * 10**9), st.sampled_from([0, -SKEW_NS, SKEW_NS])),
     st.tuples(st.integers(0, 3 * 10**9), st.integers(-10**10, 10**10)),
     # 倒退量剛好抵銷經過的時間：扣住的命令看起來又是新的
     st.tuples(st.integers(0, 3 * 10**9), st.integers(0, 10**9)).map(lambda p: (p[0], p[1] - p[0]))), min_size=2, max_size=8))
-def test_clock_steps_never_extend_lifetime(bench, ttl, path):
-    """V10 系統時鐘任意跳動時，扣住的命令在簽章後實際經過 ttl + 100 ms 就不再被接受（P1-03）。不使用參考模型。"""
+def test_clock_steps_never_extend_lifetime(bench, ttl, lead, path):
+    """V10 系統時鐘任意跳動時，扣住的命令在簽章後實際經過 ttl + 100 ms + signer 的領先量
+    （最多 100 ms）就不再被接受（P1-03）。不使用參考模型。"""
     bench.reset()
     bench.node._clock_offset_ns = T0
     mono, offset, held = 0, T0, []
@@ -110,8 +111,8 @@ def test_clock_steps_never_extend_lifetime(bench, ttl, path):
         for signed_at, m in held:
             bench.node._replay_window = bench._window(1)            # 排除重放檢查，只看時間規則
             event, _ = bench.feed(to_ros(m), now, mono)
-            assert not event.ok or mono - signed_at <= ttl * 10**6 + SKEW_NS
-        held.append((mono, build(Op(ttl=ttl), bench.keys, now, [])))
+            assert not event.ok or mono - signed_at <= ttl * 10**6 + SKEW_NS + lead
+        held.append((mono, build(Op(ttl=ttl, age=-lead), bench.keys, now, [])))
 
 
 @n(1500)

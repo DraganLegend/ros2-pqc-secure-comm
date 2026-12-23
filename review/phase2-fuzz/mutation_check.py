@@ -42,6 +42,8 @@ MUTANTS = [
     ('修復：不檢查就緒時刻', V, "elif source_stamp_ns <= self._not_before_ns:", "elif False:"),
     ('修復：就緒時刻用 <', V, "source_stamp_ns <= self._not_before_ns", "source_stamp_ns < self._not_before_ns"),
     ('修復：不偵測時鐘倒退', V, "if offset_ns < self._clock_offset_ns - self._max_future_skew_ns:", "if False:"),
+    ('修復：未來命令不用掉序號', V, "                        self._replay_window.check_and_update(msg.source_id, msg.key_id, msg.sequence)\n", ""),
+    ('修復：倒退門檻漏算 signer 領先量', V, "+ self._clock_offset_ns + self._max_future_skew_ns", "+ self._clock_offset_ns"),
     ('修復：不拒絕 NaN/Inf', V, "elif not is_finite_twist(msg.command):", "elif False:"),
     ('修復：預設視窗改回 64', V, "'replay_window_size', 1)", "'replay_window_size', 64)"),
     ('trust store：忽略 enabled', K, "or not entry.enabled ", ""),
