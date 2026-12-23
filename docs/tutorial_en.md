@@ -140,6 +140,9 @@ source /ros2_ws/install/setup.bash
 ros2 topic echo /pqc/verify_event
 ```
 
+app_sig mode does not enable DDS access control by default, so any node can publish `/cmd_vel/raw` and `/cmd_vel/verified`.
+Complete the [SROS2 setup](sros2_en.md) before a real deployment.
+
 ## 7. Run Benchmarks
 
 Plain benchmark:

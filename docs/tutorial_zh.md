@@ -140,6 +140,9 @@ source /ros2_ws/install/setup.bash
 ros2 topic echo /pqc/verify_event
 ```
 
+app_sig mode 預設沒有啟用 DDS 存取控制，任何節點都能直接發佈 `/cmd_vel/raw` 與 `/cmd_vel/verified`。
+實際部署請先完成 [SROS2 設定](sros2_zh.md)。
+
 ## 7. 執行 benchmark
 
 plain benchmark：

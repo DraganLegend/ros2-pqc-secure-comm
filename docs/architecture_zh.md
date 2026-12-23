@@ -98,15 +98,16 @@ Verifier 對每筆 `SignedTwist` 執行：
 
 1. payload version 檢查
 2. payload schema 檢查
-3. signature / hash algorithm 檢查
-4. trust store 查詢
-5. canonical bytes 重建
-6. SHA-256 digest 重算
-7. digest 比對
-8. ML-DSA-44 signature verification
-9. TTL / age 檢查
-10. replay window 檢查
-11. 發佈 `VerificationEvent`
+3. 速度值是否有限
+4. signature / hash algorithm 檢查
+5. trust store 查詢
+6. canonical bytes 重建
+7. SHA-256 digest 重算
+8. digest 比對
+9. ML-DSA-44 signature verification
+10. TTL / age、未來時間戳、就緒時刻檢查
+11. replay window 檢查
+12. 發佈 `VerificationEvent`
 
 只有 `RESULT_OK` 才會發佈 `/cmd_vel/verified`。
 
@@ -115,6 +116,7 @@ Verifier 對每筆 `SignedTwist` 執行：
 - v1 只支援 `geometry_msgs/Twist`
 - v1 只支援 ML-DSA-44
 - v1 只支援 SHA-256
-- `sign_ns` 目前沒有從 signer node 暴露，benchmark 先填 `0`
-- trust store 是靜態 YAML
+- `sign_ns` 目前沒有從 signer node 暴露，benchmark 先填 `0`；啟用 `ROS2_PQC_TIMING_DIR` 時例外
+- trust store 是 YAML 檔，每秒檢查一次是否變更
+- 應用層不保護 `/cmd_vel/raw` 與 `/cmd_vel/verified`，需要 [SROS2](sros2_zh.md)
 - demo key 不適合正式環境

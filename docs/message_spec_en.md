@@ -36,8 +36,8 @@ Field semantics:
 - `command`: protected `geometry_msgs/Twist`
 - `payload_version`: fixed to `1` in v1
 - `payload_schema`: fixed to `ros2_pqc.twist.v1` in v1
-- `source_stamp`: signer timestamp
-- `sequence`: monotonically increasing signer-side sequence
+- `source_stamp`: time of signing, not the time the operator sent the raw command
+- `sequence`: increasing signer-side number, `max(previous + 1, current time in ns)`. It does not start at 0, is not contiguous, and is not a message count
 - `ttl_ms`: maximum acceptable age at the verifier
 - `source_id`: command source identity
 - `key_id`: key identity in the trust store
@@ -82,6 +82,7 @@ Rules:
 - `result_code != RESULT_OK` means `ok=false`
 - `reason` is a debug string only
 - benchmark and statistics should depend on `result_code`
+- `age_ns` is `0` for a timestamp in the future
 
 ## Canonical Payload
 
@@ -111,6 +112,25 @@ The current implementation uses little-endian binary packing:
 - string: `uint32 length` + UTF-8 bytes
 - integer: fixed-width little-endian
 - float: IEEE-754 double little-endian
+
+`topic_name` is a name agreed between signer and verifier, not the topic a message arrived on. For nodes in a namespace it is
+prefixed with `command_scope` (default: the node namespace), for example `/robot_a/cmd_vel/raw`. In the root namespace it
+stays `/cmd_vel/raw`.
+
+## Acceptance Rules
+
+A message with a valid signature is `RESULT_OK` only if all of these hold:
+
+| Rule | Otherwise |
+|---|---|
+| All six velocity values are finite. Checked before the key lookup; the signer refuses them too | `RESULT_SCHEMA_ERROR` |
+| `now - source_stamp <= ttl_ms` | `RESULT_EXPIRED` |
+| `source_stamp - now <= max_future_skew_ms` (default 100) | `RESULT_EXPIRED` |
+| `source_stamp` is later than the moment the verifier became ready, and later than the time reached before the last backward clock step | `RESULT_EXPIRED` |
+| `sequence` is greater than every accepted one for the same `(source_id, key_id)` (`replay_window_size: 1`) | `RESULT_REPLAY` |
+
+A `replay_window_size` above 1 accepts reordered commands. An older "go" can then run after a newer "stop", so do not use it for
+velocity commands.
 
 ## Result Code
 

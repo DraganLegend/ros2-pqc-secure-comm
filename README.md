@@ -35,7 +35,11 @@ signed command pipeline. Latency is measured as end-to-end command delivery time
 | Mode | Samples | p50 e2e | p95 e2e | p99 e2e | Max | Success Rate |
 |------|--------:|--------:|--------:|--------:|----:|-------------:|
 | plain | 100 | 0.745 ms | 1.119 ms | 1.231 ms | 1.262 ms | 100% |
-| app_sig | 99 | 3.269 ms | 7.456 ms | 116.083 ms | 162.747 ms | 100% |
+| app_sig | 99 | 3.269 ms | 7.456 ms | 116.083 ms | 162.747 ms | 99% |
+
+> These historical numbers have three limits. app_sig sent 100 commands and received 99, so its success rate is 99%. Its latency
+> starts after signing, so it excludes signing and everything before it and is not the same quantity as plain. The run did not
+> wait for the nodes to connect. The code has since been fixed; these numbers have not been regenerated.
 
 The `app_sig` path adds the expected signing and verification overhead while
 keeping the main latency distribution low. Most `app_sig` samples complete
@@ -98,6 +102,8 @@ python3 scripts/run_and_plot_benchmark.py \
 - This MVP focuses on application-layer command integrity and authenticity.
 - Payload encryption is not included.
 - Dynamic key exchange and key rotation are not implemented.
+- Only the signer-to-verifier hop is protected. `/cmd_vel/raw`, `/cmd_vel/verified` and flooding need [SROS2](docs/sros2_en.md).
+- Signer and verifier clocks must agree within 100 ms.
 - `sign_ns` is reserved for future signer-side timing and is currently recorded as 0.
 - Current benchmark results are from a local single-machine run.
 - Cross-device and real-robot network latency are future evaluation targets.
@@ -117,5 +123,6 @@ python3 scripts/run_and_plot_benchmark.py \
 - [Tutorial](docs/tutorial_en.md) / [繁體中文教學](docs/tutorial_zh.md)
 - [架構說明](docs/architecture_zh.md) / [Architecture](docs/architecture_en.md)
 - [威脅模型](docs/threat_model_zh.md) / [Threat model](docs/threat_model_en.md)
+- [SROS2 設定](docs/sros2_zh.md) / [SROS2 setup](docs/sros2_en.md)
 - [訊息格式](docs/message_spec_zh.md) / [Message spec](docs/message_spec_en.md)
 - [Benchmark 說明](docs/benchmark_plan_zh.md) / [Benchmark plan](docs/benchmark_plan_en.md)

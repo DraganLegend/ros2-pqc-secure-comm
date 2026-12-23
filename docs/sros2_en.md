@@ -1,0 +1,56 @@
+# SROS2 Setup
+
+The application-layer signature protects only the signer-to-verifier hop. These three rules need DDS access control:
+
+- only the commander may publish `/cmd_vel/raw`
+- only the verifier may publish `/cmd_vel/verified`
+- only the signer may publish `/cmd_vel/signed`, so nodes without credentials cannot flood it
+
+Permissions are in `src/ros2_pqc_bringup/security/policy.xml`: one enclave per node, and no enclave may call parameter services.
+
+## Create the Keystore
+
+```bash
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+export KEYSTORE=$HOME/ros2_pqc_keystore      # outside the repository
+POLICY=$(ros2 pkg prefix ros2_pqc_bringup)/share/ros2_pqc_bringup/security/policy.xml
+
+ros2 security create_keystore "$KEYSTORE"
+for name in commander signer verifier consumer; do
+  ros2 security create_enclave "$KEYSTORE" /ros2_pqc/$name
+  ros2 security create_permission "$KEYSTORE" /ros2_pqc/$name "$POLICY"
+done
+```
+
+The keystore holds private keys; do not commit it. On each host deploy only the enclaves of its own nodes, and never put the
+`private/` directory (the CA key) on a robot.
+
+## Run
+
+```bash
+export ROS_SECURITY_KEYSTORE=$KEYSTORE
+export ROS_SECURITY_ENABLE=true
+export ROS_SECURITY_STRATEGY=Enforce
+ros2 launch ros2_pqc_bringup app_sig.launch.py keys_dir:=/ros2_ws/src/keys
+```
+
+`app_sig.launch.py` already assigns the enclaves. `ROS_SECURITY_STRATEGY` must be `Enforce`: with `Permissive`, a node without
+credentials still starts, unprotected.
+
+## Use Your Own Nodes
+
+- Run the command source as `/ros2_pqc/commander` and the motor side as `/ros2_pqc/consumer`. Node names must match the policy,
+  or edit the policy.
+- For nodes in a namespace, change both `ns` and the topic names in the policy.
+- Create a new enclave for each new node; do not share one.
+
+## Limits
+
+- A node with commander credentials can send any command, and the signer signs it.
+- A compromised host with signer credentials can still flood `/cmd_vel/signed`.
+- Network-level denial of service, such as saturating the link, needs network isolation.
+- SROS2 credentials use classical elliptic-curve signatures, not a post-quantum algorithm.
+- `bench_*.launch.py` assigns no enclaves and does not run as is with security enabled.
+
+Attack tests: `tests/fixes/run.sh -k p1_`.

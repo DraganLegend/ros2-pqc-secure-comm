@@ -34,7 +34,12 @@ app_sig mode starts:
 - `ros2_pqc_verifier`
 - `latency_runner`
 
-`latency_runner` publishes `/cmd_vel/raw` and subscribes to `/pqc/verify_event` to produce the CSV.
+`latency_runner` publishes `/cmd_vel/raw` and subscribes to `/cmd_vel/signed`, `/cmd_vel/verified` and `/pqc/verify_event` to
+produce the CSV.
+
+Before measuring it sends probes (negative `linear.x`) until 5 in a row complete the whole path. Probes are reported in the log,
+not in the CSV. If the path is not ready within `ready_timeout_s` (default 30), it exits with code 1. A command not received
+within `loss_timeout_s` (default 5) after the last one was sent counts as lost: it has no CSV row, and the log prints `lost`.
 
 ## CSV Format
 
@@ -46,11 +51,11 @@ Fields:
 
 - `run_id`: short ID for each benchmark run
 - `mode`: `plain` or `app_sig`
-- `sequence`: command sequence
+- `sequence`: the runner's own command number, starting at 0; not the signer sequence
 - `sign_ns`: signer processing time, currently `0` in the MVP
 - `verify_ns`: verifier processing time
 - `age_ns`: difference between verifier receive time and signer source stamp
-- `e2e_ns`: end-to-end time on success, `0` on failure
+- `e2e_ns`: time from publishing raw to receiving verified, on a monotonic clock; `0` on failure
 - `result_code`: verification result code
 
 ## Summary
@@ -66,6 +71,8 @@ The summary prints:
 - failed
 - verify mean / median / p95
 - e2e mean / median / p95
+
+`scripts/run_and_plot_benchmark.py` divides the success rate by `--count` (commands sent), so lost commands count as failures.
 
 ## Suggested Runs
 

@@ -35,7 +35,10 @@ pipeline。延遲以端到端命令傳遞時間計算。
 | Mode | Samples | p50 e2e | p95 e2e | p99 e2e | Max | Success Rate |
 |------|--------:|--------:|--------:|--------:|----:|-------------:|
 | plain | 100 | 0.745 ms | 1.119 ms | 1.231 ms | 1.262 ms | 100% |
-| app_sig | 99 | 3.269 ms | 7.456 ms | 116.083 ms | 162.747 ms | 100% |
+| app_sig | 99 | 3.269 ms | 7.456 ms | 116.083 ms | 162.747 ms | 99% |
+
+> 這組歷史數據有三個限制：app_sig 送出 100 筆只收到 99 筆，成功率應為 99%；app_sig 的延遲從簽章後才起算，不含簽章與之前的時間，
+> 與 plain 不是同一個定義；當時沒有等待節點連線完成。目前的程式已修正，尚未用修正後的程式重新產生這組數據。
 
 `app_sig` 路徑加入預期中的簽章與驗章 overhead，同時主要延遲分布仍維持在低範圍。
 大多數 `app_sig` 樣本會在個位數毫秒內完成，但少數 outliers 造成 long-tail latency
@@ -95,6 +98,8 @@ python3 scripts/run_and_plot_benchmark.py \
 - 本 MVP 聚焦於應用層控制命令的完整性與來源驗證。
 - 尚未提供 payload encryption。
 - 尚未實作 dynamic key exchange 與 key rotation。
+- 應用層只保護 signer 到 verifier 之間。`/cmd_vel/raw`、`/cmd_vel/verified` 與灌送攻擊需要 [SROS2](docs/sros2_zh.md)。
+- signer 與 verifier 的時鐘必須同步在 100 ms 內。
 - `sign_ns` 保留給未來 signer-side timing，目前紀錄為 0。
 - 目前 benchmark 結果來自本機單機測試。
 - 跨裝置與真實機器人網路延遲屬於後續評估方向。
@@ -114,5 +119,6 @@ python3 scripts/run_and_plot_benchmark.py \
 - [Tutorial](docs/tutorial_en.md) / [繁體中文教學](docs/tutorial_zh.md)
 - [架構說明](docs/architecture_zh.md) / [Architecture](docs/architecture_en.md)
 - [威脅模型](docs/threat_model_zh.md) / [Threat model](docs/threat_model_en.md)
+- [SROS2 設定](docs/sros2_zh.md) / [SROS2 setup](docs/sros2_en.md)
 - [訊息格式](docs/message_spec_zh.md) / [Message spec](docs/message_spec_en.md)
 - [Benchmark 說明](docs/benchmark_plan_zh.md) / [Benchmark plan](docs/benchmark_plan_en.md)
