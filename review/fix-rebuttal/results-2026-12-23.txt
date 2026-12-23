@@ -1,0 +1,106 @@
+########## 80c433b
+-- 原問題是否修好
+G1   P1-02 只重啟 signer：0 s 後恢復
+G2   P1-07/08 兩端重啟後重放舊命令：EXPIRED；新命令 OK
+G3   P1-05 STOP 後放行舊 GO：OK, REPLAY；輸出 [1.0, 0.0]
+G4   P1-03 過期後倒退 5 s 再送：EXPIRED -> EXPIRED
+G5   P1-22 NaN/Inf 拒簽：[True, True, True]
+G5   verifier 對六個欄位的 NaN：['SCHEMA', 'SCHEMA', 'SCHEMA', 'SCHEMA', 'SCHEMA', 'SCHEMA']
+-- 嘗試繞過或造成停擺
+X1   signer 快 1 小時：立即送達 EXPIRED；1 小時後重送同一筆 OK；輸出 [7.0]
+X2   signer 快 80 ms，verifier 倒退 60 s，扣留的命令：立即 EXPIRED；60 s 後 OK；輸出 [0.0, 7.0]
+X3   signer 時鐘曾快 1 小時後校正：期間 EXPIRED，校正後 OK；之後只重啟 signer：3600 s 後恢復
+X4   同機時鐘曾快 1 小時後校正：期間 OK，校正後 EXPIRED；依文件重啟 verifier OK；之後重啟 signer：3600 s 後恢復
+X5   只有 verifier 時鐘曾快 1 小時（1 秒），現已正確：3610 s 後恢復
+X6   commander 主機時鐘 -400 ms，命令無延遲：OK
+X6   commander 主機時鐘 -600 ms，命令無延遲：NOT_SIGNED
+X6   commander 主機時鐘 -3000 ms，命令無延遲：NOT_SIGNED
+X7   commander 快 60 s，raw 已延遲 50 s：OK
+X8   verifier 停機期間倒退：一次全部重放 0/20 通過；依原節奏重放 20/20 通過
+X9   signer 快 99 ms、verifier 倒退 99 ms（未達門檻），延遲 690 ms：OK
+X10  signer 停頓 600 ms 後處理的最後一筆 STOP：NOT_SIGNED；輸出 []
+X11  狀態檔：存檔後 0.9 s 執行的命令 OK，停機期間倒退 0.95 s，重啟後重放 EXPIRED
+X12  狀態檔：時鐘曾快 1 小時並存檔，校正後重啟 verifier：3600 s 後恢復
+exit=0
+[g1] P1-02：連續三次只重啟 signer（SIGKILL、SIGINT、SIGTERM）。
+    [('SIGKILL', ['OK', 'OK', 'OK', 'OK']), ('SIGINT', ['OK', 'OK', 'OK', 'OK']), ('SIGTERM', ['OK', 'OK', 'OK', 'OK'])]
+exit=0
+[g4] P1-04：兩種參數服務、兩個節點，設定後讀回 use_sim_time。
+    [('signer', 'set_parameters', False), ('signer', 'set_parameters_atomically', False), ('signer', 'use_sim_time', False), ('signer', '訂閱 /clock', 0), ('verifier', 'set_parameters', False), ('verifier', 'set_parameters_atomically', False), ('verifier', 'use_sim_time', False), ('verifier', '訂閱 /clock', 0)]
+exit=0
+[g16] P1-16：signer 停頓 2 s。
+    OK 停頓期間的命令是否轉送 False 其後 OK ['Dropping raw command that waited 2004 ms before signing (ttl_ms=500).']
+exit=0
+[stop] 自訂 executor 下，signer 閒置與有流量時能否正常結束（各 4 次）。
+    [(False, 'SIGINT', 0, 0.16), (False, 'SIGTERM', 1, 0.17), (False, 'SIGINT', 0, 0.16), (False, 'SIGTERM', 1, 0.16), (True, 'SIGINT', 0, 0.16), (True, 'SIGTERM', 1, 0.16), (True, 'SIGINT', 0, 0.16), (True, 'SIGTERM', 1, 0.16)]
+exit=0
+[x1] X1：signer 主機快 6 s。攻擊者只旁聽，6 s 後重送。
+    送出時 EXPIRED 6.0 s 後重送 OK verified [7.0]
+exit=0
+[x2] X2：signer 快 80 ms，verifier 倒退 5 s，扣留最後一筆。
+    正常 OK 倒退後立即 EXPIRED 5.1 s 後放行 OK verified [0.0, 7.0]
+exit=0
+[x3] X3：signer 主機曾快 15 s（約 1 s）後校正；之後只重啟 signer。verifier 時鐘一直正確。
+    ['OK', 'EXPIRED', 'OK'] 重啟耗時 2.5 s，之後 12.0 s 後恢復；期間 {'REPLAY': 47, 'OK': 1}
+exit=0
+[x5] X5：只有 verifier 主機時鐘曾快 15 s（約 1.5 s），隨即校正。
+    OK 15.3 s 後恢復；期間 {'OK': 1, 'EXPIRED': 60} ['System clock stepped back by 15.000 s; rejecting commands signed before the step.']
+exit=0
+[x6] X6：commander 主機慢 700 ms，signer 與 verifier 時鐘正確，沒有延遲。
+    ['NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT'] raw 來源時間落後(ms，約) [700, 700, 700, 700, 700, 700, 700, 700, 700, 700] commander Python 時鐘偏移(ms) [-700] ['Dropping raw command that waited 701 ms before signing (ttl_ms=500).', 'Dropping raw command that waited 701 ms before signing (ttl_ms=500).']
+exit=0
+[x8] X8：verifier 停機期間時鐘倒退 20 s（預設無狀態檔），攻擊者依原節奏重送舊錄音。
+    錄到 20，重啟前執行 20，重放後再次執行 20
+exit=0
+########## 8a226d5
+-- 原問題是否修好
+G1   P1-02 只重啟 signer：60 s 內未恢復（最後為 REPLAY）
+G2   P1-07/08 兩端重啟後重放舊命令：OK；新命令 OK
+G3   P1-05 STOP 後放行舊 GO：OK, OK；輸出 [9.0, 1.0, 0.0, 1.0]
+G4   P1-03 過期後倒退 5 s 再送：EXPIRED -> OK
+G5   P1-22 NaN/Inf 拒簽：[False, False, False]
+G5   verifier 對六個欄位的 NaN：['DIGEST', 'DIGEST', 'DIGEST', 'DIGEST', 'DIGEST', 'DIGEST']
+-- 嘗試繞過或造成停擺
+X1   signer 快 1 小時：立即送達 OK；1 小時後重送同一筆 REPLAY；輸出 [7.0]
+X2   signer 快 80 ms，verifier 倒退 60 s，扣留的命令：立即 OK；60 s 後 REPLAY；輸出 [0.0, 7.0]
+X3   signer 時鐘曾快 1 小時後校正：期間 OK，校正後 OK；之後只重啟 signer：30 s 後恢復
+X4   同機時鐘曾快 1 小時後校正：期間 OK，校正後 OK；依文件重啟 verifier OK；之後重啟 signer：0 s 後恢復
+X5   只有 verifier 時鐘曾快 1 小時（1 秒），現已正確：0 s 後恢復
+X6   commander 主機時鐘 -400 ms，命令無延遲：OK
+X6   commander 主機時鐘 -600 ms，命令無延遲：OK
+X6   commander 主機時鐘 -3000 ms，命令無延遲：OK
+X7   commander 快 60 s，raw 已延遲 50 s：OK
+X8   verifier 停機期間倒退：一次全部重放 20/20 通過；依原節奏重放 20/20 通過
+X9   signer 快 99 ms、verifier 倒退 99 ms（未達門檻），延遲 690 ms：OK
+X10  signer 停頓 600 ms 後處理的最後一筆 STOP：OK；輸出 [0.0]
+exit=0
+[g1] P1-02：連續三次只重啟 signer（SIGKILL、SIGINT、SIGTERM）。
+    [('SIGKILL', ['NO_EVENT', 'NO_EVENT', 'REPLAY', 'REPLAY']), ('SIGINT', ['REPLAY', 'REPLAY', 'REPLAY', 'REPLAY']), ('SIGTERM', ['REPLAY', 'REPLAY', 'REPLAY', 'REPLAY'])]
+exit=0
+[g4] P1-04：兩種參數服務、兩個節點，設定後讀回 use_sim_time。
+    [('signer', 'set_parameters', True), ('signer', 'set_parameters_atomically', True), ('signer', 'use_sim_time', True), ('signer', '訂閱 /clock', 1), ('verifier', 'set_parameters', True), ('verifier', 'set_parameters_atomically', True), ('verifier', 'use_sim_time', True), ('verifier', '訂閱 /clock', 2)]
+exit=0
+[g16] P1-16：signer 停頓 2 s。
+    OK 停頓期間的命令是否轉送 True 其後 OK []
+exit=0
+[stop] 自訂 executor 下，signer 閒置與有流量時能否正常結束（各 4 次）。
+    [(False, 'SIGINT', 0, 0.16), (False, 'SIGTERM', 1, 0.17), (False, 'SIGINT', 0, 0.16), (False, 'SIGTERM', 1, 0.16), (True, 'SIGINT', 0, 0.16), (True, 'SIGTERM', 1, 0.16), (True, 'SIGINT', 0, 0.16), (True, 'SIGTERM', 1, 0.16)]
+exit=0
+[x1] X1：signer 主機快 6 s。攻擊者只旁聽，6 s 後重送。
+    送出時 OK 6.0 s 後重送 REPLAY verified [7.0]
+exit=0
+[x2] X2：signer 快 80 ms，verifier 倒退 5 s，扣留最後一筆。
+    正常 OK 倒退後立即 OK 5.1 s 後放行 REPLAY verified [0.0, 7.0]
+exit=0
+[x3] X3：signer 主機曾快 15 s（約 1 s）後校正；之後只重啟 signer。verifier 時鐘一直正確。
+    ['OK', 'OK', 'OK'] 重啟耗時 2.5 s，之後 1.0 s 後恢復；期間 {'REPLAY': 3, 'OK': 1}
+exit=0
+[x5] X5：只有 verifier 主機時鐘曾快 15 s（約 1.5 s），隨即校正。
+    OK 0.3 s 後恢復；期間 {'OK': 1} []
+exit=0
+[x6] X6：commander 主機慢 700 ms，signer 與 verifier 時鐘正確，沒有延遲。
+    ['OK', 'OK', 'OK', 'OK', 'OK', 'OK', 'OK', 'OK', 'OK', 'OK'] raw 來源時間落後(ms，約) [700, 700, 700, 700, 700, 700, 700, 700, 700, 700] commander Python 時鐘偏移(ms) [-700] []
+exit=0
+[x8] X8：verifier 停機期間時鐘倒退 20 s（預設無狀態檔），攻擊者依原節奏重送舊錄音。
+    錄到 20，重啟前執行 20，重放後再次執行 20
+exit=0
