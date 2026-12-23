@@ -1,0 +1,87 @@
+===== R-06：SIGKILL 後恢復（平行 4，各自獨立 IPC）=====
+原 harness depth=1000 SIGKILL 後秒數=[2.48, 2.88, 2.76, 2.66]
+原 harness depth=10 SIGKILL 後秒數=[3.4, 2.68, 2.68, 2.69]
+原 harness depth=10 SIGKILL 後秒數=[3.4, 2.68, 2.68, 2.73]
+verifier INT 6 DEPTH=10 transport=default 首次=0.26 重啟後秒數=[0.42, 0.37, 0.48, 0.52, 0.47, 0.52] 逾時=0/6 shm檔=10
+原 harness depth=1000 SIGKILL 後秒數=[None, None, None, None]
+echo KILL 6 DEPTH=10 transport=default 首次=0.26 重啟後秒數=[3.79, 3.01, 2.96, 3.01, 3.01, 3.0] 逾時=0/6 shm檔=10
+verifier KILL 6 DEPTH=10 transport=default 首次=0.27 重啟後秒數=[3.75, 2.97, 3.02, 2.97, 3.02, 2.97] 逾時=0/6 shm檔=10
+echo KILL 6 DEPTH=100 transport=default 首次=0.21 重啟後秒數=[3.0, 2.86, 1.98, 3.01, 1.97, 2.98] 逾時=0/6 shm檔=12
+verifier KILL 6 DEPTH=1000 transport=UDP 首次=0.26 重啟後秒數=[0.47, 0.47, 0.42, 0.47, 0.42, 0.42] 逾時=0/6 shm檔=0
+echo KILL 6 DEPTH=100 transport=default 首次=0.37 重啟後秒數=[3.69, 1.97, 3.0, 2.02, 2.96, 3.01] 逾時=0/6 shm檔=10
+[r06 12] R-06：只有產品節點與產品深度的 publisher。signer 存活，反覆 SIGKILL verifier。 transport=default
+  指令恢復到達 verifier 的秒數 [2.41, 2.74, 2.21, 2.01, 2.01, 1.96, 1.46, 2.89, 2.11, 1.96, 2.01, 2.01]
+echo KILL 6 DEPTH=1000 transport=default 首次=0.16 重啟後秒數=[None, 2.28, None, None, None, 2.1] 逾時=4/6 shm檔=12 首次卡住時 {'新探測程序(預設)': 'None', '新探測程序(只用 UDP)': 'None'}
+[r06 12] R-06：只有產品節點與產品深度的 publisher。signer 存活，反覆 SIGKILL verifier。 transport=default
+  指令恢復到達 verifier 的秒數 [2.96, 2.66, 2.96, 3.01, 3.01, 1.96, 2.36, 3.01, 1.96, 2.01, 2.01, 2.01]
+verifier KILL 6 DEPTH=1000 transport=default 首次=0.37 重啟後秒數=[None, None, None, None, None, None] 逾時=6/6 shm檔=10 首次卡住時 {'新探測程序(預設)': 'None', '新探測程序(只用 UDP)': 'None'}
+[r06 12] R-06：只有產品節點與產品深度的 publisher。signer 存活，反覆 SIGKILL verifier。 transport=UDP
+  指令恢復到達 verifier 的秒數 [0.4, 1.0, 0.45, 0.4, 0.45, 0.5, 0.4, 0.45, 0.4, 0.4, 0.4, 0.35]
+===== R-02：時間敏感，逐一執行 =====
+[r02 INT 0 20] R-02：signer 以 20 Hz 不中斷；攻擊者每 5 ms 重送舊 verifier 接受的最後一筆。 transport=default
+  INT delay=0: 重放成功 0/20; 1.5 s 內就緒 20/20; 6 s 仍不通 0; 就緒中位數 0.368s; 關閉耗時中位數 0.165s; 重放訊息首次被判定時 age 中位數 590 ms (min 517); 成功時 age 0-0 ms; verified 重複 0
+[r02 KILL 0 8] R-02：signer 以 20 Hz 不中斷；攻擊者每 5 ms 重送舊 verifier 接受的最後一筆。 transport=default
+  KILL delay=0: 重放成功 0/8; 1.5 s 內就緒 1/8; 6 s 仍不通 0; 就緒中位數 1.196s; 關閉耗時中位數 0.005s; 重放訊息首次被判定時 age 中位數 1249 ms (min 1249); 成功時 age 0-0 ms; verified 重複 0
+[r02 KILL 0 12] R-02：signer 以 20 Hz 不中斷；攻擊者每 5 ms 重送舊 verifier 接受的最後一筆。 transport=UDP
+  KILL delay=0: 重放成功 12/12; 1.5 s 內就緒 12/12; 6 s 仍不通 0; 就緒中位數 0.368s; 關閉耗時中位數 0.004s; 重放訊息首次被判定時 age 中位數 420 ms (min 396); 成功時 age 396-476 ms; verified 重複 12
+[r02 KILL 0.1 12] R-02：signer 以 20 Hz 不中斷；攻擊者每 5 ms 重送舊 verifier 接受的最後一筆。 transport=UDP
+  KILL delay=0.1: 重放成功 3/12; 1.5 s 內就緒 11/12; 6 s 仍不通 0; 就緒中位數 0.451s; 關閉耗時中位數 0.004s; 重放訊息首次被判定時 age 中位數 506 ms (min 488); 成功時 age 488-489 ms; verified 重複 3
+===== 其餘（平行 3）=====
+[r03] R-03：用 libfaketime 改 verifier 的 CLOCK_REALTIME（非原作者的 rcutils shim）。 transport=UDP
+  錄製階段 {'OK': 81, 'EXPIRED': 5}
+  時鐘正常、未重啟、未曾接受的訊息: {'EXPIRED': 5}
+  倒退 1h、未重啟、已接受過的訊息: {'REPLAY': 140}
+  倒退 1h、未重啟、未曾接受的訊息: {'OK': 5}
+  時鐘正常、已重啟: {'EXPIRED': 145}
+  只倒退 1 s（時鐘仍晚於錄製時間）、已重啟: {'EXPIRED': 145}
+  倒退 1h、已重啟: {'OK': 145}
+  verified 新增 145
+[r01] R-01：停擺是否等於「重啟前的運行時間」？改變重啟次數與頻率。 transport=UDP
+  第 1 段 highest seq 302
+  第 2 段：只跑約 20 筆就再重啟 (rate 100 Hz): 拒收 20 筆, 首個 OK seq=None, 歷時 0.2s
+  第 3 段：前一段只跑約 0.2 s (rate 100 Hz): 拒收 303 筆, 首個 OK seq=303, 歷時 3.1s
+  第 4 段：改用較低頻率 (rate 25 Hz): 拒收 304 筆, 首個 OK seq=304, 歷時 12.3s
+[r05] R-05：兩個 verifier。 transport=UDP
+  送 20 筆，收到 40 筆，相異 20
+[keys] R-07、R-08：檔案缺失、撤銷、金鑰損毀。 transport=UDP
+  公鑰檔 /tmp/keys/trust/demo_source_mldsa44_pub.key
+  基準: signed=10 {'OK': 10}
+  執行中移走公鑰檔（不重啟）: signed=10 {'INTERNAL': 10}
+  公鑰檔缺失時啟動 verifier: signed=10 {'INTERNAL': 10}
+  公鑰檔恢復（不重啟）: signed=10 {'OK': 10}
+  trust_store.yaml 缺失時啟動: signed=10 {'INTERNAL': 10}
+  trust_store.yaml 恢復（不重啟）: signed=10 {'INTERNAL': 10}
+  enabled: false（不重啟）: signed=10 {'OK': 10}
+  enabled: false（重啟後）: signed=10 {'KEY_NOT_TRUSTED': 10}
+  私鑰缺失時啟動 signer: signed=0 {}
+  私鑰恢復（不重啟）: signed=0 {}
+  私鑰全 0、長度正確: signed=10 {'SIG_INVALID': 10}
+    signer 存活 True
+  私鑰翻轉中段 1 byte: signed=10 {'OK': 10}
+    signer 存活 True
+  同 key_id 換鑰，都不重啟: signed=10 {'SIG_INVALID': 10}
+  只重啟 signer，續送 110 筆: {'REPLAY': 40, 'OK': 70} 首個 OK seq=40
+[r09] R-09：缺號改由 DDS 路徑外的過期造成，檢查放行者的內容。 transport=UDP
+  缺號 100,135,136,150；highest=199；重來時放行 [136, 150, 200]
+  重啟前 {'OK': 71, 'EXPIRED': 4} 缺號 [61, 62, 63, 64]
+  重啟後 {'REPLAY': 71, 'OK': 33} 放行 seq [61, 62, 63, 64, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103] 皆為新指令: True
+[quiet] 「無問題」抽查：停機期間訊息不補送、TRANSIENT_LOCAL 預存、乾淨雙重啟。 transport=UDP
+  停機期間簽出 30 筆（並以 TRANSIENT_LOCAL 預存），新 verifier 收到 0 筆
+  對照：直接重送 {'OK': 1}
+  兩者乾淨重啟 {'OK': 20}
+[r10] R-10、R-11：launch 下 signer 死亡；SIGTERM 離開碼。 transport=default
+  signer SIGINT exit=0
+  verifier SIGINT exit=0
+  signer SIGTERM exit=1
+  verifier SIGTERM exit=1
+  launch：crash 前 21 筆；其後 8 s 新增 0 筆；最後 linear.x=0.2；launch 存活 True
+[r04 6] R-04：預設 TTL 500 ms，兩端 SIGKILL 後立刻重啟，攻擊者重送最後一筆。 transport=UDP
+  第 1 次: H=132 重放接受=True 新 session {'REPLAY': 70, 'OK': 92} 首個 OK seq=69
+  第 2 次: H=291 重放接受=False 新 session {'OK': 119} 首個 OK seq=202
+  第 3 次: H=450 重放接受=True 新 session {'REPLAY': 388, 'OK': 92} 首個 OK seq=387
+  第 4 次: H=609 重放接受=True 新 session {'REPLAY': 547, 'OK': 92} 首個 OK seq=546
+  第 5 次: H=768 重放接受=True 新 session {'REPLAY': 706, 'OK': 92} 首個 OK seq=705
+  第 6 次: H=927 重放接受=True 新 session {'REPLAY': 865, 'OK': 92} 首個 OK seq=864
+[r01long] R-01 外推：一小時 20 Hz = 72,000 筆，直接跑產品 ReplayWindow；另跑 e2e 3000 筆。 transport=UDP
+  ReplayWindow 接受 72000 筆後從 0 重來：拒收 72000 筆 = 60.0 分鐘 @20 Hz
+  e2e H=3001: {'REPLAY': 2992, 'OK': 1} 首個 OK seq=3002
