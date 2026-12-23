@@ -38,7 +38,7 @@ class VerifierNode(Node):
         self.declare_parameter('trust_store_path', 'keys/trust/trust_store.yaml')
         self.declare_parameter('expected_payload_schema', PAYLOAD_SCHEMA_TWIST_V1)
         self.declare_parameter('expected_payload_version', PAYLOAD_VERSION_V1)
-        self.declare_parameter('replay_window_size', 64)
+        self.declare_parameter('replay_window_size', 1)
         self.declare_parameter('topic_name', '/cmd_vel/raw')
 
         self._trust_store_path = self.get_parameter('trust_store_path').value
@@ -50,7 +50,13 @@ class VerifierNode(Node):
             payload_schema=self._expected_payload_schema,
             payload_version=self._expected_payload_version,
         )
-        self._replay_window = ReplayWindow(int(self.get_parameter('replay_window_size').value))
+        replay_window_size = int(self.get_parameter('replay_window_size').value)
+        self._replay_window = ReplayWindow(replay_window_size)
+        if replay_window_size > 1:
+            self.get_logger().warning(
+                f'replay_window_size={replay_window_size} lets an older command run after a newer one; '
+                'use 1 for velocity commands.'
+            )
 
         try:
             self._trust_store = TrustStore.from_file(self._trust_store_path)
