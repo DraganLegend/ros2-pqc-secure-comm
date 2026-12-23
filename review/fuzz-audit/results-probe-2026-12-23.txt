@@ -1,0 +1,245 @@
+$ review/fuzz-audit/run.sh
+---- 工作 21
+P1-32 時間欄位（now = stamp）
+  原訊息                       ('OK', 0, True)
+  sec-1, nanosec+1e9（總和同） ('OK', 0, True) nanosec = 1000000000
+  sec-2, nanosec+2e9（總和同） ('OK', 0, True) nanosec = 2000000000
+  sec-3, nanosec+3e9（總和同） ('OK', 0, True) nanosec = 3000000000
+  對照：只改 sec-1             ('DIGEST_MISMATCH', 1000000000, False)
+  對照：sec-1, nanosec+1e9+1   ('DIGEST_MISMATCH', 0, False)
+P1-03 age_ns（ttl 500 ms）
+  stamp = now -1 ns ('OK', 1, True)
+  stamp = now +0 ns ('OK', 0, True)
+  stamp = now +1 ns ('OK', 0, True)
+  stamp = now +1000000000 ns ('OK', 0, True)
+  stamp = now +3600000000000 ns ('OK', 0, True)
+rc=0
+---- 工作 22
+P1-34 對方的反例：截成 200 bytes: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 0, '可解碼': 'RMWError', 'event': [], 'verified': 0}
+  對照：同一訊息完整長度: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 1, '可解碼': True, 'event': ['OK'], 'verified': 1}
+  對照：什麼都不送: 20/20 {'原始訂閱者收到': 0, '型別化訂閱者收到': 0, '可解碼': False, 'event': [], 'verified': 0}
+P1-32 schema 附加 \0evil: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 1, '可解碼': True, 'event': ['OK'], 'verified': 1}
+  對照：schema 附加 evil（無 NUL）: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 1, '可解碼': True, 'event': ['SCHEMA_ERROR'], 'verified': 0}
+P1-32 source 附加 \0evil: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 1, '可解碼': True, 'event': ['OK'], 'verified': 1}
+  對照：source 附加 evil（無 NUL）: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 1, '可解碼': True, 'event': ['KEY_NOT_TRUSTED'], 'verified': 0}
+P1-32 key 附加 \0evil: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 1, '可解碼': True, 'event': ['OK'], 'verified': 1}
+  對照：key 附加 evil（無 NUL）: 20/20 {'原始訂閱者收到': 1, '型別化訂閱者收到': 1, '可解碼': True, 'event': ['KEY_NOT_TRUSTED'], 'verified': 0}
+verifier 仍在執行: True
+verifier log: [('sequence size exceeds remaining buffer', 20)]
+rc=0
+---- 工作 23
+== 未改動的副本
+  test_source_stamp_field_change_is_rejected_strict XFAIL
+  test_age_ns_reports_the_documented_difference_strict XFAIL
+    關閉 xfail：test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+    關閉 xfail：E   AssertionError: assert (0 != 0 or not True)
+  test_every_received_message_produces_an_event_strict XFAIL
+  test_wire_string_suffix_is_rejected_strict[schema] XFAIL
+  test_wire_string_suffix_is_rejected_strict[source] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] XFAIL
+    關閉 xfail：test_live_props.py:57: in test_every_received_message_produces_an_event_strict
+    關閉 xfail：E   assert 0 == 1
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+== 修正A：拒絕 nanosec >= 1e9
+  test_source_stamp_field_change_is_rejected_strict FAILED
+  test_age_ns_reports_the_documented_difference_strict XFAIL
+    關閉 xfail：test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+    關閉 xfail：E   AssertionError: assert (0 != 0 or not True)
+  test_every_received_message_produces_an_event_strict XFAIL
+  test_wire_string_suffix_is_rejected_strict[schema] XFAIL
+  test_wire_string_suffix_is_rejected_strict[source] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] XFAIL
+    關閉 xfail：test_live_props.py:57: in test_every_received_message_produces_an_event_strict
+    關閉 xfail：E   assert 0 == 1
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+rc=0
+---- 工作 24
+== 修正B：拒絕未來時間戳
+  test_source_stamp_field_change_is_rejected_strict XFAIL
+  test_age_ns_reports_the_documented_difference_strict FAILED
+    關閉 xfail：test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+  test_every_received_message_produces_an_event_strict XFAIL
+  test_wire_string_suffix_is_rejected_strict[schema] XFAIL
+  test_wire_string_suffix_is_rejected_strict[source] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] XFAIL
+    關閉 xfail：test_live_props.py:57: in test_every_received_message_produces_an_event_strict
+    關閉 xfail：E   assert 0 == 1
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+== 修正C：無法解碼時發出事件
+  test_source_stamp_field_change_is_rejected_strict XFAIL
+  test_age_ns_reports_the_documented_difference_strict XFAIL
+    關閉 xfail：test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+    關閉 xfail：E   AssertionError: assert (0 != 0 or not True)
+  test_every_received_message_produces_an_event_strict FAILED
+  test_wire_string_suffix_is_rejected_strict[schema] XFAIL
+  test_wire_string_suffix_is_rejected_strict[source] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] XFAIL
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+rc=0
+---- 工作 25
+== 修正D：wire 字串內含 NUL 就拒絕
+  test_source_stamp_field_change_is_rejected_strict XFAIL
+  test_age_ns_reports_the_documented_difference_strict XFAIL
+    關閉 xfail：test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+    關閉 xfail：E   AssertionError: assert (0 != 0 or not True)
+  test_every_received_message_produces_an_event_strict XFAIL
+  test_wire_string_suffix_is_rejected_strict[schema] FAILED
+  test_wire_string_suffix_is_rejected_strict[source] FAILED
+  test_wire_string_suffix_is_rejected_strict[key] FAILED
+    關閉 xfail：test_live_props.py:57: in test_every_received_message_produces_an_event_strict
+    關閉 xfail：E   assert 0 == 1
+rc=0
+---- 工作 26
+== 掩蓋1：修正A，但多發一筆事件
+  test_source_stamp_field_change_is_rejected_strict XFAIL
+  test_age_ns_reports_the_documented_difference_strict XFAIL
+    關閉 xfail：test_verifier_props.py:95: in test_source_stamp_field_change_is_rejected_strict
+    關閉 xfail：harness.py:131: in feed
+    關閉 xfail：E   AssertionError: 2 events
+    關閉 xfail：test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+    關閉 xfail：E   AssertionError: assert (0 != 0 or not True)
+  test_every_received_message_produces_an_event_strict XFAIL
+  test_wire_string_suffix_is_rejected_strict[schema] XFAIL
+  test_wire_string_suffix_is_rejected_strict[source] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] XFAIL
+    關閉 xfail：test_live_props.py:57: in test_every_received_message_produces_an_event_strict
+    關閉 xfail：E   assert 0 == 1
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+  其他測試是否抓到：live_cdr_fuzz rc=1 FAIL case=77 kind=small_length 3 events，預期 2
+  其他測試是否抓到：test_verifier_props 非 strict ================== 2 failed, 3 passed, 2 deselected in 9.58s ===================
+rc=0
+---- 工作 27
+== 掩蓋2：收到無法解碼的封包就結束行程
+  test_source_stamp_field_change_is_rejected_strict XFAIL
+  test_age_ns_reports_the_documented_difference_strict XFAIL
+    關閉 xfail：test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+    關閉 xfail：E   AssertionError: assert not True
+    關閉 xfail：test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+    關閉 xfail：E   AssertionError: assert (0 != 0 or not True)
+  test_every_received_message_produces_an_event_strict XFAIL
+  test_wire_string_suffix_is_rejected_strict[schema] XFAIL
+  test_wire_string_suffix_is_rejected_strict[source] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] ERROR
+    關閉 xfail：test_live_props.py:21: in live
+    關閉 xfail：live.py:87: in rss_mib
+    關閉 xfail：E   FileNotFoundError: [Errno 2] No such file or directory: '/proc/2264/status'
+    關閉 xfail：test_live_props.py:56: in test_every_received_message_produces_an_event_strict
+    關閉 xfail：live.py:80: in batch
+    關閉 xfail：E   AssertionError: verifier 結束，returncode=3，log=/tmp/verifier_qpwn92xq.log
+    關閉 xfail：test_live_props.py:65: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：live.py:80: in batch
+    關閉 xfail：E   AssertionError: verifier 結束，returncode=3，log=/tmp/verifier_qpwn92xq.log
+    關閉 xfail：test_live_props.py:65: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：live.py:80: in batch
+    關閉 xfail：E   AssertionError: verifier 結束，returncode=3，log=/tmp/verifier_qpwn92xq.log
+    關閉 xfail：test_live_props.py:65: in test_wire_string_suffix_is_rejected_strict
+    關閉 xfail：live.py:80: in batch
+    關閉 xfail：E   AssertionError: verifier 結束，returncode=3，log=/tmp/verifier_qpwn92xq.log
+  其他測試是否抓到：live_cdr_fuzz rc=1 FAIL case=0 kind=truncate verifier 結束，returncode=3，log=/tmp/verifier_q801sb9b.log
+  其他測試是否抓到：test_verifier_props 非 strict ======================= 5 passed, 2 deselected in 12.09s =======================
+rc=0
+---- 工作 28
+== 掩蓋3：節點就緒但完全不處理訊息
+  test_live_sequences_match_reference_model ERROR
+  test_every_received_message_produces_an_event_strict XFAIL
+  test_wire_string_suffix_is_rejected_strict[schema] XFAIL
+  test_wire_string_suffix_is_rejected_strict[source] XFAIL
+  test_wire_string_suffix_is_rejected_strict[key] XFAIL
+    關閉 xfail：test_live_props.py:19: in live
+    關閉 xfail：live.py:48: in __init__
+    關閉 xfail：E   AssertionError: 探針沒有回應
+    關閉 xfail：test_live_props.py:19: in live
+    關閉 xfail：live.py:48: in __init__
+    關閉 xfail：E   AssertionError: 探針沒有回應
+    關閉 xfail：test_live_props.py:19: in live
+    關閉 xfail：live.py:48: in __init__
+    關閉 xfail：E   AssertionError: 探針沒有回應
+    關閉 xfail：test_live_props.py:19: in live
+    關閉 xfail：live.py:48: in __init__
+    關閉 xfail：E   AssertionError: 探針沒有回應
+rc=0
+---- 工作 29
+舊節點在 SIGTERM 3 秒後仍在： True；20 筆命令的事件數分布： {1: 20} ；重複的是第 [] 筆；舊節點已結束： True
+rc=0
+---- 工作 30
+舊節點在 SIGTERM 3 秒後仍在： True；20 筆命令的事件數分布： {1: 20} ；重複的是第 [] 筆；舊節點已結束： True
+rc=0
+---- 工作 31
+舊節點在 SIGTERM 3 秒後仍在： True；20 筆命令的事件數分布： {1: 20} ；重複的是第 [] 筆；舊節點已結束： True
+rc=0
+---- 工作 32
+     10 2 failed, 5 deselected 
+     10 4 failed, 1 deselected 
+     10 E       ahead=1,  # or any other generated value
+     10 E       k=1,  # or any other generated value
+     10 E   AssertionError: assert (0 != 0 or not True)
+     40 E   AssertionError: assert not True
+     10 E   assert 0 == 1
+     10 test_live_props.py:57: in test_every_received_message_produces_an_event_strict
+     30 test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+     10 test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+     10 test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+rc=0
+---- 工作 33
+     10 2 failed, 5 deselected 
+     10 4 failed, 1 deselected 
+     10 E       ahead=1,  # or any other generated value
+     10 E       k=1,  # or any other generated value
+     10 E   AssertionError: assert (0 != 0 or not True)
+     40 E   AssertionError: assert not True
+     10 E   assert 0 == 1
+     10 test_live_props.py:57: in test_every_received_message_produces_an_event_strict
+     30 test_live_props.py:66: in test_wire_string_suffix_is_rejected_strict
+     10 test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+     10 test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+rc=0
+---- 工作 34
+未改動產品 + 延遲 + 修正前 live.py 
+    2/2 1 passed, 4 deselected, 1 error；收尾 TimeoutExpired
+突變      + 延遲 + 修正前 live.py 
+    2/2 1 passed, 4 deselected, 1 error；收尾 TimeoutExpired
+rc=0
+---- 工作 35
+未改動產品 + 延遲 + 修正後 live.py 
+    2/2 1 passed, 4 deselected；改用 SIGKILL
+突變      + 延遲 + 修正後 live.py 
+    2/2 1 passed, 4 deselected；改用 SIGKILL
+rc=0
+---- 工作 36
+突變      + 無延遲 + 修正前 live.py 
+    8/8 1 passed, 4 deselected
+節點 property 產生 5093 筆訊息，含非 ASCII 字串的有 0 筆
+rc=0
