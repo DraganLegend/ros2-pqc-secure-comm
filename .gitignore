@@ -37,14 +37,18 @@ AGENTS.md
 # Local draft/spec artifacts not published with the side project
 docs/ros2-pqc-secure-comm-v1-spec.md
 
-keys/signer/*.key
-keys/signer/*.pem
-src/keys/signer/*.key
-src/keys/signer/*.pem
-keys/trust/*.key
-keys/trust/*.pem
-src/keys/trust/*.key
-src/keys/trust/*.pem
+# Key material in any directory, including backups such as x.key.bak
+*.key
+*.key.*
+*.key~
+*.pem
+*.pem.*
+*.p12
+*.pfx
+**/*keys/signer/*
+!src/keys/signer/README.md
+# SROS2 keystores
+sros2_keystore/
 
 # Runtime captures / benchmark outputs
 *.bag
