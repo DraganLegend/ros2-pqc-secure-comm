@@ -1,0 +1,38 @@
+$ review/n01-rebuttal/run.sh cause
+plain SIGTERM settle=1.0 {'N01_TRIGGER_US': '0'}: n=8 5 s 未結束=0，msg 後結束=0/0，rc={1: 8}，其餘 p50=0.165 max=0.165s，順序={('trigger<shutdown', 'exit'): 8}
+  hang 0 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50270us trigger→wait_enter=443us')
+  hang 1 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50315us trigger→wait_enter=632us')
+  hang 2 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50258us trigger→wait_enter=345us')
+plain SIGTERM settle=1.0 {'N01_SHUTDOWN_US': '50000'}: n=8 5 s 未結束=8，msg 後結束=8/8，rc={1: 8}，其餘 p50=0.000 max=0.000s，順序={('trigger<shutdown,re-entered', 'HANG'): 8}
+plain SIGTERM settle=1.0 {'N01_TRIGGER_US': '50000'}: n=8 5 s 未結束=0，msg 後結束=0/0，rc={1: 8}，其餘 p50=0.215 max=0.215s，順序={('trigger<shutdown', 'exit'): 8}
+verifier SIGTERM settle=1.0 {'N01_TRIGGER_US': '0'}: n=8 5 s 未結束=0，msg 後結束=0/0，rc={1: 8}，其餘 p50=0.165 max=0.167s，順序={('trigger<shutdown', 'exit'): 8}
+  hang 0 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50246us trigger→wait_enter=431us')
+  hang 1 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50284us trigger→wait_enter=497us')
+  hang 2 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50290us trigger→wait_enter=490us')
+verifier SIGTERM settle=1.0 {'N01_SHUTDOWN_US': '50000'}: n=8 5 s 未結束=8，msg 後結束=8/8，rc={1: 8}，其餘 p50=0.000 max=0.000s，順序={('trigger<shutdown,re-entered', 'HANG'): 8}
+verifier SIGTERM settle=1.0 {'N01_TRIGGER_US': '50000'}: n=8 5 s 未結束=0，msg 後結束=0/0，rc={1: 8}，其餘 p50=0.215 max=0.218s，順序={('trigger<shutdown', 'exit'): 8}
+signer SIGTERM settle=1.0 {'N01_TRIGGER_US': '0'}: n=8 5 s 未結束=0，msg 後結束=0/0，rc={1: 8}，其餘 p50=0.164 max=0.165s，順序={('trigger<shutdown', 'exit'): 8}
+  hang 0 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50279us trigger→wait_enter=521us')
+  hang 1 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50268us trigger→wait_enter=489us')
+  hang 2 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50271us trigger→wait_enter=430us')
+signer SIGTERM settle=1.0 {'N01_SHUTDOWN_US': '50000'}: n=8 5 s 未結束=8，msg 後結束=8/8，rc={1: 8}，其餘 p50=0.000 max=0.000s，順序={('trigger<shutdown,re-entered', 'HANG'): 8}
+signer SIGTERM settle=1.0 {'N01_TRIGGER_US': '50000'}: n=8 5 s 未結束=0，msg 後結束=0/0，rc={1: 8}，其餘 p50=0.215 max=0.266s，順序={('trigger<shutdown', 'exit'): 8}
+  hang 0 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50310us trigger→wait_enter=476us')
+  hang 1 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50395us trigger→wait_enter=536us')
+  hang 2 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50419us trigger→wait_enter=487us')
+verifier SIGTERM settle=1.0 {'N01_SHUTDOWN_US': '50000'}: n=5 5 s 未結束=5，again 後結束=5/5，rc={1: 5}，其餘 p50=0.000 max=0.000s，順序={('trigger<shutdown,re-entered', 'HANG'): 5}
+  hang 0 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50281us trigger→wait_enter=579us')
+  hang 1 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=50372us trigger→wait_enter=449us')
+verifier SIGTERM settle=1.0 {'N01_SHUTDOWN_US': '50000'}: n=2 5 s 未結束=2，none 後結束=0/2，rc={-9: 2}，其餘 p50=0.000 max=0.000s，順序={('trigger<shutdown,re-entered', 'HANG'): 2}
+verifier SIGINT settle=1.0 {'N01_SHUTDOWN_US': '50000'}: n=5 5 s 未結束=0，msg 後結束=0/0，rc={1: 5}，其餘 p50=0.265 max=0.265s，順序={('trigger<shutdown', 'exit'): 5}
+
+
+$ review/n01-rebuttal/run.sh rate 200
+verifier SIGTERM settle=0.5 無 shim: n=200 5 s 未結束=1，msg 後結束=1/1，rc={1: 200}，其餘 p50=0.165 max=0.216s
+  hang 1 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=432us trigger→wait_enter=391us')
+  hang 29 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=401us trigger→wait_enter=362us')
+  hang 170 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=411us trigger→wait_enter=378us')
+verifier SIGTERM settle=0.5 {'N01_TRIGGER_US': '0'}: n=200 5 s 未結束=3，msg 後結束=3/3，rc={1: 200}，其餘 p50=0.165 max=0.219s，順序={('trigger<shutdown', 'exit'): 197, ('trigger<shutdown,re-entered', 'HANG'): 3}
+plain SIGTERM settle=0.5 無 shim: n=200 5 s 未結束=4，msg 後結束=4/4，rc={1: 200}，其餘 p50=0.165 max=0.215s
+  hang 196 ('trigger<shutdown,re-entered', 'trigger→shutdown_end=431us trigger→wait_enter=384us')
+plain SIGTERM settle=0.5 {'N01_TRIGGER_US': '0'}: n=200 5 s 未結束=1，msg 後結束=1/1，rc={1: 200}，其餘 p50=0.165 max=0.214s，順序={('trigger<shutdown', 'exit'): 199, ('trigger<shutdown,re-entered', 'HANG'): 1}
