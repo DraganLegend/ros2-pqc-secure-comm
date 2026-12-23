@@ -1,0 +1,13 @@
+20:00:05 A_cold.0 100 次啟動 遺失=463 sigkill=0
+20:00:05 B_cold.0 100 次啟動 遺失=507 sigkill=0
+20:10:15 A_cold.1 100 次啟動 遺失=429 sigkill=0
+20:10:15 B_cold.1 100 次啟動 遺失=465 sigkill=0
+20:20:20 A_cold.2 100 次啟動 遺失=582 sigkill=0
+20:20:20 B_cold.2 100 次啟動 遺失=538 sigkill=0
+20:30:27 A_cold.3 100 次啟動 遺失=566 sigkill=0
+20:30:27 B_cold.3 100 次啟動 遺失=652 sigkill=0
+20:40:29 A_cold.4 100 次啟動 遺失=621 sigkill=0
+20:40:29 B_cold.4 100 次啟動 遺失=523 sigkill=0
+20:50:37 A_cold.5 100 次啟動 遺失=623 sigkill=0
+20:50:37 B_cold.5 100 次啟動 遺失=631 sigkill=0
+AB DONE

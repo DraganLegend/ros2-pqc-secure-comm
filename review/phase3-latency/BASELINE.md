@@ -74,12 +74,12 @@ ROS 2 Humble 在雲端能完整執行，五段與端到端都有實測值，沒�
 - 啟動期不在基準內；第 3 階段另有冷啟動數據。
 - Apple Silicon、跨主機傳輸：未執行。
 
-## 修正後的 A/B：未執行
+## 修正後的 A/B：已執行
 
-還沒有修正後的版本。腳本已備妥，穩定期與啟動期都量，預設各 6 輪，估計約 1 小時 45 分：
+2026-12-24（Asia/Taipei）以 `AFTER=c965a7e` 跑完，結果在 `AB-REPORT.md`。下面是執行前寫定的方法。
 
 ```bash
-AFTER=<修正版 commit> bash review/phase3-latency/run_ab.sh
+AFTER=c965a7e bash review/phase3-latency/run_ab.sh
 ```
 
 **穩定期**：每輪每版 10,000 筆，拆成 5 段交替（AB、BA 輪替），計時關與開都量。
@@ -103,6 +103,7 @@ AFTER=<修正版 commit> bash review/phase3-latency/run_ab.sh
 - 一個容器內從頭量完 A 與 B。若中斷，續跑會換新容器，報告時要註明。
 - 量測主機在基準完成後重新開機過，正式 A/B 不一定在同一台實體機器。A 版會當場重量，不拿本頁數字相減。
 - 已用少量筆數試跑，A 與 B 用同一份原始碼。試跑不是數據。
+- 冷啟動同版互比（`8a226d5` 對 `e8888fd`，`src/` 相同，6 輪、每輪每版 100 次啟動）：四項都是 NOT PROVEN，沒有誤判；遺失筆數平均差 +5.3，95% 區間 −64.4 到 +75.1。只做一次，不能當成誤判率。數據在 `data/ab-aa-cold/`。
 
 數據與紀錄：`data/cloud-x86/`（`raw/ovh_*.npz`、`baseline-stats.txt`、`load.log`、`host.txt`）。
 重新計算：`python3 review/phase3-latency/analyze_ab.py review/phase3-latency/data/cloud-x86/raw --baseline`
