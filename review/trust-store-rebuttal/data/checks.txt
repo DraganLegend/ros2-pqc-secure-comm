@@ -1,0 +1,33 @@
+wrapper /usr/local/lib/python3.10/dist-packages/oqs/__init__.py liboqs 0.14.0
+
+# TS-01 enabled 以 bool() 解析
+OK   enabled: false -> 停用: got='NO'
+OK   字串 'false' -> 仍啟用: got='YES'
+OK   字串 revoked -> 仍啟用: got='YES'
+
+# TS-02 重複 id 後者覆蓋；revoked/not_after 被忽略
+OK   先停用後啟用 -> 啟用: got='YES'
+OK   兩筆不同公鑰 -> 後者: got='YES_pk2'
+OK   revoked: true 被忽略: got='YES'
+
+# TS-03(防禦面) 現行 wrapper 是否拒絕錯長度公鑰（不做偽造）
+OK   0-byte 公鑰 verify -> 現行 wrapper 應丟 ValueError: got='ValueError'
+OK   get_public_key 對 0-byte 公鑰不檢查長度，回傳空 bytes: got=b''
+
+# TS-05 不檢查檔案權限
+OK   0777 store 與公鑰仍載入: got=True
+
+# TS-06 寫入在前、chmod 在後（獨立確認窗口存在）
+wrote private key: /tmp/tmp4guk0qlt/signer/mldsa44_private.key
+wrote public key: /tmp/tmp4guk0qlt/trust/demo_source_mldsa44_pub.key
+wrote trust store: /tmp/tmp4guk0qlt/trust/trust_store.yaml
+OK   chmod(0600) 當下私鑰已是 2560 bytes 且權限為 0644: got=[('0o644', 2560)]
+OK   signer 目錄未設限制權限（繼承 umask，非 0700）: got=True
+
+# TS-07 --overwrite 整份取代；附帶 trust_store.yaml 使無 --overwrite 首次失敗
+OK   已有 trust_store.yaml 時不加 --overwrite: got='FileExistsError'
+
+# TS-11 public_key_path 接受絕對路徑與 ../
+OK   絕對路徑逃出 store 目錄: got='YES_pk2'
+
+SUMMARY pass=13/13

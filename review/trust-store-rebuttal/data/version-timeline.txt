@@ -1,0 +1,39 @@
+# liboqs-python 官方 repo git 查證（2026-12-23T10:48:45Z）
+## 2026-05-02 當日預設分支 HEAD（first-parent）
+9ab93b648e0253087f3c627af3674c058ede391b 2025-12-01T16:49:50-05:00 Fix Faulthandler import error for RobotFramework (RF). (#129)
+## _check_length 引入 commit
+1ccaf68 2026-12-05T13:57:07-05:00 Match OQS_KEM layout of liboqs 0.17 and add encap_secret_seed
+4c3b30a 2026-10-28T11:25:31-04:00 Validate key and ciphertext lengths before passing them to liboqs (#161)
+## 相關 tag 時間
+tag: 0.17.0 2026-12-12T17:33:26-05:00
+tag: 0.16.0.2 2026-10-28T13:22:47-04:00
+tag: 0.16.0.1 2026-09-23T13:02:34-04:00
+tag: 0.16.0 2026-07-23T11:30:48-04:00
+## 2026-05-02 當日 verify() 片段（無 _check_length，create_string_buffer 補到固定長度）
+    def verify(self, message: bytes, signature: bytes, public_key: bytes) -> bool:
+        """
+        Verify the provided signature on the message; returns True if valid.
+
+        :param message: the signed message.
+        :param signature: the signature on the message.
+        :param public_key: the signer's public key.
+        """
+        # Provide length to avoid extra null char
+        c_message = ct.create_string_buffer(message, len(message))
+        c_message_len = ct.c_size_t(len(c_message))
+        c_signature = ct.create_string_buffer(signature, len(signature))
+        c_signature_len = ct.c_size_t(len(c_signature))
+        c_public_key = ct.create_string_buffer(
+            public_key,
+            self._sig.contents.length_public_key,
+        )
+
+        rv = native().OQS_SIG_verify(
+            self._sig,
+            c_message,
+            c_message_len,
+            c_signature,
+            c_signature_len,
+            c_public_key,
+        )
+        return rv == OQS_SUCCESS
