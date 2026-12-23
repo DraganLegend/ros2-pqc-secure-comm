@@ -40,11 +40,21 @@ class VerifierNode(Node):
         self.declare_parameter('expected_payload_version', PAYLOAD_VERSION_V1)
         self.declare_parameter('replay_window_size', 1)
         self.declare_parameter('topic_name', '/cmd_vel/raw')
+        self.declare_parameter('max_future_skew_ms', 100)
 
         self._trust_store_path = self.get_parameter('trust_store_path').value
         self._expected_payload_schema = self.get_parameter('expected_payload_schema').value
         self._expected_payload_version = int(self.get_parameter('expected_payload_version').value)
         self._topic_name = self.get_parameter('topic_name').value
+
+        self._max_future_skew_ns = int(self.get_parameter('max_future_skew_ms').value) * 1_000_000
+        if self._max_future_skew_ns < 0:
+            raise ValueError('max_future_skew_ms must not be negative.')
+        # Commands stamped at or before this time are never accepted.
+        self._not_before_ns = 0
+        self._simulated_time = bool(self.get_parameter('use_sim_time').value)
+        self._monotonic_ns = time.monotonic_ns
+        self._clock_offset_ns = self.get_clock().now().nanoseconds - self._monotonic_ns()
 
         self._adapter = TwistAdapter(
             payload_schema=self._expected_payload_schema,
@@ -91,11 +101,32 @@ class VerifierNode(Node):
         )
         attach_verifier_timing(self)
 
+    def _check_clock_step(self, now_ns: int) -> None:
+        """After a backward clock step, refuse everything signed before the step.
+
+        Otherwise expired commands would look fresh again. Commands signed with the
+        stepped clock resume once it passes the time it had already reached.
+        """
+        if self._simulated_time:
+            return  # may pause or run at any rate
+        monotonic_ns = self._monotonic_ns()
+        offset_ns = now_ns - monotonic_ns
+        if offset_ns < self._clock_offset_ns - self._max_future_skew_ns:
+            self._not_before_ns = max(self._not_before_ns, monotonic_ns + self._clock_offset_ns)
+            self.get_logger().error(
+                f'System clock stepped back by {(self._clock_offset_ns - offset_ns) / 1e9:.3f} s; '
+                'rejecting commands signed before the step.'
+            )
+            self._clock_offset_ns = offset_ns
+        else:
+            self._clock_offset_ns = max(self._clock_offset_ns, offset_ns)
+
     def _on_signed_twist(self, msg: SignedTwist) -> None:
         start_ns = time.perf_counter_ns()
         now_ns = self.get_clock().now().nanoseconds
         source_stamp_ns = (int(msg.source_stamp.sec) * 1_000_000_000) + int(msg.source_stamp.nanosec)
         age_ns = max(0, now_ns - source_stamp_ns)
+        self._check_clock_step(now_ns)
 
         result_code = RESULT_INTERNAL_ERROR
         reason = ''
@@ -146,6 +177,12 @@ class VerifierNode(Node):
                     elif age_ns > int(msg.ttl_ms) * 1_000_000:
                         result_code = RESULT_EXPIRED
                         reason = f'Message age {age_ns} ns exceeds ttl_ms={msg.ttl_ms}'
+                    elif source_stamp_ns - now_ns > self._max_future_skew_ns:
+                        result_code = RESULT_EXPIRED
+                        reason = f'source_stamp is {source_stamp_ns - now_ns} ns in the future'
+                    elif source_stamp_ns <= self._not_before_ns:
+                        result_code = RESULT_EXPIRED
+                        reason = 'Signed before this verifier was ready or before a backward clock step.'
                     elif not self._replay_window.check_and_update(msg.source_id, msg.key_id, msg.sequence):
                         result_code = RESULT_REPLAY
                         reason = f'Replayed or stale sequence detected: {msg.sequence}'

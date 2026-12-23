@@ -5,3 +5,4 @@ ros2_pqc_verifier:
     expected_payload_version: 1
     replay_window_size: 1
     topic_name: "/cmd_vel/raw"
+    max_future_skew_ms: 100
