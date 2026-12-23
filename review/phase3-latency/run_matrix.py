@@ -168,7 +168,7 @@ def main():
     parser.add_argument('--count', type=int, default=10000)
     parser.add_argument('--starts', type=int, default=100)
     parser.add_argument('names', nargs='*')
-    args = parser.parse_args()
+    args = parser.parse_intermixed_args()
     args.out.mkdir(parents=True, exist_ok=True)
     names = [n for item in (args.names or GROUPS) for n in GROUPS.get(item, [item])]
     for block in range(args.blocks):
