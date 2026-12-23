@@ -1,0 +1,224 @@
+== /tmp/t2_verifier.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t3_fuzz_20261223.log
+    116 sequence size exceeds remaining buffer
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+== /tmp/t3_fuzz_20261224.log
+    111 sequence size exceeds remaining buffer
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+== /tmp/t3_lengths_1.log
+      8 sequence size exceeds remaining buffer
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+== /tmp/t4.log
+      9 rclpy.executors.ExternalShutdownException
+      9 liboqs-python faulthandler is disabled
+      9 Traceback (most recent call last):
+      9   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      9   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      9   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      9   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      9   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      9     self._spin_once_impl(timeout_sec)
+      9     return next(self._cb_iter)
+      9     rclpy.spin(node)
+      9     raise ExternalShutdownException()
+      9     handler, entity, node = self.wait_for_ready_callbacks(timeout_sec=timeout_sec)
+      9     executor.spin_once()
+      6   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+== /tmp/t6_bad_encapsulation.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t6_be_header_le_body.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t6_control.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t6_empty.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t6_header_only.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t6_schema_len_7fffffff.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t7_10_50.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t7_1_1.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()
+== /tmp/t7_1_50.log
+      1 rclpy.executors.ExternalShutdownException
+      1 liboqs-python faulthandler is disabled
+      1 Traceback (most recent call last):
+      1   File "/ros2_ws/install/ros2_pqc_verifier/lib/ros2_pqc_verifier/verifier_node", line 33, in <module>
+      1   File "/ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py", line 171, in main
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 812, in spin_once
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 801, in _spin_once_impl
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 784, in wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/executors.py", line 685, in _wait_for_ready_callbacks
+      1   File "/opt/ros/humble/local/lib/python3.10/dist-packages/rclpy/__init__.py", line 229, in spin
+      1     sys.exit(load_entry_point('ros2-pqc-verifier', 'console_scripts', 'verifier_node')())
+      1     self._spin_once_impl(timeout_sec)
+      1     return next(self._cb_iter)
+      1     rclpy.spin(node)
+      1     raise ExternalShutdownException()

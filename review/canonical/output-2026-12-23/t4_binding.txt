@@ -1,0 +1,9 @@
+liboqs-python faulthandler is disabled
+[remap] ready=True robot_a: OK published=True reason=''
+[remap] 轉送到 robot_b: OK published=True reason='' linear.x=1.25
+[raw->signer->verifier] 輸入 nan: OK published=True reason='' 輸出 linear.x=nan
+[raw->signer->verifier] 輸入 inf: OK published=True reason='' 輸出 linear.x=inf
+[namespace] ready=True robot_a: OK published=True reason=''
+[namespace] 轉送到 robot_b: OK published=True reason='' linear.x=1.25
+[param] ready=True robot_a: OK published=True reason=''
+[param] 轉送到 robot_b: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.' linear.x=None

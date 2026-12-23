@@ -1,0 +1,3 @@
+liboqs-python faulthandler is disabled
+writers=1 empties=50 攻擊前 合法: {'OK': 5}
+writers=1 empties=50 攻擊後 合法: {'OK': 30} alive=True

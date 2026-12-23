@@ -1,0 +1,12 @@
+liboqs-python faulthandler is disabled
+seed=20261223 n=50000
+spec_mismatch=0 decode_mismatch=0 collisions=0 distinct=50000
+字串邊界 (ab,c) vs (a,bc) 不同: True
+0.0 與 -0.0 不同: True
+不同 NaN payload 的編碼不同: True
+NFC 與 NFD 不同: True
+stamp_ns=-1: error: argument out of range
+ttl=-1: error: argument out of range
+ttl=2**32: error: 'I' format requires 0 <= number <= 4294967295
+version=256: error: ubyte format requires 0 <= number <= 255
+lone surrogate: UnicodeEncodeError: 'utf-8' codec can't encode character '\ud800' in position 0: surrogates not allowed

@@ -1,0 +1,22 @@
+Starting >>> ros2_pqc_interfaces
+Starting >>> ros2_pqc_crypto
+Starting >>> ros2_pqc_demo
+Finished <<< ros2_pqc_crypto [0.98s]
+Finished <<< ros2_pqc_demo [0.98s]
+Finished <<< ros2_pqc_interfaces [4.43s]
+Starting >>> ros2_pqc_bench
+Starting >>> ros2_pqc_signer
+Starting >>> ros2_pqc_verifier
+Finished <<< ros2_pqc_bench [1.13s]
+Finished <<< ros2_pqc_signer [1.14s]
+Finished <<< ros2_pqc_verifier [1.14s]
+Starting >>> ros2_pqc_bringup
+Finished <<< ros2_pqc_bringup [0.73s]
+
+Summary: 7 packages finished [6.47s]
+liboqs-python faulthandler is disabled
+/usr/local/lib/python3.10/dist-packages/oqs/__init__.py:1: UserWarning: liboqs version (major, minor) 0.14.0 differs from liboqs-python version 0.17.1-dev
+  from oqs.oqs import (
+wrote private key: /ros2_ws/src/keys/signer/mldsa44_private.key
+wrote public key: /ros2_ws/src/keys/trust/demo_source_mldsa44_pub.key
+wrote trust store: /ros2_ws/src/keys/trust/trust_store.yaml

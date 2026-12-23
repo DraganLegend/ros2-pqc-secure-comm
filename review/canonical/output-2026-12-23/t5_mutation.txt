@@ -1,0 +1,18 @@
+未發現 | （控制組：不改） | 4 passed in 0.09s
+未發現 | 移除 struct.pack('<B', self.payload_version), | 4 passed in 0.11s
+未發現 | 移除 _pack_string(self.payload_schema), | 4 passed in 0.11s
+未發現 | 移除 _pack_string(topic_name), | 4 passed in 0.15s
+未發現 | 移除 _pack_string(source_id), | 4 passed in 0.13s
+未發現 | 移除 _pack_string(key_id), | 4 passed in 0.11s
+未發現 | 移除 struct.pack('<Q', source_stamp_ns), | 4 passed in 0.10s
+發現   | 移除 struct.pack('<Q', sequence), | 1 failed, 3 passed in 0.13s
+未發現 | 移除 struct.pack('<I', ttl_ms), | 4 passed in 0.10s
+發現   | 移除 struct.pack('<d', float(command_msg.linear.x)), | 1 failed, 3 passed in 0.13s
+未發現 | 移除 struct.pack('<d', float(command_msg.linear.y)), | 4 passed in 0.11s
+未發現 | 移除 struct.pack('<d', float(command_msg.linear.z)), | 4 passed in 0.11s
+未發現 | 移除 struct.pack('<d', float(command_msg.angular.x)), | 4 passed in 0.10s
+未發現 | 移除 struct.pack('<d', float(command_msg.angular.y)), | 4 passed in 0.11s
+未發現 | 移除 struct.pack('<d', float(command_msg.angular.z)), | 4 passed in 0.10s
+未發現 | 字串不加長度前綴 | 4 passed in 0.11s
+未發現 | 改為 big-endian | 4 passed in 0.10s
+未被既有測試發現的突變: 14/16

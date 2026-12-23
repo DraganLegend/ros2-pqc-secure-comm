@@ -1,0 +1,13 @@
+liboqs-python faulthandler is disabled
+control: 封包本身 OK published=False reason=''; 之後 6 筆合法訊息 ['OK', 'OK', 'OK', 'OK', 'OK', 'OK']; alive=True subs=1
+control: 改用新的 publisher 後 OK published=False reason=''
+empty: 封包本身 NO EVENT; 之後 6 筆合法訊息 ['NO EVENT', 'NO EVENT', 'NO EVENT', 'NO EVENT', 'NO EVENT', 'NO EVENT']; alive=True subs=1
+empty: 改用新的 publisher 後 OK published=False reason=''
+header_only: 封包本身 NO EVENT; 之後 6 筆合法訊息 ['OK', 'OK', 'OK', 'OK', 'OK', 'OK']; alive=True subs=1
+header_only: 改用新的 publisher 後 OK published=False reason=''
+bad_encapsulation: 封包本身 NO EVENT; 之後 6 筆合法訊息 ['OK', 'OK', 'OK', 'OK', 'OK', 'OK']; alive=True subs=1
+bad_encapsulation: 改用新的 publisher 後 OK published=False reason=''
+be_header_le_body: 封包本身 NO EVENT; 之後 6 筆合法訊息 ['OK', 'OK', 'OK', 'OK', 'OK', 'OK']; alive=True subs=1
+be_header_le_body: 改用新的 publisher 後 OK published=False reason=''
+schema_len_7fffffff: 封包本身 NO EVENT; 之後 6 筆合法訊息 ['OK', 'OK', 'OK', 'OK', 'OK', 'OK']; alive=True subs=1
+schema_len_7fffffff: 改用新的 publisher 後 OK published=False reason=''

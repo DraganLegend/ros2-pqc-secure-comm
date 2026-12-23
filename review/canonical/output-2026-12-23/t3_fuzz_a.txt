@@ -1,0 +1,10 @@
+liboqs-python faulthandler is disabled
+mode=fuzz seed=20261223 seconds=45.0 VmHWM_start=57 MiB
+ACCEPT kind=bit offsets=[9] len_delta=0 n_verified=1 same_command=True
+ACCEPT kind=small offsets=[72] len_delta=0 n_verified=1 same_command=True
+ACCEPT kind=small offsets=[12] len_delta=0 n_verified=1 same_command=True
+ACCEPT kind=bit offsets=[16] len_delta=0 n_verified=1 same_command=True
+ACCEPT kind=bit offsets=[8] len_delta=0 n_verified=1 same_command=True
+ACCEPT kind=bit offsets=[5] len_delta=0 n_verified=1 same_command=True
+ACCEPT kind=bytes offsets=[9] len_delta=0 n_verified=1 same_command=True
+cases=396 codes={'KEY_NOT_TRUSTED': 14, 'SIG_INVALID': 125, 'SCHEMA_ERROR': 4, 'DIGEST_MISMATCH': 24, 'OK': 7, 'ALG_UNSUPPORTED': 1} no_event=221 accepted=7 accepted_with_changed_command=0 ping_fail=0 deaths=0 VmHWM_end=58 MiB

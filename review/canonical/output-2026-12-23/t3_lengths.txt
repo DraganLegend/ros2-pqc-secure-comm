@@ -1,0 +1,30 @@
+liboqs-python faulthandler is disabled
+mode=lengths seed=1 seconds=0.0 VmHWM_start=57 MiB
+frame.length=0x0: OK published=True reason='' alive=True rc=None VmHWM=58 MiB
+frame.length=0x7fffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+frame.length=0x80000000: NO EVENT alive=True rc=None VmHWM=58 MiB
+frame.length=0xffffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+schema.length=0x0: NO EVENT alive=True rc=None VmHWM=58 MiB
+schema.length=0x7fffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+schema.length=0x80000000: NO EVENT alive=True rc=None VmHWM=58 MiB
+schema.length=0xffffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+source.length=0x0: NO EVENT alive=True rc=None VmHWM=58 MiB
+source.length=0x7fffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+source.length=0x80000000: NO EVENT alive=True rc=None VmHWM=58 MiB
+source.length=0xffffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+key.length=0x0: NO EVENT alive=True rc=None VmHWM=58 MiB
+key.length=0x7fffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+key.length=0x80000000: NO EVENT alive=True rc=None VmHWM=58 MiB
+key.length=0xffffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+digest.length=0x0: NO EVENT alive=True rc=None VmHWM=58 MiB
+digest.length=0x7fffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+digest.length=0x80000000: NO EVENT alive=True rc=None VmHWM=58 MiB
+digest.length=0xffffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+signature.length=0x0: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.' alive=True rc=None VmHWM=58 MiB
+signature.length=0x7fffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+signature.length=0x80000000: NO EVENT alive=True rc=None VmHWM=58 MiB
+signature.length=0xffffffff: NO EVENT alive=True rc=None VmHWM=58 MiB
+只有 header: NO EVENT alive=True rc=None
+未知 encapsulation: NO EVENT alive=True rc=None
+big-endian 標頭配 LE 內容: NO EVENT alive=True rc=None
+最後 ping: [geometry_msgs.msg.Twist(linear=geometry_msgs.msg.Vector3(x=0.2, y=0.0, z=0.0), angular=geometry_msgs.msg.Vector3(x=0.0, y=0.0, z=0.15))] deaths= 0

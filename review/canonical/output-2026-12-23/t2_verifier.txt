@@ -1,0 +1,73 @@
+liboqs-python faulthandler is disabled
+手寫 CDR 與 rclpy 一致（忽略填充）: True True
+
+--- A 欄位涵蓋（每次只改一個欄位）
+控制組：不改: OK published=True reason=''
+header.stamp 改為 0: OK published=True reason=''
+header.frame_id 改為 forged_frame: OK published=True reason=''
+command.linear.x 改變: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+command.linear.y 改變: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+command.linear.z 改變: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+command.angular.x 改變: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+command.angular.y 改變: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+command.angular.z 改變: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+command.linear.y 0.0 改 -0.0: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+payload_version=2: SCHEMA_ERROR published=False reason='Unsupported payload_version: 2'
+payload_schema 改變: SCHEMA_ERROR published=False reason='Unexpected payload_schema: ros2_pqc.twist.v2'
+source_stamp +1ns: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+sequence +1000: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+ttl_ms -1: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+source_id 改變: KEY_NOT_TRUSTED published=False reason='Key not trusted for source_id=other, key_id=demo_mldsa44_key_1'
+key_id 改變: KEY_NOT_TRUSTED published=False reason='Key not trusted for source_id=demo_source, key_id=other'
+sig_scheme / hash_scheme 其餘 255 個值未被拒絕的數量: {'sig_scheme': 0, 'hash_scheme': 0}
+payload_digest 改 1 bit: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+payload_digest 空: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+payload_digest 尾端多 1 byte: DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+
+--- B 相同簽章、不同 wire 表示
+source_stamp (sec-1, nanosec+1e9): OK published=True reason=''
+   wire nanosec = 1117782279
+source_stamp (sec-2, nanosec+2e9): OK published=True reason=''
+   wire nanosec = 2160613831
+source_stamp (sec-3, nanosec+3e9): OK published=True reason=''
+   wire nanosec = 3203286869
+schema 附加 NUL+evil: OK published=True reason=''
+   wire=b'ros2_pqc.twist.v1\x00evil' event.source_id='demo_source' event.key_id='demo_mldsa44_key_1'
+source 附加 NUL+evil: OK published=True reason=''
+   wire=b'demo_source\x00evil' event.source_id='demo_source' event.key_id='demo_mldsa44_key_1'
+key 附加 NUL+evil: OK published=True reason=''
+   wire=b'demo_mldsa44_key_1\x00evil' event.source_id='demo_source' event.key_id='demo_mldsa44_key_1'
+source_id wire=bot\xff，簽章對象為 bot+U+FFFD: OK published=True reason=''
+
+--- C 數值極端（已合法簽章）
+linear.x=nan: OK published=True reason=''
+   /cmd_vel/verified linear.x = nan
+linear.x=inf: OK published=True reason=''
+   /cmd_vel/verified linear.x = inf
+linear.x=-inf: OK published=True reason=''
+   /cmd_vel/verified linear.x = -inf
+linear.x=-0.0: OK published=True reason=''
+   /cmd_vel/verified linear.x = -0.0
+linear.x=5e-324: OK published=True reason=''
+   /cmd_vel/verified linear.x = 5e-324
+linear.x=1.7976931348623157e+308: OK published=True reason=''
+   /cmd_vel/verified linear.x = 1.7976931348623157e+308
+linear.x=sNaN(0x7ff0000000000001): OK published=True reason=''
+
+--- D 畸形但可反序列化
+source_stamp=(-1,0): INTERNAL_ERROR published=False reason='Internal verification error: argument out of range'
+source_stamp=(-2^31,0): INTERNAL_ERROR published=False reason='Internal verification error: argument out of range'
+source_stamp=(2^31-1,2^32-1): DIGEST_MISMATCH published=False reason='payload_digest does not match recomputed SHA-256 digest.'
+所有字串為空: SCHEMA_ERROR published=False reason='Unexpected payload_schema: '
+signature 空: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.'
+signature 1 byte: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.'
+signature 少 1 byte: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.'
+signature 多 1 byte: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.'
+signature 全 0: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.'
+signature 全 ff: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.'
+signature 1 MiB: SIG_INVALID published=False reason='ML-DSA-44 signature verification failed.'
+payload_schema 為 4 MiB: SCHEMA_ERROR published=False reason='Unexpected payload_schema: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA...(4194331 chars)'
+source_id 為 4 MiB: KEY_NOT_TRUSTED published=False reason='Key not trusted for source_id=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA...(4194361 chars)'
+payload_schema 含換行與 ANSI: SCHEMA_ERROR published=False reason='Unexpected payload_schema: x\n[INFO] fake \x1b[31m'
+控制組：結束時仍可驗證: OK published=True reason=''
+verifier alive: True
