@@ -10,6 +10,7 @@ from rcl_interfaces.msg import ParameterDescriptor
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
 from ros2_pqc_bench.csv_writer import BenchmarkCsvWriter
+from ros2_pqc_crypto.timing import attach_runner_timing
 from ros2_pqc_interfaces.msg import VerificationEvent
 
 
@@ -60,6 +61,7 @@ class LatencyRunner(Node):
                 qos,
             )
 
+        attach_runner_timing(self)
         self._timer = self.create_timer(1.0 / self._rate_hz, self._publish_one)
         self.get_logger().info(
             f'Benchmark started: mode={self._mode}, count={self._count}, output={self._writer.output_path}'
@@ -103,7 +105,8 @@ class LatencyRunner(Node):
             return
 
         # SignedTwist does not carry signer processing duration in v1, so the
-        # benchmark keeps the required CSV column and records 0 for sign_ns.
+        # benchmark keeps the required CSV column and records 0 for sign_ns
+        # unless stage timing is enabled (see ros2_pqc_crypto.timing).
         self._write_result(
             sequence=sequence,
             sign_ns=0,
