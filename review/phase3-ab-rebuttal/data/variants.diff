@@ -1,0 +1,33 @@
+== A_wait:A
+diff -r /ws_A/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_A_wait/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+73a74
+>         time.sleep(0.1)
+== B_nowait:B
+diff -r /ws_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B_nowait/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+103,106c103
+<         self._not_before_ns = max(
+<             self.get_clock().now().nanoseconds + self._max_future_skew_ns, self._last_known_time_ns()
+<         )
+<         time.sleep(self._max_future_skew_ns / 1e9)
+---
+>         self._not_before_ns = self._last_known_time_ns()
+== B_wait200:B
+diff -r /ws_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B_wait200/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+106a107
+>         time.sleep(0.1)
+== B_tick:B
+diff -r /ws_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B_tick/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+135a136,140
+>         begin = time.perf_counter_ns()
+>         self._housekeeping_body()
+>         self.__dict__.setdefault('_ticks', []).append((begin, time.perf_counter_ns()))
+> 
+>     def _housekeeping_body(self) -> None:
+331a337
+>         print('TICKS', getattr(node, '_ticks', []), flush=True)
+== B_notick:B
+diff -r /ws_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B_notick/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+124c124
+<             1.0, self._housekeeping, clock=Clock(clock_type=ClockType.STEADY_TIME)
+---
+>             1e6, self._housekeeping, clock=Clock(clock_type=ClockType.STEADY_TIME)
