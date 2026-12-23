@@ -1,0 +1,5 @@
+signer 暫停 300 ms：真實延遲 304.373276 ms，age_ns 1.862034 ms，result_code 0，已發佈到 verified：True
+signer 暫停 700 ms：真實延遲 703.949728 ms，age_ns 1.784807 ms，result_code 0，已發佈到 verified：True
+signer 暫停 700 ms：真實延遲 703.825463 ms，age_ns 1.659455 ms，result_code 0，已發佈到 verified：True
+signer 暫停 1500 ms：真實延遲 3014.813452 ms，age_ns 1.745122 ms，result_code 0，已發佈到 verified：True
+signer 暫停 2000 ms：真實延遲 2003.678387 ms，age_ns 1.450108 ms，result_code 0，已發佈到 verified：True

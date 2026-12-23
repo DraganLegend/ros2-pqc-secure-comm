@@ -1,0 +1,3 @@
+feed_drop_middle_try0.csv CSV 筆數 39 samples 39 success_rate 100.0 進入百分位數的筆數 39
+feed_one_failed_try0.csv CSV 筆數 40 samples 40 success_rate 97.5 進入百分位數的筆數 39
+benchmark_app_sig.csv CSV 筆數 99 samples 99 success_rate 100.0 進入百分位數的筆數 99

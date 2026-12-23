@@ -1,0 +1,4 @@
+control_delay100ms_try0: runner 自行結束 rc=0；feed 收到 40/40；CSV 40 筆；缺號 []；e2e_ns 值 ['12345']
+drop_middle_try0: runner 7 s 仍未結束（正常約 2 s）；feed 收到 40/40；CSV 39 筆；缺號 [20]；e2e_ns 值 ['12345']
+drop_first_shifted_try0: runner 7 s 仍未結束（正常約 2 s）；feed 收到 40/40；CSV 39 筆；缺號 [39]；e2e_ns 值 ['12345']
+one_failed_try0: runner 自行結束 rc=0；feed 收到 40/40；CSV 40 筆；缺號 []；e2e_ns 值 ['0', '12345']

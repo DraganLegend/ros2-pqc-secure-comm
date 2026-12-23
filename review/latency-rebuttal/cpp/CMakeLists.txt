@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.8)
+project(match_probe)
+set(CMAKE_CXX_STANDARD 17)
+find_package(rclcpp REQUIRED)
+find_package(geometry_msgs REQUIRED)
+find_package(ament_cmake REQUIRED)
+add_executable(match_probe match_probe.cpp)
+ament_target_dependencies(match_probe rclcpp geometry_msgs)
