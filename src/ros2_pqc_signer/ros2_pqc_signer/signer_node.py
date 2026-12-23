@@ -18,6 +18,7 @@ from ros2_pqc_crypto.constants import (
 from ros2_pqc_crypto.key_store import load_key_bytes
 from ros2_pqc_crypto.oqs_backend import OqsMlDsa44Backend
 from ros2_pqc_crypto.adapters import TwistAdapter
+from ros2_pqc_crypto.timing import attach_signer_timing
 from ros2_pqc_interfaces.msg import SignedTwist
 
 
@@ -69,6 +70,7 @@ class SignerNode(Node):
             qos,
         )
         self._publisher = self.create_publisher(SignedTwist, '/cmd_vel/signed', qos)
+        attach_signer_timing(self)
 
     def _on_raw_twist(self, msg: Twist) -> None:
         if self._backend is None or self._private_key is None:

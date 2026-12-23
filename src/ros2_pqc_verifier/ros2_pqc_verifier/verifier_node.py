@@ -27,6 +27,7 @@ from ros2_pqc_crypto.constants import (
 from ros2_pqc_crypto.key_store import TrustStore
 from ros2_pqc_crypto.oqs_backend import OqsMlDsa44Backend
 from ros2_pqc_crypto.replay_window import ReplayWindow
+from ros2_pqc_crypto.timing import attach_verifier_timing
 from ros2_pqc_interfaces.msg import SignedTwist, VerificationEvent
 
 
@@ -82,6 +83,7 @@ class VerifierNode(Node):
             '/pqc/verify_event',
             event_qos,
         )
+        attach_verifier_timing(self)
 
     def _on_signed_twist(self, msg: SignedTwist) -> None:
         start_ns = time.perf_counter_ns()

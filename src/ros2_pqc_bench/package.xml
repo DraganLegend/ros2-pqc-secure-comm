@@ -11,6 +11,7 @@
   <depend>geometry_msgs</depend>
   <depend>rcl_interfaces</depend>
   <depend>rclpy</depend>
+  <depend>ros2_pqc_crypto</depend>
   <depend>ros2_pqc_interfaces</depend>
 
   <export>
