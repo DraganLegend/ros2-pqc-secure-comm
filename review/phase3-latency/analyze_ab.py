@@ -5,6 +5,8 @@
   analyze_ab.py <run_matrix.py 的結果目錄> --baseline     只列修正前基準（ovh_off、ovh_on）
 
 裁決規則（在看到任何修正版數據之前寫定；經反駁討論串指出缺口後修訂過一次）：每輪算一個 B−A。
+- 主要指標三項，在看到任何修正版數據前指定：計時關閉的端到端 p50、p99，與冷啟動的遺失筆數。輸出以 * 標記。
+  其餘都是次要，只當線索：每列約有 5% 機會誤判（估算），全部約 24 列，沒有差異時也可能出現一個 PROVEN。
 - 主要規則：平均差的絕對值大於「各輪差值的標準差」，而且平均差的 95% t 區間不含 0，才是 PROVEN。至少 5 輪。
 - 舊規則並列：改與 A、B 各自輪次間標準差中較大者相比。它把主機漂移也算進變異，所以較嚴。兩者不同時標「兩規則不同」。
 - 門檻：平均差要超過多少才會是 PROVEN（主要／舊）。80%：依主要規則的 t 檢定，真實差異約要多大才有八成機會被判出。
@@ -146,12 +148,15 @@ def verdict(a, b):
     return {**out, 'text': text}
 
 
-HEADER = '設定 項目          統計量    平均差      95% 區間                差值標準差  門檻（主要／舊）       80%      裁決'
+HEADER = '（* 為事前指定的主要指標，其餘為次要）\n 設定 項目          統計量    平均差      95% 區間                差值標準差  門檻（主要／舊）       80%      裁決'
+
+
+PRIMARY = {('off', '端到端', 'p50'), ('off', '端到端', 'p99'), ('cold', '遺失筆數', '每輪')}
 
 
 def line(setting, item, label, a, b):
     v = verdict(a, b)
-    print(f'{setting:4s} {item:12s} {label:6s} {v["mean"]:+9.4f}  [{v["mean"] - v["half"]:+9.4f}, {v["mean"] + v["half"]:+9.4f}]  '
+    print(f'{"*" if (setting, item, label) in PRIMARY else " "}{setting:4s} {item:12s} {label:6s} {v["mean"]:+9.4f}  [{v["mean"] - v["half"]:+9.4f}, {v["mean"] + v["half"]:+9.4f}]  '
           f'{v["sd"]:9.4f}  {v["gate"]:8.4f}／{v["old_gate"]:8.4f}  {v["power80"]:8.4f}  {v["text"]}')
 
 

@@ -33,7 +33,7 @@ def test_noisy_zero_mean_change_is_not_proven(tmp_path):
     def jitter(d, r):
         d['runner_verified'] += [300_000, -300_000, 200_000, -200_000, 0][r]
     out = run(tmp_path, jitter)
-    assert all('NOT PROVEN' in l for l in out.splitlines() if l.startswith('off  端到端'))
+    assert all('NOT PROVEN' in l for l in out.splitlines() if l[1:].startswith('off  端到端'))
 
 
 def test_losing_the_slowest_messages_gives_no_verdict(tmp_path):
@@ -66,6 +66,7 @@ def test_cold_start_counts_loss_as_slow(tmp_path):
             np.savez(tmp_path / f'{version}_cold.{r}.npz', runner_sent0=sent, runner_verified=got, runner_duplicates=np.zeros_like(sent),
                      non_ok=np.zeros(100, int), meta_sigkill=0)
     out = subprocess.run([sys.executable, str(HERE / 'analyze_ab.py'), str(tmp_path)], check=True, capture_output=True, text=True).stdout
-    rows = [l for l in out.splitlines() if l.startswith('cold ')]
+    rows = [l for l in out.splitlines() if l[1:].startswith('cold ')]
+    assert [l[0] for l in rows] == ['*', ' ', ' ', ' ']
     assert '-600.0000' in rows[0] and 'PROVEN 變小' in rows[0]
     assert '-60.0000' in rows[3] and 'PROVEN 變小' in rows[3]
