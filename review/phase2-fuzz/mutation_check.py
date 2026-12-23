@@ -37,6 +37,13 @@ MUTANTS = [
     ('視窗：不分 key_id', W, "setdefault((source_id, key_id)", "setdefault((source_id, '')"),
     ('視窗：過舊序號放行', W, "if sequence <= cutoff:\n                return False", "if sequence <= cutoff:\n                return True"),
     ('視窗：最高序號改記最後一筆', W, "if sequence > state.highest_sequence_seen:", "if True:"),
+    ('修復：不檢查未來時間戳', V, "elif source_stamp_ns - now_ns > self._max_future_skew_ns:", "elif False:"),
+    ('修復：未來時間戳用 >=', V, "source_stamp_ns - now_ns > self", "source_stamp_ns - now_ns >= self"),
+    ('修復：不檢查就緒時刻', V, "elif source_stamp_ns <= self._not_before_ns:", "elif False:"),
+    ('修復：就緒時刻用 <', V, "source_stamp_ns <= self._not_before_ns", "source_stamp_ns < self._not_before_ns"),
+    ('修復：不偵測時鐘倒退', V, "if offset_ns < self._clock_offset_ns - self._max_future_skew_ns:", "if False:"),
+    ('修復：不拒絕 NaN/Inf', V, "elif not is_finite_twist(msg.command):", "elif False:"),
+    ('修復：預設視窗改回 64', V, "'replay_window_size', 1)", "'replay_window_size', 64)"),
     ('trust store：忽略 enabled', K, "or not entry.enabled ", ""),
 ]
 

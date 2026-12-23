@@ -5,6 +5,7 @@
   sequence 與 ttl_ms 取自 SignedTwist.msg 的型別（uint64、uint32），payload_version 為 uint8，
   source_stamp_ns 文件未定義寬度，這裡取 uint64（現行實作的寬度）。
 - 判定：docs/architecture_zh.md「驗證順序」、docs/threat_model_zh.md「TTL / Age」「Replay Protection」。
+  修復 P1-03、P1-05、P1-07、P1-22 時，文件加了四條規則，模型同步改嚴（README「修復後的模型改動」）。
 """
 from dataclasses import dataclass, replace
 import hashlib
@@ -14,6 +15,11 @@ OK, SCHEMA_ERROR, ALG_UNSUPPORTED, DIGEST_MISMATCH, SIG_INVALID, REPLAY, EXPIRED
 NAMES = ['OK', 'SCHEMA_ERROR', 'ALG_UNSUPPORTED', 'DIGEST_MISMATCH', 'SIG_INVALID', 'REPLAY', 'EXPIRED',
          'KEY_NOT_TRUSTED', 'INTERNAL_ERROR']
 U32, U64 = 2**32 - 1, 2**64 - 1
+SKEW_NS = 100 * 10**6   # 文件：未來時間戳與時鐘倒退的容許值
+
+
+def is_finite(bits):
+    return bits >> 52 & 0x7ff != 0x7ff
 
 
 @dataclass(frozen=True)
@@ -93,14 +99,18 @@ class RefWindow:
 
 class RefVerifier:
     """依文件的 11 步驗證順序。trust: {(source, key): (enabled, 金鑰編號)}；
-    signed(金鑰編號, digest, signature) 查測試端的簽章帳本，不呼叫 liboqs 驗章。"""
+    signed(金鑰編號, digest, signature) 查測試端的簽章帳本，不呼叫 liboqs 驗章。
+    ready=(最早, 最晚)：verifier 就緒時刻所在的範圍。最早以前簽的一律過期，最晚以後簽的不受影響。"""
 
-    def __init__(self, trust, signed, window=64, topic=TOPIC):
+    def __init__(self, trust, signed, window=1, topic=TOPIC, ready=(0, 0)):
         self.trust, self.signed, self.size, self.topic, self.windows = trust, signed, window, topic, {}
+        self.ready = ready
 
     def step(self, m, now_ns):
         """回傳允許的 result code 集合；只有文件沒有定義時才會多於一個。"""
         if m.version != 1 or m.schema != SCHEMA:
+            return {SCHEMA_ERROR}
+        if not all(map(is_finite, m.cmd)):
             return {SCHEMA_ERROR}
         if m.sig_scheme != 1 or m.hash_scheme != 1:
             return {ALG_UNSUPPORTED}
@@ -114,9 +124,10 @@ class RefVerifier:
             return {DIGEST_MISMATCH}
         if not self.signed(kid, digest, m.signature):
             return {SIG_INVALID}
-        # 文件公式原樣套用：未來時間戳的 age 為負，不算過期。這正是 P1-03，模型不會把它標成錯誤。
-        if now_ns - m.stamp_ns > m.ttl * 1_000_000:
+        if now_ns - m.stamp_ns > m.ttl * 1_000_000 or m.stamp_ns > now_ns + SKEW_NS or m.stamp_ns <= self.ready[0]:
             return {EXPIRED}
+        if m.stamp_ns <= self.ready[1]:
+            raise ValueError('時間戳落在就緒時刻的不確定範圍，測試不應產生這種訊息')
         window = self.windows.setdefault((m.source, m.key), RefWindow(self.size))
         return {OK} if window.accept(m.seq) else {REPLAY}
 

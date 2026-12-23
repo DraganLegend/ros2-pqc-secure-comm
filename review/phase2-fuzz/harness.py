@@ -115,17 +115,21 @@ class Bench:
         self.node, self.clock, self.log, self._window = VerifierNode(), _Clock(), [], ReplayWindow
         assert self.node._trust_store is not None and self.node._backend is not None
         self.node.get_clock = lambda: self.clock
+        self.node._monotonic_ns = lambda: self.mono_ns
         self.node._verified_publisher = _Pub('verified', self.log)
         self.node._event_publisher = _Pub('event', self.log)
 
-    def reset(self, window=64):
+    def reset(self, window=1):
+        """等同重啟，但就緒時刻設為 0：模擬時間從 T0 起算，不受真實啟動時間影響。"""
         self.node._replay_window = self._window(window)
+        self.node._not_before_ns = self.node._clock_offset_ns = self.mono_ns = 0
         return spec.RefVerifier(self.keys.trust, self.keys.signed, window)
 
-    def feed(self, ros_msg, now_ns):
-        """回傳 (event, [verified 的位元樣式])。每筆必須恰好一個 event；callback 拋例外會直接傳出。"""
+    def feed(self, ros_msg, now_ns, mono_ns=None):
+        """mono_ns 省略時單調時鐘與系統時鐘同步前進，也就是時鐘沒有跳動。
+        回傳 (event, [verified 的位元樣式])。每筆必須恰好一個 event；callback 拋例外會直接傳出。"""
         self.log.clear()
-        self.clock.ns = now_ns
+        self.clock.ns, self.mono_ns = now_ns, now_ns if mono_ns is None else mono_ns
         self.node._on_signed_twist(ros_msg)
         events = [v for n, v in self.log if n == 'event']
         assert len(events) == 1, f'{len(events)} events'

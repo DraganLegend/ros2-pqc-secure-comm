@@ -43,11 +43,20 @@ def test_live_sequences_match_reference_model(live, seq):
     """L1 只有合法、未過期、未重放的訊息會出現在 /cmd_vel/verified，內容逐位元相同，順序一致。
     時鐘是真實時間，因此 age 只取離 TTL 邊界 3 秒以上的值；精確邊界由 V4 檢查。"""
     epoch = live.next_epoch()
-    model = spec.RefVerifier(live.keys.trust, live.keys.signed)
+    model = spec.RefVerifier(live.keys.trust, live.keys.signed, ready=live.ready)
     now, history = time.time_ns(), []
     msgs = [build(op, live.keys, now, history, live.keys.identities(epoch)) for op in seq]
     for i in range(0, len(msgs), MAX_BATCH):
         compare(live, msgs[i:i + MAX_BATCH], model)
+
+
+def test_commands_from_before_startup_are_refused(live):
+    """L4 就緒前簽的合法命令以 EXPIRED 拒絕，即使 TTL 還沒到（P1-07）。同身分在就緒後簽的命令不受影響。"""
+    epoch = live.next_epoch()
+    old = wire.base(live.keys, live.ready[0] - 1, seq=1, epoch=epoch)       # ttl 為 U32
+    new = wire.base(live.keys, time.time_ns(), seq=2, epoch=epoch)
+    events, verified = live.batch([cdr.encode(vars(m)) for m in (old, new)])
+    assert [e.result_code for e in events] == [spec.EXPIRED, spec.OK] and verified == [new.cmd]
 
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason='P1-34')

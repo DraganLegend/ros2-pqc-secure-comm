@@ -88,7 +88,7 @@ def build(op, keys, now_ns, history, idents=None):
     return m
 
 
-def run_sequence(bench, ops, window=64, stats=None):
+def run_sequence(bench, ops, window=1, stats=None):
     """逐筆與參考模型比對；再移除被拒訊息重跑，確認被拒訊息沒有影響其他訊息的結果。"""
     model, now, history, trace = bench.reset(window), T0, [], []
     for op in ops:
@@ -100,9 +100,7 @@ def run_sequence(bench, ops, window=64, stats=None):
         if stats is not None:
             stats[spec.NAMES[event.result_code]] += 1
             if event.ok and now < m.stamp_ns:
-                stats['OK 且為未來時間戳(P1-03)'] += 1
-            if event.ok and any(c & 0x7ff0000000000000 == 0x7ff0000000000000 for c in m.cmd):
-                stats['OK 且含 NaN/Inf(P1-22)'] += 1
+                stats['OK 且為 100 ms 內的未來時間戳'] += 1
     # 蛻變性質：不依賴參考模型
     kept = [t for t in trace if t[2] == spec.OK]
     if len(kept) < len(trace):

@@ -6,8 +6,8 @@ import spec
 from harness import Bench, check, to_ros
 from ops import MUTATIONS, T0, Op, build, mutate, new_stats, run_sequence
 from ros2_pqc_crypto.replay_window import ReplayWindow
-from spec import U32, U64, Msg, replace
-from strategies import cmd, n, ops, text, u8, u32, u64
+from spec import SKEW_NS, U32, U64, Msg, replace
+from strategies import cmd, finite_cmd, n, ops, text, u8, u32, u64
 
 STATS = new_stats()
 
@@ -26,7 +26,7 @@ def test_sequences_match_reference_model(bench, seq, window):
 
 
 @n(1500)
-@given(who=st.sampled_from([0, 1, 2]), seq=u64, cmd=cmd, ttl=u32,
+@given(who=st.sampled_from([0, 1, 2]), seq=u64, cmd=finite_cmd, ttl=u32,
        mutation=st.sampled_from(MUTATIONS[1:-1]), arg=st.integers(0, 2**67))
 def test_any_single_field_change_is_rejected(bench, who, seq, cmd, ttl, mutation, arg):
     """V2 單一受保護欄位在簽章後被改，一定不發佈；之後的原訊息仍被接受（沒有推進視窗）。"""
@@ -70,6 +70,48 @@ def test_ttl_boundary(bench, ttl, delta):
     assume(0 <= age <= T0)
     event, _ = bench.feed(to_ros(build(Op(ttl=ttl, age=age), bench.keys, T0, [])), T0)
     assert event.result_code == (spec.EXPIRED if delta > 0 else spec.OK)
+
+
+@n(1500)
+@given(ttl=u32, delta=st.one_of(st.integers(-2, 2), st.integers(-SKEW_NS, 10**12)))
+def test_future_skew_boundary(bench, ttl, delta):
+    """V8 時間戳領先剛好 100 ms 接受，多 1 ns 就以 EXPIRED 拒絕，與 ttl 無關（P1-03）。"""
+    bench.reset()
+    event, _ = bench.feed(to_ros(build(Op(ttl=ttl, age=-SKEW_NS - delta), bench.keys, T0, [])), T0)
+    assert event.result_code == (spec.EXPIRED if delta > 0 else spec.OK)
+
+
+@n(1500)
+@given(delta=st.one_of(st.integers(-2, 2), st.integers(-10**12, 10**12)))
+def test_ready_barrier(bench, delta):
+    """V9 時間戳等於或早於就緒時刻的合法簽章一律 EXPIRED，晚 1 ns 就接受（P1-07）。"""
+    bench.reset()
+    bench.node._not_before_ns = T0
+    now = T0 + max(delta, 0)
+    event, _ = bench.feed(to_ros(build(Op(ttl=U32, age=now - T0 - delta), bench.keys, now, [])), now)
+    assert event.result_code == (spec.OK if delta > 0 else spec.EXPIRED)
+
+
+@n(400)
+@given(ttl=st.integers(0, 2000), path=st.lists(st.one_of(
+    st.tuples(st.integers(0, 3 * 10**9), st.sampled_from([0, -SKEW_NS, SKEW_NS])),
+    st.tuples(st.integers(0, 3 * 10**9), st.integers(-10**10, 10**10)),
+    # 倒退量剛好抵銷經過的時間：扣住的命令看起來又是新的
+    st.tuples(st.integers(0, 3 * 10**9), st.integers(0, 10**9)).map(lambda p: (p[0], p[1] - p[0]))), min_size=2, max_size=8))
+def test_clock_steps_never_extend_lifetime(bench, ttl, path):
+    """V10 系統時鐘任意跳動時，扣住的命令在簽章後實際經過 ttl + 100 ms 就不再被接受（P1-03）。不使用參考模型。"""
+    bench.reset()
+    bench.node._clock_offset_ns = T0
+    mono, offset, held = 0, T0, []
+    for i, (elapsed, jump) in enumerate(path):
+        mono, offset = mono + elapsed, offset + jump
+        now = mono + offset
+        bench.feed(to_ros(build(Op(who=1, seq=i), bench.keys, now, [])), now, mono)     # verifier 看得到每次跳動
+        for signed_at, m in held:
+            bench.node._replay_window = bench._window(1)            # 排除重放檢查，只看時間規則
+            event, _ = bench.feed(to_ros(m), now, mono)
+            assert not event.ok or mono - signed_at <= ttl * 10**6 + SKEW_NS
+        held.append((mono, build(Op(ttl=ttl), bench.keys, now, [])))
 
 
 @n(1500)

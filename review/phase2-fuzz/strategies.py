@@ -1,7 +1,7 @@
 import os
 from hypothesis import settings, strategies as st
 from ops import MUTATIONS, Op
-from spec import U32, U64
+from spec import SKEW_NS, U32, U64, is_finite
 
 SCALE = float(os.environ.get('EXAMPLES', '1'))
 
@@ -22,6 +22,7 @@ u64 = st.one_of(st.sampled_from([0, 1, U32, U32 + 1, 2**63 - 1, 2**63, U64 - 1, 
 text = st.one_of(st.sampled_from(['', '\0', 'a', 'a\0', 'é', 'e\u0301', '\ufffd', '\U0001f916', '/cmd_vel/raw']),
                  st.text(st.characters(codec='utf-8'), max_size=40))
 cmd = st.tuples(*[f64] * 6)
+finite_cmd = st.tuples(*[f64.map(lambda b: b if is_finite(b) else b ^ 1 << 62)] * 6)
 payload = st.fixed_dictionaries(dict(version=u8, schema=text, topic=text, source=text, key=text, stamp_ns=u64,
                                      seq=u64, ttl=u32, cmd=cmd))
 
@@ -33,10 +34,12 @@ def ops(draw, max_size=12, live=False):
     ms = 10**6
     one = st.builds(
         Op, who=st.integers(0, 4) if draw(st.booleans()) else st.just(0),
-        seq=st.one_of(st.integers(0, 6), st.integers(0, 140)).map(lambda d: base + d), cmd=cmd,
+        seq=st.one_of(st.integers(0, 6), st.integers(0, 140)).map(lambda d: base + d),
+        cmd=st.one_of(finite_cmd, finite_cmd, finite_cmd, cmd),
         ttl=st.just(60_000) if live else st.one_of(st.sampled_from([0, 1, 500, U32]), st.integers(0, 2000)),
         age=st.sampled_from([0, 2000 * ms, -5000 * ms, 63_000 * ms]) if live else
-        st.one_of(st.just(0), st.sampled_from([500 * ms - 1, 500 * ms, 500 * ms + 1, ms, ms + 1, 1, -1]),
+        st.one_of(st.just(0), st.sampled_from([500 * ms - 1, 500 * ms, 500 * ms + 1, ms, ms + 1, 1, -1, -SKEW_NS, -SKEW_NS - 1]),
+                  st.integers(-SKEW_NS, 0),
                   st.integers(-3000 * ms, 3000 * ms)),
         advance=st.just(0) if live else st.one_of(st.just(0), st.integers(0, 600 * ms)),
         mutation=st.one_of(st.just('none'), st.sampled_from(MUTATIONS)), arg=st.integers(0, 2**67),

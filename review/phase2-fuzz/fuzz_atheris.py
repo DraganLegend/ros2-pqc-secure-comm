@@ -49,6 +49,11 @@ def f64(p):
     return p.PickValueInList(SPECIAL) if p.ConsumeBool() else p.ConsumeUInt(8)
 
 
+def finite(p):
+    b = f64(p)
+    return b if spec.is_finite(b) else b ^ 1 << 62
+
+
 def canonical_target():
     from geometry_msgs.msg import Twist
     from harness import fill_twist
@@ -82,8 +87,8 @@ def sequence_target():
                 resend=p.ConsumeIntInRange(0, 9) if p.ConsumeUInt(1) < 48 else -1, who=p.ConsumeIntInRange(0, 9) % 5,
                 seq=base + p.ConsumeIntInRange(0, 140), mutation=p.PickValueInList(list(MUTATIONS) + ['none'] * 8),
                 arg=p.ConsumeUInt(8), ttl=p.PickValueInList([0, 1, 500, 500, 500, U32]),
-                age=p.PickValueInList([0, 0, 0, 1, -1, ms, ms + 1, 500 * ms, 500 * ms + 1, -3000 * ms]),
-                advance=p.PickValueInList([0, 0, ms, 300 * ms]), cmd=(f64(p), f64(p), 0, 0, 0, f64(p))))
+                age=p.PickValueInList([0, 0, 0, 1, -1, ms, ms + 1, 500 * ms, 500 * ms + 1, -spec.SKEW_NS, -spec.SKEW_NS - 1, -3000 * ms]),
+                advance=p.PickValueInList([0, 0, ms, 300 * ms]), cmd=(finite(p), finite(p), 0, 0, 0, f64(p))))
         run_sequence(bench, seq, window, STATS)
         STATS['messages'] += len(seq)
         count()

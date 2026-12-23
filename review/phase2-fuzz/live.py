@@ -33,6 +33,7 @@ class Live(Node):
         cmd = ([sys.executable, '-c', 'from ros2_pqc_verifier.verifier_node import main; main()']
                if os.environ.get('VERIFIER_MODULE') else [EXE])
         self.logfile = tempfile.NamedTemporaryFile(prefix='verifier_', suffix='.log', delete=False)
+        started = time.time_ns()
         self.proc = subprocess.Popen(cmd + ['--ros-args', '-p', f'trust_store_path:={self.keys.store}'],
                                      stdout=self.logfile, stderr=self.logfile)
         atexit.register(self.proc.kill)           # 測試中途失敗時也不留下節點
@@ -44,6 +45,8 @@ class Live(Node):
         for _ in range(tries):                    # 雙向配對完成前可能漏收，以探針確認
             self.events.clear(), self.verified.clear()
             if self._sentinel(1.0):
+                self.ready = (started, time.time_ns())
+                time.sleep(2.1)           # 測試會用 2 秒前的時間戳，須晚於就緒時刻
                 return
         raise AssertionError('探針沒有回應')
 

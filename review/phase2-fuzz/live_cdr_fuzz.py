@@ -17,7 +17,7 @@ corpus = [d for d in (open(f, 'rb').read() for f in files) if len(d) >= 4]  # æ›
 rng, stats, kinds, t0 = random.Random(seed), Counter(), Counter(), time.time()
 rclpy.init()
 live = Live()
-model = spec.RefVerifier(live.keys.trust, live.keys.signed)
+model = spec.RefVerifier(live.keys.trust, live.keys.signed, ready=live.ready)
 rss0 = live.rss_mib()
 for i in range(len(corpus) + cases):
     kind, data = ('corpus', corpus[i]) if i < len(corpus) else wire.mutate(rng, rng.choice(corpus + [wire.TEMPLATE] * 9)
