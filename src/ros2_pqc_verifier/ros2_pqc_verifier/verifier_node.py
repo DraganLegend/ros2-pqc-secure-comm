@@ -113,9 +113,10 @@ class VerifierNode(Node):
             event_qos,
         )
         self._trust_store_error = ''
+        self._verified_publishers = 1
         # Wall and simulated time may stop or jump; the check must keep running.
         self._housekeeping_timer = self.create_timer(
-            1.0, self._reload_trust_store, clock=Clock(clock_type=ClockType.STEADY_TIME)
+            1.0, self._housekeeping, clock=Clock(clock_type=ClockType.STEADY_TIME)
         )
         self.add_on_set_parameters_callback(self._reject_parameter_changes)
         attach_verifier_timing(self)
@@ -124,6 +125,23 @@ class VerifierNode(Node):
     def _reject_parameter_changes(_parameters) -> SetParametersResult:
         """Parameters are read once at startup; use_sim_time would also bypass the TTL."""
         return SetParametersResult(successful=False, reason='Parameters are fixed at startup; restart the node.')
+
+    def _housekeeping(self) -> None:
+        self._reload_trust_store()
+        self._check_verified_publishers()
+
+    def _check_verified_publishers(self) -> None:
+        """Report a second verifier or a node that bypasses verification.
+
+        Detection only: without DDS access control anyone can publish on this topic.
+        """
+        topic = self._verified_publisher.topic_name
+        count = self.count_publishers(topic)
+        if count > 1 and count != self._verified_publishers:
+            self.get_logger().error(
+                f'{count} publishers on {topic}; commands there may be duplicated or unverified.'
+            )
+        self._verified_publishers = count
 
     def _reload_trust_store(self) -> None:
         if self._trust_store is None:

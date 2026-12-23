@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  SROS2 policy for app_sig.launch.py. Each topic of the command path has exactly one
+  enclave that may publish it. No enclave may call the parameter services.
+  Setup: docs/sros2_en.md, docs/sros2_zh.md
+-->
+<policy version="0.2.0">
+  <enclaves>
+    <enclave path="/ros2_pqc/commander">
+      <profiles>
+        <profile ns="/" node="raw_cmd_pub">
+          <topics publish="ALLOW">
+            <topic>cmd_vel/raw</topic>
+            <topic>parameter_events</topic>
+            <topic>rosout</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>~/describe_parameters</service>
+            <service>~/get_parameter_types</service>
+            <service>~/get_parameters</service>
+            <service>~/list_parameters</service>
+            <service>~/set_parameters</service>
+            <service>~/set_parameters_atomically</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+    <enclave path="/ros2_pqc/signer">
+      <profiles>
+        <profile ns="/" node="ros2_pqc_signer">
+          <topics publish="ALLOW">
+            <topic>cmd_vel/signed</topic>
+            <topic>parameter_events</topic>
+            <topic>rosout</topic>
+          </topics>
+          <topics subscribe="ALLOW">
+            <topic>cmd_vel/raw</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>~/describe_parameters</service>
+            <service>~/get_parameter_types</service>
+            <service>~/get_parameters</service>
+            <service>~/list_parameters</service>
+            <service>~/set_parameters</service>
+            <service>~/set_parameters_atomically</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+    <enclave path="/ros2_pqc/verifier">
+      <profiles>
+        <profile ns="/" node="ros2_pqc_verifier">
+          <topics publish="ALLOW">
+            <topic>cmd_vel/verified</topic>
+            <topic>pqc/verify_event</topic>
+            <topic>parameter_events</topic>
+            <topic>rosout</topic>
+          </topics>
+          <topics subscribe="ALLOW">
+            <topic>cmd_vel/signed</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>~/describe_parameters</service>
+            <service>~/get_parameter_types</service>
+            <service>~/get_parameters</service>
+            <service>~/list_parameters</service>
+            <service>~/set_parameters</service>
+            <service>~/set_parameters_atomically</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+    <enclave path="/ros2_pqc/consumer">
+      <profiles>
+        <profile ns="/" node="verified_cmd_echo">
+          <topics publish="ALLOW">
+            <topic>parameter_events</topic>
+            <topic>rosout</topic>
+          </topics>
+          <topics subscribe="ALLOW">
+            <topic>cmd_vel/verified</topic>
+            <topic>pqc/verify_event</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>~/describe_parameters</service>
+            <service>~/get_parameter_types</service>
+            <service>~/get_parameters</service>
+            <service>~/list_parameters</service>
+            <service>~/set_parameters</service>
+            <service>~/set_parameters_atomically</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+  </enclaves>
+</policy>
