@@ -108,7 +108,8 @@ class SignerNode(Node):
             )
         elif (raw_age_ns := time.time_ns() - raw_stamp_ns) > self._ttl_ms * 1_000_000:
             self.get_logger().warning(
-                f'Dropping raw command that waited {raw_age_ns / 1e6:.0f} ms before signing (ttl_ms={self._ttl_ms}).',
+                f'Dropping raw command that waited {raw_age_ns / 1e6:.0f} ms before signing (ttl_ms={self._ttl_ms}), '
+                'or the clock of its publisher is slow.',
                 throttle_duration_sec=1.0,
             )
             return

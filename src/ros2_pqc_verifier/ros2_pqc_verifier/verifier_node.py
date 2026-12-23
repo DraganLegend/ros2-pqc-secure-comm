@@ -161,7 +161,7 @@ class VerifierNode(Node):
     def _save_clock_state(self) -> None:
         if self._clock_state_path is None:
             return
-        now_ns = max(self.get_clock().now().nanoseconds, self._not_before_ns)
+        now_ns = max(self.get_clock().now().nanoseconds + self._max_future_skew_ns, self._not_before_ns)
         temporary = self._clock_state_path.with_name(self._clock_state_path.name + '.tmp')
         try:
             with temporary.open('w', encoding='ascii') as handle:
@@ -210,7 +210,9 @@ class VerifierNode(Node):
         monotonic_ns = self._monotonic_ns()
         offset_ns = now_ns - monotonic_ns
         if offset_ns < self._clock_offset_ns - self._max_future_skew_ns:
-            self._not_before_ns = max(self._not_before_ns, monotonic_ns + self._clock_offset_ns)
+            # Commands accepted before the step were stamped up to the skew limit ahead.
+            reached_ns = monotonic_ns + self._clock_offset_ns + self._max_future_skew_ns
+            self._not_before_ns = max(self._not_before_ns, reached_ns)
             self.get_logger().error(
                 f'System clock stepped back by {(self._clock_offset_ns - offset_ns) / 1e9:.3f} s; '
                 'rejecting commands signed before the step.'
@@ -281,6 +283,14 @@ class VerifierNode(Node):
                     elif source_stamp_ns - now_ns > self._max_future_skew_ns:
                         result_code = RESULT_EXPIRED
                         reason = f'source_stamp is {source_stamp_ns - now_ns} ns in the future'
+                        # Whoever recorded this command must not succeed once its time comes.
+                        self._replay_window.check_and_update(msg.source_id, msg.key_id, msg.sequence)
+                        self.get_logger().error(
+                            f'Clock of signer {msg.source_id}/{msg.key_id} is ahead by '
+                            f'{(source_stamp_ns - now_ns) / 1e9:.3f} s. After correcting it, a signer restart '
+                            'needs a new key_id or has to wait that long.',
+                            throttle_duration_sec=10.0,
+                        )
                     elif source_stamp_ns <= self._not_before_ns:
                         result_code = RESULT_EXPIRED
                         reason = 'Signed before this verifier was ready or before a backward clock step.'
