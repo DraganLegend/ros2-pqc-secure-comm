@@ -10,7 +10,7 @@ from rclpy.clock import Clock, ClockType
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
-from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist
+from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist, scoped_topic_name
 from ros2_pqc_crypto.constants import (
     HASH_SCHEME_SHA256,
     PAYLOAD_SCHEMA_TWIST_V1,
@@ -42,12 +42,17 @@ class VerifierNode(Node):
         self.declare_parameter('expected_payload_version', PAYLOAD_VERSION_V1)
         self.declare_parameter('replay_window_size', 1)
         self.declare_parameter('topic_name', '/cmd_vel/raw')
+        self.declare_parameter('command_scope', '')
         self.declare_parameter('max_future_skew_ms', 100)
 
         self._trust_store_path = self.get_parameter('trust_store_path').value
         self._expected_payload_schema = self.get_parameter('expected_payload_schema').value
         self._expected_payload_version = int(self.get_parameter('expected_payload_version').value)
         self._topic_name = self.get_parameter('topic_name').value
+        # Signer and verifier must agree on the scope; it defaults to the node namespace.
+        self._signed_topic_name = scoped_topic_name(
+            self.get_parameter('command_scope').value or self.get_namespace(), self._topic_name
+        )
 
         self._max_future_skew_ns = int(self.get_parameter('max_future_skew_ms').value) * 1_000_000
         if self._max_future_skew_ns < 0:
@@ -196,7 +201,7 @@ class VerifierNode(Node):
                 else:
                     canonical_bytes = self._adapter.build_canonical_bytes(
                         msg.command,
-                        topic_name=self._topic_name,
+                        topic_name=self._signed_topic_name,
                         source_id=msg.source_id,
                         key_id=msg.key_id,
                         source_stamp_ns=source_stamp_ns,

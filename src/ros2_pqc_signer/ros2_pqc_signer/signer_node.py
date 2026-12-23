@@ -19,7 +19,7 @@ from ros2_pqc_crypto.constants import (
 )
 from ros2_pqc_crypto.key_store import load_key_bytes
 from ros2_pqc_crypto.oqs_backend import OqsMlDsa44Backend
-from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist
+from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist, scoped_topic_name
 from ros2_pqc_crypto.timing import attach_signer_timing
 from ros2_pqc_interfaces.msg import SignedTwist
 
@@ -35,6 +35,7 @@ class SignerNode(Node):
         self.declare_parameter('hash_scheme', HASH_SCHEME_SHA256)
         self.declare_parameter('ttl_ms', 500)
         self.declare_parameter('topic_name', '/cmd_vel/raw')
+        self.declare_parameter('command_scope', '')
         self.declare_parameter('payload_schema', PAYLOAD_SCHEMA_TWIST_V1)
 
         self._source_id = self.get_parameter('source_id').value
@@ -44,6 +45,10 @@ class SignerNode(Node):
         self._hash_scheme = int(self.get_parameter('hash_scheme').value)
         self._ttl_ms = int(self.get_parameter('ttl_ms').value)
         self._topic_name = self.get_parameter('topic_name').value
+        # Signer and verifier must agree on the scope; it defaults to the node namespace.
+        self._signed_topic_name = scoped_topic_name(
+            self.get_parameter('command_scope').value or self.get_namespace(), self._topic_name
+        )
         payload_schema = self.get_parameter('payload_schema').value
 
         # Lower bound for the next sequence number; see _on_raw_twist.
@@ -116,7 +121,7 @@ class SignerNode(Node):
             sequence = max(self._sequence, source_stamp_ns)
             canonical_bytes = self._adapter.build_canonical_bytes(
                 msg,
-                topic_name=self._topic_name,
+                topic_name=self._signed_topic_name,
                 source_id=self._source_id,
                 key_id=self._key_id,
                 source_stamp_ns=source_stamp_ns,

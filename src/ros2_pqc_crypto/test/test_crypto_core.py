@@ -4,7 +4,7 @@ import pytest
 import yaml
 from geometry_msgs.msg import Twist
 
-from ros2_pqc_crypto.adapters.twist_adapter import TwistAdapter
+from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist, scoped_topic_name
 from ros2_pqc_crypto.constants import SIG_SCHEME_ML_DSA_44
 from ros2_pqc_crypto.replay_window import ReplayWindow
 from ros2_pqc_crypto.key_store import TrustStore
@@ -39,6 +39,27 @@ def test_twist_adapter_builds_deterministic_canonical_bytes() -> None:
     assert first == second
     assert _canonical(adapter, msg, sequence=2) != first
     assert _canonical(adapter, _twist(linear_x=2.0)) != first
+
+
+@pytest.mark.parametrize('scope, expected', [
+    ('', '/cmd_vel/raw'), ('/', '/cmd_vel/raw'), ('/robot_a', '/robot_a/cmd_vel/raw'), ('robot_a/', '/robot_a/cmd_vel/raw'),
+])
+def test_scope_is_prefixed_to_the_signed_topic(scope, expected) -> None:
+    assert scoped_topic_name(scope, '/cmd_vel/raw') == expected
+
+
+def test_root_scope_keeps_relative_topic_names() -> None:
+    assert scoped_topic_name('/', 'cmd_vel/raw') == 'cmd_vel/raw'
+
+
+@pytest.mark.parametrize('field', ['x', 'y', 'z'])
+@pytest.mark.parametrize('vector', ['linear', 'angular'])
+@pytest.mark.parametrize('value', [float('nan'), float('inf'), float('-inf')])
+def test_non_finite_components_are_detected(vector, field, value) -> None:
+    msg = _twist()
+    assert is_finite_twist(msg)
+    setattr(getattr(msg, vector), field, value)
+    assert not is_finite_twist(msg)
 
 
 def test_replay_window_accepts_new_sequences_and_rejects_replays() -> None:
