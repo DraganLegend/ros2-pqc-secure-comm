@@ -1,0 +1,7 @@
+抓到 | 修復：不偵測時鐘倒退 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：不拒絕 NaN/Inf | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=否
+抓到 | 修復：不檢查就緒時刻 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：不檢查未來時間戳 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=否
+抓到 | 修復：就緒時刻用 < | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：未來時間戳用 >= | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 修復：預設視窗改回 64 | property=否 | fuzz=否 | 節點property=是 | 節點CDR=否

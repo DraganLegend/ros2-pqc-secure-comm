@@ -1,0 +1,5 @@
+exit=0 238s mutation_3
+exit=0 254s mutation_2
+exit=0 270s mutation_1
+exit=0 275s mutation_0
+輸出：/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/r/mut

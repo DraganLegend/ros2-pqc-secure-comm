@@ -1,0 +1,474 @@
+| 編號 | 測試 | 結果 | 失敗（發現）或通過（對照）次數 | 首次失敗訊息 |
+|---|---|---|---|---|
+| P1-01 | `test_p1_01_unauthenticated_node_cannot_command_downstream` | REPRODUCED | 1/1 | 沒有憑證的節點經由 ['/cmd_vel/raw', '/cmd_vel/verified'] 使下游收到命令 |
+| P1-01 | `test_control_p1_01_forged_signed_message_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-02 | `test_p1_02_commands_accepted_after_signer_restart` | REPRODUCED | 1/1 | signer 重啟後 10 筆合法命令只有 0 筆被執行，最後 reason：Replayed or stale sequence detected: 11 |
+| P1-02 | `test_control_p1_02_both_restarted` | CONTROL PASS | 1/1 |  |
+| P1-03 | `test_p1_03_signer_clock_ahead_does_not_extend_ttl` | REPRODUCED | 1/1 | signer 時鐘快 60 s、扣留 5 s（TTL 500 ms）仍被接受：OK age_ns=0 |
+| P1-03 | `test_p1_03_verifier_clock_step_back_does_not_revive_expired` | REPRODUCED | 1/1 | 已判 EXPIRED 的訊息在時鐘倒退 10 s 後被接受：OK age_ns=0 |
+| P1-03 | `test_control_p1_03_normal_clock` | CONTROL PASS | 1/1 |  |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_disable_ttl` | REPRODUCED | 1/1 | 遠端設定 use_sim_time（successful=True）後，5 s 前的命令變成 OK，age_ns=0 |
+| P1-04 | `test_p1_04_remote_use_sim_time_does_not_yield_future_signature` | REPRODUCED | 1/1 | 遠端設定 use_sim_time（successful=True）後，取得時間戳在未來 365 天的合法簽章 |
+| P1-04 | `test_control_p1_04_clock_topic_alone_has_no_effect` | CONTROL PASS | 1/1 |  |
+| P1-05 | `test_p1_05_older_go_not_executed_after_newer_stop` | REPRODUCED | 1/1 | stop 之後，較舊的 go 仍被執行：OK，順序 [0.0, 1.0] |
+| P1-05 | `test_control_p1_05_in_order` | CONTROL PASS | 1/1 |  |
+| P1-06 | `test_p1_06_command_for_robot_a_not_accepted_by_robot_b` | REPRODUCED | 1/1 | 給 robot_a 的命令被 robot_b 執行：OK |
+| P1-06 | `test_control_p1_06_different_topic_name_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-07 | `test_p1_07_executed_command_not_replayable_after_verifier_restart` | REPRODUCED | 1/1 | 已執行的命令在 verifier 重啟後再次執行：OK，age_ns=701017486 |
+| P1-07 | `test_control_p1_07_replay_without_restart_and_fresh_after_restart` | CONTROL PASS | 1/1 |  |
+| P1-08 | `test_p1_08_old_session_message_does_not_block_new_session` | REPRODUCED | 1/1 | 舊 session 的一筆 seq=199 使新 session 被拒：['REPLAY', 'REPLAY', 'REPLAY']... |
+| P1-08 | `test_control_p1_08_clean_double_restart` | CONTROL PASS | 1/1 |  |
+| P1-09 | `test_p1_09_disabled_key_stops_working_without_restart` | REPRODUCED | 1/1 | trust store 改為 enabled: false 後 3 s 內的結果：['OK', 'OK', 'OK', 'OK', 'OK', 'OK'] |
+| P1-09 | `test_p1_09_trust_store_path_change_is_applied_or_refused` | REPRODUCED | 1/1 | 更換 trust_store_path 回報成功，但舊 store 仍生效：OK |
+| P1-09 | `test_control_p1_09_disabled_key_after_restart` | CONTROL PASS | 1/1 |  |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted["false"]` | REPRODUCED | 1/1 | enabled: "false" 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted['no']` | REPRODUCED | 1/1 | enabled: 'no' 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[disabled]` | REPRODUCED | 1/1 | enabled: disabled 的金鑰仍被信任 |
+| P1-10 | `test_p1_10_non_boolean_enabled_is_not_trusted[revoked]` | REPRODUCED | 1/1 | enabled: revoked 的金鑰仍被信任 |
+| P1-10 | `test_control_p1_10_boolean_enabled` | CONTROL PASS | 1/1 |  |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[duplicate_id]` | REPRODUCED | 1/1 | duplicate_id：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[not_after]` | REPRODUCED | 1/1 | not_after：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_p1_11_ambiguous_or_unknown_fields_are_not_silently_trusted[revoked]` | REPRODUCED | 1/1 | revoked：金鑰仍被信任，沒有錯誤 |
+| P1-11 | `test_control_p1_11_distinct_ids_load` | CONTROL PASS | 1/1 |  |
+| P1-12 | `test_p1_12_dockerfile_pins_liboqs_python` | REPRODUCED | 1/1 | liboqs-python 沒有固定版本：RUN git clone --depth 1 https://github.com/open-quantum-safe/liboqs-python.git &&      cd liboqs-python &&      pip3 install . |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[0]` | REPRODUCED | 1/1 | 產品把 0 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[1311]` | REPRODUCED | 1/1 | 產品把 1311 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_p1_12_wrong_length_public_key_is_rejected_by_product[32]` | REPRODUCED | 1/1 | 產品把 32 bytes 的公鑰（應為 1312）直接交給 liboqs-python |
+| P1-12 | `test_control_p1_12_full_length_key_and_pinned_liboqs` | CONTROL PASS | 1/1 |  |
+| P1-13 | `test_p1_13_private_key_is_never_readable_by_others` | REPRODUCED | 1/1 | 私鑰已有內容時的權限：[('0o644', 2560)] |
+| P1-13 | `test_control_p1_13_final_mode` | CONTROL PASS | 1/1 |  |
+| P1-14 | `test_p1_14_gitignore_covers_private_key_paths` | REPRODUCED | 1/1 | 未被忽略的私鑰路徑：['src/keys/signer/backup/x.key', 'demo_keys/signer/mldsa44_private.key', 'src/keys/signer/mldsa44_private.key.bak'] |
+| P1-14 | `test_control_p1_14_default_path_is_ignored` | CONTROL PASS | 1/1 |  |
+| P1-15 | `test_p1_15_legitimate_commands_survive_flood` | REPRODUCED | 1/1 | 灌送錯誤 digest（sent=96000 15713/s）時，10 Hz 合法命令只送達 2/20 |
+| P1-15 | `test_control_p1_15_no_flood` | CONTROL PASS | 1/1 |  |
+| P1-16 | `test_p1_16_command_older_than_ttl_before_signing_is_not_executed` | REPRODUCED | 1/1 | 操作端 1.5 s 前發出的命令（TTL 500 ms）仍被執行，回報 age_ns=[1628193] |
+| P1-16 | `test_control_p1_16_short_stall` | CONTROL PASS | 1/1 |  |
+| P1-17 | `test_p1_17_benchmark_waits_for_match_before_publishing` | REPRODUCED | 1/1 | signer 配對前就發佈，遺失 69/80 筆：[0, 1, 2]..[68] |
+| P1-17 | `test_control_p1_17_nodes_first` | CONTROL PASS | 1/1 |  |
+| P1-18 | `test_p1_18_e2e_includes_time_before_signing` | REPRODUCED | 1/1 | 100/100 筆 e2e_ns 就是 age_ns，不含簽章前的時間 |
+| P1-18 | `test_control_p1_18_no_stall` | CONTROL PASS | 1/1 |  |
+| P1-19 | `test_p1_19_benchmark_terminates_despite_loss` | REPRODUCED | 1/1 | 遺失 10 筆，最後一筆命令後 10 s 仍未結束；CSV 90/100 筆 |
+| P1-19 | `test_control_p1_19_terminates_without_loss` | CONTROL PASS | 1/1 |  |
+| P1-20 | `test_p1_20_csv_sequence_identifies_the_command` | REPRODUCED | 1/1 | CSV 的 OK 編號與實際通過的命令有 20 個不同：[12, 13, 14]..[99] |
+| P1-20 | `test_control_p1_20_without_loss` | CONTROL PASS | 1/1 |  |
+| P1-21 | `test_p1_21_lost_commands_reduce_success_rate` | REPRODUCED | 1/1 | 送出 100 筆、記錄 99 筆，成功率寫成 100.0% |
+| P1-21 | `test_control_p1_21_failed_and_complete` | CONTROL PASS | 1/1 |  |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[-inf]` | REPRODUCED | 1/1 | linear.x=-inf 以已驗證命令轉送 |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[inf]` | REPRODUCED | 1/1 | linear.x=inf 以已驗證命令轉送 |
+| P1-22 | `test_p1_22_non_finite_command_is_not_forwarded[nan]` | REPRODUCED | 1/1 | linear.x=nan 以已驗證命令轉送 |
+| P1-22 | `test_control_p1_22_extreme_finite_value` | CONTROL PASS | 1/1 |  |
+| P1-24 | `test_p1_24_sign_ns_is_measured` | REPRODUCED | 1/1 | 100/100 筆 sign_ns 為 0 |
+| P1-24 | `test_control_p1_24_verify_ns_is_measured` | CONTROL PASS | 1/1 |  |
+| P1-25 | `test_p1_25_verifier_caps_ttl` | REPRODUCED | 1/1 | 一天前簽的命令仍被執行：OK，ttl_ms=4294967295 |
+| P1-25 | `test_control_p1_25_default_ttl_expires` | CONTROL PASS | 1/1 |  |
+| P1-26 | `test_p1_26_ttl_checked_at_publish_time` | REPRODUCED | 1/1 | 驗章途中停頓 2 s（TTL 500 ms）後仍發佈：OK age_ns=1346667 |
+| P1-26 | `test_control_p1_26_short_stall` | CONTROL PASS | 1/1 |  |
+| P1-27 | `test_p1_27_ttl_change_is_applied_or_refused` | REPRODUCED | 1/1 | 設定 ttl_ms=50 回報成功，但簽出的訊息仍為 500 |
+| P1-27 | `test_control_p1_27_ttl_at_startup` | CONTROL PASS | 1/1 |  |
+| P1-28 | `test_p1_28_command_executed_once_with_two_verifiers` | REPRODUCED | 1/1 | 送出 10 筆命令，/cmd_vel/verified 收到 20 筆 |
+| P1-28 | `test_control_p1_28_single_verifier` | CONTROL PASS | 1/1 |  |
+| P1-30 | `test_p1_30_signer_recovers_or_exits_when_key_missing_at_start` | REPRODUCED | 1/1 | 私鑰恢復 5 s 後，signer 仍存活但不簽章 |
+| P1-30 | `test_p1_30_verifier_recovers_or_exits_when_store_missing_at_start` | REPRODUCED | 1/1 | trust store 恢復 5 s 後，verifier 仍存活但回應 INTERNAL_ERROR |
+| P1-30 | `test_control_p1_30_files_present_at_start` | CONTROL PASS | 1/1 |  |
+| P1-31 | `test_p1_31_downstream_is_stopped_or_resumed_after_signer_crash` | REPRODUCED | 1/1 | signer 死亡後 6 s 沒有重生，也沒有停止命令；最後一筆 linear.x=0.2 angular.z=-0.012 |
+| P1-31 | `test_control_p1_31_signer_alive` | CONTROL PASS | 1/1 |  |
+| P1-32 | `test_p1_32_non_normalised_stamp_is_rejected` | REPRODUCED | 1/1 | nanosec=1277205053 超出 [0, 1e9) 仍為 OK |
+| P1-32 | `test_control_p1_32_changed_instant_is_rejected` | CONTROL PASS | 1/1 |  |
+| P1-33 | `test_p1_33_header_is_protected_or_documented` | REPRODUCED | 1/1 | 竄改 header 後為 OK，且規格與威脅模型都沒有說明 header 不受保護 |
+| P1-33 | `test_control_p1_33_signed_field_is_protected` | CONTROL PASS | 1/1 |  |
+| P1-34 | `test_p1_34_negative_stamp_is_reported_as_input_error` | HARNESS ERROR | 0/1 |  |
+| P1-34 | `test_control_p1_34_bad_version_is_reported_as_schema_error` | HARNESS ERROR | 0/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-payload_schema]` | HARNESS ERROR | 0/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-source_id]` | HARNESS ERROR | 0/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-payload_schema]` | HARNESS ERROR | 0/1 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-source_id]` | HARNESS ERROR | 0/1 |  |
+| P1-35 | `test_control_p1_35_normal_event` | HARNESS ERROR | 0/1 |  |
+| P1-36 | `test_p1_36_signer_warns_or_refuses_loose_private_key` | REPRODUCED | 1/1 | 0777 的私鑰照常載入，日誌為 'liboqs-python faulthandler is disabled\n' |
+| P1-36 | `test_p1_36_verifier_warns_or_refuses_loose_trust_store` | REPRODUCED | 1/1 | 0777 的 trust store 照常載入，日誌為 'liboqs-python faulthandler is disabled\n' |
+| P1-36 | `test_control_p1_36_errors_are_visible_in_log` | CONTROL PASS | 1/1 |  |
+| P1-37 | `test_p1_37_overwrite_keeps_unrelated_trust_entries` | REPRODUCED | 1/1 | 更新 demo_source 的金鑰後，robot_b 的信任項目消失；剩下 [('demo_source', 'demo_mldsa44_key_1')] |
+| P1-37 | `test_p1_37_public_key_is_replaced_atomically` | REPRODUCED | 1/1 | 覆寫期間，執行中的 verifier 可讀到的公鑰大小：{1312, 0} |
+| P1-37 | `test_control_p1_37_regenerated_entry_is_usable` | CONTROL PASS | 1/1 |  |
+| P1-38 | `test_p1_38_cost_does_not_scale_with_window_size` | HARNESS ERROR | 0/1 |  |
+| P1-38 | `test_control_p1_38_same_size_is_stable` | HARNESS ERROR | 0/1 |  |
+| P1-39 | `test_p1_39_existing_tests_detect_encoding_mutations` | HARNESS ERROR | 0/1 |  |
+| P1-39 | `test_control_p1_39_mutated_package_is_the_one_imported` | HARNESS ERROR | 0/1 |  |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[signer]` | REPRODUCED | 1/1 | signer 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException'] |
+| P1-40 | `test_p1_40_sigterm_is_a_clean_exit[verifier]` | REPRODUCED | 1/1 | verifier 收到 SIGTERM 後離開碼為 1：['rclpy.executors.ExternalShutdownException'] |
+| P1-40 | `test_control_p1_40_sigint_is_a_clean_exit` | CONTROL PASS | 1/1 |  |
+
+發現測試 58 個，其中 51 個失敗並重現，涵蓋 34 個 P1 編號；對照 38 個；不可採信 11 個；耗時 69 s
+
+===== test_p1_34_negative_stamp_is_reported_as_input_error =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_control_p1_34_bad_version_is_reported_as_schema_error =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_p1_35_event_strings_are_bounded_and_printable[4MiB-source_id] =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_p1_35_event_strings_are_bounded_and_printable[4MiB-payload_schema] =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_p1_35_event_strings_are_bounded_and_printable[ansi-source_id] =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_p1_35_event_strings_are_bounded_and_printable[ansi-payload_schema] =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_control_p1_35_normal_event =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_p1_38_cost_does_not_scale_with_window_size =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_control_p1_38_same_size_is_stable =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_p1_39_existing_tests_detect_encoding_mutations =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+
+
+===== test_control_p1_39_mutated_package_is_the_one_imported =====
+/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 255 in <lambda>
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 311 in from_call
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 254 in call_runtest_hook
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 215 in call_and_report
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 126 in runtestprotocol
+  File "/usr/lib/python3/dist-packages/_pytest/runner.py", line 109 in pytest_runtest_protocol
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 348 in pytest_runtestloop
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 323 in _main
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 269 in wrap_session
+  File "/usr/lib/python3/dist-packages/_pytest/main.py", line 316 in pytest_cmdline_main
+  File "/usr/lib/python3/dist-packages/pluggy/callers.py", line 187 in _multicall
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 83 in <lambda>
+  File "/usr/lib/python3/dist-packages/pluggy/manager.py", line 92 in _hookexec
+  File "/usr/lib/python3/dist-packages/pluggy/hooks.py", line 286 in __call__
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 162 in main
+  File "/usr/lib/python3/dist-packages/_pytest/config/__init__.py", line 185 in console_main
+  File "/usr/lib/python3/dist-packages/pytest/__main__.py", line 5 in <module>
+  File "/usr/lib/python3.10/runpy.py", line 86 in _run_code
+  File "/usr/lib/python3.10/runpy.py", line 196 in _run_module_as_main
+
+Extension modules: yaml._yaml, numpy.core._multiarray_umath, numpy.core._multiarray_tests, numpy.linalg.lapack_lite, numpy.linalg._umath_linalg, numpy.fft._pocketfft_internal, numpy.random._common, numpy.random.bit_generator, numpy.random._bounded_integers, numpy.random._mt19937, numpy.random.mtrand, numpy.random._philox, numpy.random._pcg64, numpy.random._sfc64, numpy.random._generator, rcl_interfaces.rcl_interfaces_s__rosidl_typesupport_c, builtin_interfaces.builtin_interfaces_s__rosidl_typesupport_c, ros2_pqc_interfaces.ros2_pqc_interfaces_s__rosidl_typesupport_c, geometry_msgs.geometry_msgs_s__rosidl_typesupport_c, std_msgs.std_msgs_s__rosidl_typesupport_c (total: 20)
+

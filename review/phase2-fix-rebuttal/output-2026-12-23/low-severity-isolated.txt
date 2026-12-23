@@ -1,0 +1,17 @@
+| 編號 | 測試 | 結果 | 失敗（發現）或通過（對照）次數 | 首次失敗訊息 |
+|---|---|---|---|---|
+| P1-33 | `test_p1_33_header_is_protected_or_documented` | NOT REPRODUCED | 0/2 |  |
+| P1-33 | `test_control_p1_33_signed_field_is_protected` | CONTROL PASS | 2/2 |  |
+| P1-34 | `test_p1_34_negative_stamp_is_reported_as_input_error` | REPRODUCED | 2/2 | 畸形輸入被回報為內部錯誤：Internal verification error: argument out of range |
+| P1-34 | `test_control_p1_34_bad_version_is_reported_as_schema_error` | CONTROL PASS | 2/2 |  |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-payload_schema]` | REPRODUCED | 2/2 | 未受信任的 payload_schema 使事件含 4194360 字元、0 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[4MiB-source_id]` | REPRODUCED | 2/2 | 未受信任的 source_id 使事件含 8388683 字元、0 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-payload_schema]` | REPRODUCED | 2/2 | 未受信任的 payload_schema 使事件含 75 字元、2 個控制字元 |
+| P1-35 | `test_p1_35_event_strings_are_bounded_and_printable[ansi-source_id]` | REPRODUCED | 2/2 | 未受信任的 source_id 使事件含 113 字元、4 個控制字元 |
+| P1-35 | `test_control_p1_35_normal_event` | CONTROL PASS | 2/2 |  |
+| P1-38 | `test_p1_38_cost_does_not_scale_with_window_size` | REPRODUCED | 2/2 | 視窗 64→4096（64 倍），每筆 4.3→109.5 µs（26 倍） |
+| P1-38 | `test_control_p1_38_same_size_is_stable` | CONTROL PASS | 2/2 |  |
+| P1-39 | `test_p1_39_existing_tests_detect_encoding_mutations` | REPRODUCED | 2/2 | 14/16 種突變未被既有測試發現：["移除 struct.pack('<B', self.payload_version)", '移除 _pack_string(self.payload_schema)', '移除 _pack_string(topic_name)', '移除 _pack_string(source_id)', '移除 _pack_string(key_id)', "移除 struct.pack('<Q', source_stamp_ns)", "移除 struct.pack('<I', ttl_ |
+| P1-39 | `test_control_p1_39_mutated_package_is_the_one_imported` | CONTROL PASS | 2/2 |  |
+
+發現測試 8 個，其中 7 個失敗並重現，涵蓋 4 個 P1 編號；對照 5 個；不可採信 0 個；耗時 16 s
