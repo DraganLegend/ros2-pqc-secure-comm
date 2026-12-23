@@ -87,6 +87,12 @@ class VerifierNode(Node):
             depth=100,
         )
 
+        # A predecessor may have run commands stamped up to max_future_skew_ms ahead of
+        # its clock. Wait that long, then refuse everything stamped before now, because
+        # the replay state of the previous process is gone.
+        self._not_before_ns = self.get_clock().now().nanoseconds + self._max_future_skew_ns
+        time.sleep(self._max_future_skew_ns / 1e9)
+
         self._subscription = self.create_subscription(
             SignedTwist,
             '/cmd_vel/signed',
