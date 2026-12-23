@@ -5,6 +5,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import Twist
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -105,7 +106,13 @@ class VerifierNode(Node):
             '/pqc/verify_event',
             event_qos,
         )
+        self.add_on_set_parameters_callback(self._reject_parameter_changes)
         attach_verifier_timing(self)
+
+    @staticmethod
+    def _reject_parameter_changes(_parameters) -> SetParametersResult:
+        """Parameters are read once at startup; use_sim_time would also bypass the TTL."""
+        return SetParametersResult(successful=False, reason='Parameters are fixed at startup; restart the node.')
 
     def _check_clock_step(self, now_ns: int) -> None:
         """After a backward clock step, refuse everything signed before the step.

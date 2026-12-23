@@ -5,6 +5,7 @@ import time
 
 import rclpy
 from geometry_msgs.msg import Twist
+from rcl_interfaces.msg import SetParametersResult
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from rclpy.time import Time
@@ -71,7 +72,13 @@ class SignerNode(Node):
             qos,
         )
         self._publisher = self.create_publisher(SignedTwist, '/cmd_vel/signed', qos)
+        self.add_on_set_parameters_callback(self._reject_parameter_changes)
         attach_signer_timing(self)
+
+    @staticmethod
+    def _reject_parameter_changes(_parameters) -> SetParametersResult:
+        """Parameters are read once at startup; use_sim_time would also bypass the TTL."""
+        return SetParametersResult(successful=False, reason='Parameters are fixed at startup; restart the node.')
 
     def _on_raw_twist(self, msg: Twist) -> None:
         if self._backend is None or self._private_key is None:
