@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Tuple
 
 import yaml
 
@@ -36,6 +37,19 @@ def load_key_bytes(path: str | Path) -> bytes:
     return key_path.read_bytes()
 
 
+def loose_permissions(path: str | Path, forbidden: int) -> Optional[str]:
+    """Describe ``path`` if other users have any of the ``forbidden`` mode bits."""
+    try:
+        mode = Path(path).expanduser().stat().st_mode
+    except OSError:
+        return None  # reported when the file is loaded
+    if stat.S_ISDIR(mode) and mode & stat.S_ISVTX:
+        return None  # others cannot replace files in a sticky directory
+    if not mode & forbidden:
+        return None
+    return f'{path} has mode {stat.S_IMODE(mode):04o}, which gives other users access; remove {mode & forbidden:03o}.'
+
+
 @dataclass(frozen=True)
 class TrustedKey:
     source_id: str
@@ -53,10 +67,22 @@ class TrustStore:
 
     @classmethod
     def from_file(cls, trust_store_path: str | Path) -> 'TrustStore':
-        store = cls({})
-        store._path = Path(trust_store_path).expanduser()
+        store = cls.unloaded(trust_store_path)
         store.reload_if_changed()
         return store
+
+    @classmethod
+    def unloaded(cls, trust_store_path: str | Path) -> 'TrustStore':
+        """A store that trusts no key until ``reload_if_changed`` succeeds."""
+        store = cls({})
+        store._path = Path(trust_store_path).expanduser()
+        return store
+
+    def permission_warnings(self) -> List[str]:
+        """Whoever can write these files or replace them decides which keys are trusted."""
+        files = [self._path, *(key.public_key_path for key in self._keys.values() if key.enabled)]
+        paths = dict.fromkeys(path for file in files for path in (file, file.parent))
+        return [warning for path in paths if (warning := loose_permissions(path, 0o022))]
 
     def reload_if_changed(self) -> bool:
         """Pick up edits to the store file. Returns True if it was loaded again.

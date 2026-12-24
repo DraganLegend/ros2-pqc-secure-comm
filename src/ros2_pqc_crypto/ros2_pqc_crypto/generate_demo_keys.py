@@ -7,19 +7,39 @@ from pathlib import Path
 
 import yaml
 
+from ros2_pqc_crypto.key_store import TrustStore
 from ros2_pqc_crypto.oqs_backend import oqs
 
 
-def _write_private(path: Path, data: bytes) -> None:
-    """Replace ``path`` without the content ever being readable by other users."""
+def _replace_file(path: Path, data: bytes, mode: int) -> None:
+    """Replace ``path`` in one step. Readers see the old or the new content, never with a wider mode."""
     descriptor, temporary = tempfile.mkstemp(prefix=f'.{path.stem}-', suffix='.key', dir=path.parent)  # mode 0600
     try:
         with os.fdopen(descriptor, 'wb') as handle:
             handle.write(data)
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     except BaseException:
         os.unlink(temporary)
         raise
+
+
+def _entries_to_keep(trust_store_path: Path, public_key_path: Path, identity: tuple) -> list:
+    """Existing entries, except the one being replaced and any that use the replaced public key file."""
+    if not trust_store_path.exists():
+        return []
+    TrustStore.from_file(trust_store_path)  # refuse to rewrite a store that is not valid
+    payload = yaml.safe_load(trust_store_path.read_text(encoding='utf-8')) or {}
+    kept = []
+    for entry in payload.get('trusted_keys', []):
+        entry_path = trust_store_path.parent / Path(entry['public_key_path']).expanduser()
+        if (entry['source_id'], entry['key_id']) == identity:
+            continue
+        if entry_path.resolve() == public_key_path.resolve():
+            print(f"removed trust entry whose key file was replaced: ({entry['source_id']}, {entry['key_id']})")
+            continue
+        kept.append(entry)
+    return kept
 
 
 def generate_demo_keys(
@@ -48,25 +68,28 @@ def generate_demo_keys(
             formatted = ', '.join(str(path) for path in existing)
             raise FileExistsError(f'Key material already exists; pass --overwrite to replace: {formatted}')
 
+    kept = _entries_to_keep(trust_store_path, public_key_path, (source_id, key_id))
+
     with oqs.Signature('ML-DSA-44') as signer:
         public_key = signer.generate_keypair()
         private_key = signer.export_secret_key()
 
-    _write_private(private_key_path, private_key)
-    public_key_path.write_bytes(public_key)
+    _replace_file(private_key_path, private_key, 0o600)
+    _replace_file(public_key_path, public_key, 0o644)
 
     trust_store = {
         'trusted_keys': [
+            *kept,
             {
                 'source_id': source_id,
                 'key_id': key_id,
                 'sig_scheme': 'ML_DSA_44',
                 'public_key_path': public_key_path.name,
                 'enabled': True,
-            }
+            },
         ]
     }
-    trust_store_path.write_text(yaml.safe_dump(trust_store, sort_keys=False), encoding='utf-8')
+    _replace_file(trust_store_path, yaml.safe_dump(trust_store, sort_keys=False).encode('utf-8'), 0o644)
 
     print(f'wrote private key: {private_key_path}')
     print(f'wrote public key: {public_key_path}')
