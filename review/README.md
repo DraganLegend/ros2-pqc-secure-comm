@@ -11,7 +11,7 @@
 | 中度以上的發現 | 19 項已修復；P1-06 部分修復；P1-01、P1-15 要啟用 SROS2 才擋得住；P1-28 只有警告 |
 | 低度與資訊項 | 14 項已修復，其中 P1-32、P1-34、P1-40 各有剩餘部分；P1-23、P1-24、P1-29 不改產品程式碼。逐項見第 2 節 |
 | 訊息格式 | `.msg`、canonical 編碼與 `payload_version` 都沒有改 |
-| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）：時鐘、`max_ttl_ms`、重放視窗、signer 自動重啟與每秒 timer [已反駁，未能推翻](fix-rebuttal/HARDENING.md)；**金鑰工具、時間戳正規化、缺檔重試、事件字串與測試仍在反駁中** |
+| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md) |
 | 延遲 A/B | 量的是 `c965a7e`，**不適用於 `1ded93d`**。新版改到每筆命令都會執行的程式，延遲影響未執行 |
 | 環境 | 雲端 x86_64、單機、Fast DDS。arm64、跨主機、實機、其他 DDS：未執行 |
 
@@ -61,7 +61,7 @@
 | P1-32 | 同一簽章有多種 wire 表示 | 大部分修復 | 拒絕未正規化的時間（`V:51`）。字串後附加 NUL 會被 ROS 2 截掉，節點看不到，仍會通過 |
 | P1-33 | `header` 不受簽章保護 | 已寫入文件 | `docs/threat_model_zh.md` |
 | P1-34 | 畸形輸入回報不清楚 | 大部分修復 | 負時間戳回報 `SCHEMA_ERROR`（`V:51`）。無法解碼的封包在 ROS 2 層就被丟棄，沒有事件 |
-| P1-35 | 超長字串與控制字元進入事件 | 已修復 | 截短並替換（`V:43`） |
+| P1-35 | 超長字串與控制字元進入事件 | 已修復 | 截短並替換（`V:43`）。殘留（低）：`V:264` 的錯誤日誌直接寫入 `source_id` 與 `key_id`，但只有驗章成功後才會執行，未授權者無法利用 |
 | P1-36 | 不檢查檔案權限 | 已修復 | 警告，不拒絕（`C/key_store.py:40`、`:81`、`S:115`） |
 | P1-37 | 金鑰工具覆寫整份 store | 已修復 | 保留其他項目、原子替換（`C/generate_demo_keys.py:14`、`:27`）。公鑰仍可放在 store 目錄外，這是既有功能 |
 | P1-38 | 重放視窗成本隨大小增加 | 已修復 | 每筆固定成本（`C/replay_window.py:22`） |
@@ -100,7 +100,7 @@
 | `review/phase2-fuzz/run.sh mutation` | 43 個故意改壞的版本抓到 41 個；補上 2 個測試後，漏掉的 2 個也抓到 | `1ded93d`、`6d4b65d` |
 
 - 失敗的節點測試檢查「停止 launch 後 signer 不會重生」。它以 topic 上的發佈者數量判斷，但被中斷的節點可能沒有向 DDS 登出，數量不會立刻更新。改為直接檢查行程。這個原因是推測；行程沒有殘留或重生已由 4 次測試與 8 次手動啟停確認。
-- 突變檢查補測試後只重跑漏掉的 2 個與控制組，沒有重跑全部。
+- 突變檢查補測試後，作者只重跑漏掉的 2 個與控制組。反駁者在 `32c891f` 完整重跑，43 個都抓到；其他測試的結果也相同。
 
 執行方式：先跑一次 `review/env/setup.sh`，再執行表中的命令。灌送測試執行時，同一台機器不要跑其他工作。
 
@@ -130,7 +130,7 @@
 | 延遲審查 | [審查](latency/REPORT.md)、[反駁](latency-rebuttal/REPORT.md) | `…-3bdtlh` @ `60ed2c0`、`…-h9snv0` @ `3e3c06c` |
 | 測試的查核 | [發現測試](phase2-audit/REPORT.md)、[fuzz](fuzz-audit/AUDIT.md)、[N-01](n01-rebuttal/REBUTTAL.md) | `…-xh905u` @ `4d65972`、`…-jkdtch` @ `7bd73af` |
 | 修復 | [計畫](fix-plan/PLAN.md)、[報告](fix-plan/FIX-REPORT.md) | `…-rnoc36` @ `9eae1b2` |
-| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`）、`…-xh905u` @ `4d65972` |
+| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`）、`…-xh905u` @ `4d65972`（低度項 `575351a`） |
 | 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `80f0b6e`、`…-h9snv0` @ `3e3c06c` |
 
 `…` 代表 `claude/project-thread`。全部分支都保留。
