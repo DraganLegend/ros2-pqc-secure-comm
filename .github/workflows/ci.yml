@@ -23,6 +23,7 @@ jobs:
             cmake \
             git \
             libssl-dev \
+            zsh \
             ninja-build
 
       - name: Install liboqs

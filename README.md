@@ -150,8 +150,9 @@ Low-latency channel:
 
 - Only topics configured in `channels` are protected. Other topics, services and actions are not.
 - Keys, topics and IPsec must be set up by hand. Installing the package does not enable them.
-- After sourcing the workspace, `ROS_LOCALHOST_ONLY` defaults to 1, so tools such as RViz on other hosts see no topics. Set it to 0
-  before sourcing to change that.
+- Sourcing the workspace sets `ROS_LOCALHOST_ONLY=1`, so tools such as RViz on other hosts see no topics. To allow plain topics on the
+  network, set `ROS2_PQC_LOCAL_TOPICS=0` before sourcing, or `ROS_LOCALHOST_ONLY=0` afterwards. A 0 set before sourcing has no effect,
+  because the setup files of ROS set the same value. Versions before 2026-12-25 did not set it, although their documentation said so.
 - An attacker who shares the commander's IP address and can receive replies can block new connections. Existing ones are not affected.
 - If the receiver is killed or loses power, the last seconds of signature evidence are lost.
 - No external cryptographic review. Not run: ARM, robots, a physical network, start-up through systemd, latency of the gateway mode.
