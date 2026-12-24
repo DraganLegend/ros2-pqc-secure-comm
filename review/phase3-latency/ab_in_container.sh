@@ -13,6 +13,14 @@ for v in A ${SROS2:-B}; do
 done
 { uname -srm; nproc; grep -m1 'model name' /proc/cpuinfo || true; grep MemTotal /proc/meminfo
   dpkg-query -W ros-humble-fastrtps ros-humble-rmw-fastrtps-cpp ros-humble-rclpy; } > /out/environment.txt
+{ echo "ROS_HOME 所在檔案系統：$(df -T /var/tmp | tail -1)"
+  python3 -c "
+import os, time
+t = []
+for _ in range(200):
+    with open('/var/tmp/fsync-probe', 'w') as f:
+        f.write('1' * 19); f.flush(); b = time.perf_counter(); os.fsync(f.fileno()); t.append(time.perf_counter() - b)
+t.sort(); print(f'fsync ms：中位 {t[100]*1e3:.3f} p99 {t[197]*1e3:.3f} 最大 {t[-1]*1e3:.3f}')"; } >> /out/environment.txt
 mkdir -p /p3
 cp /src/review/phase3-latency/*.py /p3/
 cp /src/review/phase3-latency/sros2_bench_policy.xml /p3/

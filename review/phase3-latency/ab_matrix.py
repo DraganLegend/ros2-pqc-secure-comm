@@ -38,13 +38,14 @@ def cold_round(out, r, starts):
         return
     began, load, m.state['sigkill'] = time.time(), os.getloadavg()[0], 0
     keep = ('runner_sent0', 'runner_verified', 'runner_duplicates')
-    rows = {v: {k: [] for k in (*keep, 'non_ok')} for v in 'AB'}
+    rows = {v: {k: [] for k in (*keep, 'non_ok', 'clock_state_files')} for v in 'AB'}
     for i in range(starts):
         if shutil.disk_usage('/dev/shm').free < 100_000_000:
             raise SystemExit('/dev/shm 不足 100 MB；請換一個新容器，再以同一命令續跑')
         for version in 'AB' if (r + i) % 2 == 0 else 'BA':
             m.KEYS = KEYS[version]
             data = m.launch(f'{version}_cold', m.new_dir(), warm=m.WARM, count=0, start='product')
+            rows[version]['clock_state_files'].append(int(data['clock_state_files']))
             for k in keep:
                 rows[version][k].append(data[k])
             rows[version]['non_ok'].append(int((data['runner_events'][:, 2] != 0).sum()))
@@ -52,7 +53,7 @@ def cold_round(out, r, starts):
         save(target, {**{k: np.array(v) for k, v in rows[version].items()}, 'meta_began': began, 'meta_load': load,
                       'meta_sigkill': m.state['sigkill']})
         lost = int((np.array(rows[version]['runner_verified']) == 0).sum())
-        print(f'{time.strftime("%H:%M:%S")} {target.stem} {starts} 次啟動 遺失={lost} sigkill={m.state["sigkill"]}', flush=True)
+        print(f'{time.strftime("%H:%M:%S")} {target.stem} {starts} 次啟動 遺失={lost} sigkill={m.state["sigkill"]} 有狀態檔={sum(rows[version]["clock_state_files"])}', flush=True)
 
 
 def main():
@@ -97,7 +98,7 @@ def main():
                     data.update(meta_began=began, meta_load=load, meta_sigkill=m.state['sigkill'], meta_ready=ready)
                     save(target, data)
                     print(f'{time.strftime("%H:%M:%S")} {target.stem} {time.time() - began:.0f}s 就緒={ready} '
-                          f'遺失={int((data["runner_verified"] == 0).sum())} sigkill={m.state["sigkill"]}', flush=True)
+                          f'遺失={int((data["runner_verified"] == 0).sum())} sigkill={m.state["sigkill"]} 狀態檔={int(data["clock_state_files"])}', flush=True)
     print('AB DONE', flush=True)
 
 
