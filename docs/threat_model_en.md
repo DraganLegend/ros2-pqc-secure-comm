@@ -75,13 +75,13 @@ When clocks disagree, a node cannot tell a new command from an old one that was 
 | Situation | Stopped for | Recovery |
 |---|---|---|
 | Commander clock slow by more than `ttl_ms` | until synchronized | correct the commander clock |
-| Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, then restart the verifier. If `clock_state_path` is set, delete that file first. If the signer runs on the same host, restart **only the verifier**; after a full reboot use a new `key_id` |
+| Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, stop the verifier, delete its clock state file (the startup log names it) and start it again. If the signer runs on the same host, restart **only the verifier**; after a full reboot also use a new `key_id` |
 | Signer clock D seconds ahead | until synchronized | correct the clock; do not restart the signer. `app_sig.launch.py` restarts it automatically if it crashes, which leads to the next row |
 | Signer clock D seconds ahead, corrected, then signer restarted | about D seconds | use a new `key_id` and remove the old one from the trust store. This is the safest way |
 
 Restarting the verifier also ends the last kind of stop, but it forgets used sequences. Commands recorded while the signer was
 ahead could then run once their time comes, so change the `key_id` if that is a concern. The same applies when signer and verifier share a host whose clock ran ahead for a
-while: if both restart, commands recorded during that time may run.
+while: if both restart and the clock state file is deleted, commands recorded during that time may run.
 
 When the verifier clock is D seconds behind, normal commands look like they come from the future. The log names
 both possible causes, so check both. If a host that has not synchronized after boot receives a
@@ -90,7 +90,34 @@ replayed old recording, normal commands stop until it synchronizes.
 ### Namespace
 
 Signatures are bound to `command_scope`: `/robot_b` refuses a command for `/robot_a`. Robots with the same scope, including two
-in the root namespace, still accept each other's commands if they share a key. Give every robot its own key.
+in the root namespace, still accept each other's commands if they share a key.
+
+### One Signer, Several Robots
+
+One signer can command several robots. Two verifier parameters tell them apart; both default to the node namespace:
+
+| Parameter | Meaning | Value |
+|---|---|---|
+| `command_scope` | whose commands are accepted; covered by the signature | the same for the signer and all verifiers of a group |
+| `robot_id` | the output of this robot | different on every robot. Commands go to `/<robot_id>/cmd_vel/verified`, events to `/<robot_id>/pqc/verify_event` |
+
+- **Intended robots** have separate outputs. They do not run each other's commands and no error is logged.
+- **An accidental duplicate** puts a second publisher on one output. The verifier logs an error but keeps running; otherwise any
+  node could stop it by adding a publisher.
+- Robots on one DDS domain without a `robot_id` share one output, so each runs the commands of every verifier.
+
+To command a single robot, give each its own raw topic and signer: set `topic_name` of the signer and the verifier to, for example,
+`/robot1/cmd_vel/raw`. A signer namespace alone is not enough, because all signers subscribe to `/cmd_vel/raw` by default.
+
+Replay across robots (a command for A is captured and sent to B):
+
+- Different group or different `topic_name`: B refuses it, even with a shared key.
+- Same group: B was meant to run it, so it is accepted, but only once and only before it expires. Each robot remembers used
+  sequences on its own. Someone who controls the network can make some robots receive a command late or never, so a group must not
+  rely on moving in step.
+- The signature does not cover `robot_id`. Never sign a command meant for one robot with a group scope.
+
+Use different keys for different purposes or operators. Every robot clock must agree with the signer within 100 ms.
 
 ### Parameters
 
@@ -125,12 +152,12 @@ Send a stop command or stop the whole launch.
   command can run about F seconds later. The verifier has no way to know about it.
 - After a stall, queued commands older than `ttl_ms` are dropped, including a final stop command. The motor side needs its own
   timeout.
-- A restarted verifier cannot notice that the clock went back while it was stopped, so commands recorded before can be replayed.
-  A platform whose clock is behind at boot must synchronize before starting. `clock_state_path` makes it remember the
-  time, with a gap of up to about one second. It writes to disk synchronously every second, which may lengthen the latency tail,
-  so it is off by default.
+- A restarted verifier relies on its clock state file to notice that the clock went back while it was stopped, with a gap of up to
+  about one second. The file is in `~/.ros/ros2_pqc/` (or under `ROS_HOME`) and is written every second. If it cannot be written, is
+  lost, or sits in a container that is recreated, commands recorded before the step can be replayed. `clock_state_path` moves the
+  file; an empty value turns it off. It is not used by default with simulated time.
 - With `use_sim_time: true`, whoever publishes `/clock` controls the TTL. Use it for simulation only.
-- Two running verifiers publish every command twice. The verifier only logs a warning.
+- Two verifiers with the same `robot_id` publish every command twice. The verifier only logs an error.
 - `header` is not signed; do not base decisions on it.
 - Whoever can rewrite packets can append a NUL and arbitrary bytes to string fields. ROS 2 cuts them off while decoding and the
   signature stays valid. The command, time and sequence are unaffected.

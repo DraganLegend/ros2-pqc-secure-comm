@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from lib import KEYS, WS, Proc, need
+from lib import KEYS, STORE, WS, Proc, exe, need
 
 KEYSTORE = '/tmp/sros2-keystore'
 POLICY = WS / 'src/ros2_pqc_bringup/security/policy.xml'
@@ -67,6 +67,29 @@ def scenario(secure, attacker, action, seconds=6):
             os.environ.pop(k, None)
             if v is not None:
                 os.environ[k] = v
+
+
+def test_robot_enclave_can_only_publish_its_own_output(monkeypatch):
+    """一對多：依 docs/sros2_zh.md 修改 policy 後，robot1 的憑證不能用來輸出到 robot2。"""
+    policy = Path('/tmp/robot1-policy.xml')
+    text = POLICY.read_text().replace('/ros2_pqc/verifier', '/robot1/verifier')
+    for topic in ('cmd_vel/verified', 'pqc/verify_event'):
+        text = text.replace(f'<topic>{topic}<', f'<topic>robot1/{topic}<')
+    policy.write_text(text)
+    for verb, *last in (('create_enclave',), ('create_permission', policy)):
+        subprocess.run(['ros2', 'security', verb, KEYSTORE, '/robot1/verifier', *map(str, last)], check=True, capture_output=True)
+    for name, value in SECURE.items():
+        monkeypatch.setenv(name, value)
+    results = {}
+    for robot in ('robot1', 'robot2'):
+        p = Proc([exe('ros2_pqc_verifier', 'verifier_node'), '--ros-args', '--enclave', '/robot1/verifier',
+                  '-p', f'trust_store_path:={STORE}', '-p', f'robot_id:={robot}'])
+        time.sleep(5)
+        results[robot] = p.alive()
+        output = p.text()
+        p.cleanup()
+    assert results == {'robot1': True, 'robot2': False}, output[-800:]
+    assert 'robot2/cmd_vel/verified' in output, output[-800:]
 
 
 def linear(result):

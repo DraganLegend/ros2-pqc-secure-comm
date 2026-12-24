@@ -7,7 +7,8 @@ import rclpy
 
 
 @pytest.fixture(autouse=True)
-def _ros():
+def _ros(monkeypatch, tmp_path):
+    monkeypatch.setenv('ROS_HOME', str(tmp_path / 'ros'))       # 時鐘狀態檔不可影響下一個測試
     rclpy.init()
     yield
     rclpy.shutdown()

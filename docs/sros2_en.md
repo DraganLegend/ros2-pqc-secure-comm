@@ -44,6 +44,10 @@ credentials still starts, unprotected.
   or edit the policy.
 - For nodes in a namespace, change both `ns` and the topic names in the policy.
 - Create a new enclave for each new node; do not share one.
+- With several robots, give each verifier its own enclave that may publish only its own output: copy the policy, change the
+  enclave path to, for example, `/robot1/verifier`, and change `cmd_vel/verified` and `pqc/verify_event` to
+  `robot1/cmd_vel/verified` and `robot1/pqc/verify_event`. Start it with `robot_id:=robot1` and `--enclave /robot1/verifier`.
+  Change the consumer on the motor side in the same way.
 
 ## Limits
 

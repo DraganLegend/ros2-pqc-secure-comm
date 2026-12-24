@@ -7,3 +7,9 @@ ros2_pqc_verifier:
     topic_name: "/cmd_vel/raw"
     max_future_skew_ms: 100
     max_ttl_ms: 1000
+    # Remembers the time across restarts, in ~/.ros/ros2_pqc/. Empty turns it off.
+    clock_state_path: "auto"
+    # One signer, several robots: same command_scope for the group, own robot_id for each
+    # robot. Both default to the node namespace. The output is /<robot_id>/cmd_vel/verified.
+    command_scope: ""
+    robot_id: ""
