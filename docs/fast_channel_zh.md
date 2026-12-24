@@ -1,7 +1,7 @@
 # 低延遲後量子安全通道（ros2_pqc_fast）
 
 把控制命令從操作端直接送到機器人端的安全通道。取代「raw → signer → signed → verifier → verified」這條多節點路徑，
-既有套件不受影響，兩者可以並存。量測結果與限制見 [review/fast-secure/REPORT.md](../review/fast-secure/REPORT.md)，整體架構與跨主機的第二層見 [architecture_zh.md](architecture_zh.md)。
+既有套件不受影響，兩者可以並存。量測結果與限制見 [review/fast-secure/REPORT.md](../review/fast-secure/REPORT.md)，整體架構與跨主機的第二層見 [architecture_fast_zh.md](architecture_fast_zh.md)。
 
 ## 與簽章管線的差別
 
