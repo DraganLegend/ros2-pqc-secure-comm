@@ -12,7 +12,7 @@
 | 低度與資訊項 | 14 項已修復，其中 P1-32、P1-34、P1-40 各有剩餘部分；P1-23、P1-24、P1-29 不改產品程式碼。逐項見第 2 節 |
 | 訊息格式 | `.msg`、canonical 編碼與 `payload_version` 都沒有改 |
 | 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md)。**`91b753e`（預設保存時鐘狀態、`robot_id`）只有作者自測，尚未反駁** |
-| 延遲 A/B | 已對 `1ded93d` 量測：穩定期 p50、p99 的差異 NOT PROVEN；冷啟動遺失變多 PROVEN。**這份 A/B 尚未經過反駁**，見第 6 節。`91b753e` 沒有改每筆命令的處理，但沒有重新量測 |
+| 延遲 A/B | 已對 `1ded93d` 量測：穩定期 p50、p99 的差異 NOT PROVEN；冷啟動遺失變多 PROVEN。已由另一個討論串反駁，三項裁決都未能推翻，見第 6 節。**數據屬於 `1ded93d`**；`91b753e` 的 A/B 與 SROS2 開關對照進行中 |
 | 環境 | 雲端 x86_64、單機、Fast DDS。arm64、跨主機、實機、其他 DDS：未執行 |
 
 這不表示系統安全。測試只涵蓋列出的情境。
@@ -109,8 +109,8 @@
 
 ## 6. 延遲
 
-修正前 `8a226d5` 與 `1ded93d` 當場交替量測，6 輪，雲端 x86_64、單機、100 Hz。**這份 A/B 尚未經過反駁。**
-`91b753e` 之後多了每秒一次、在另一個執行緒寫檔的動作，每筆命令的處理程式碼沒有改；對延遲的影響未執行。
+修正前 `8a226d5` 與 `1ded93d` 當場交替量測，6 輪，雲端 x86_64、單機、100 Hz。[已反駁](phase3-ab2-rebuttal/REPORT.md)，三項主要裁決都未能推翻。
+**以下數據屬於 `1ded93d`，不是最新的 `91b753e`。** `91b753e` 之後多了每秒一次、在另一個執行緒寫檔的動作，每筆命令的處理程式碼沒有改；對延遲的影響還在量測。
 
 | 指標 | 修正後減修正前 | 95% 區間 | 裁決 |
 |---|---|---|---|
@@ -118,16 +118,16 @@
 | 穩定期 p99 | +0.076 ms | −0.018 到 +0.169 | NOT PROVEN |
 | 冷啟動每次平均遺失 | 6.5 → 14.6 筆，多 8.1 筆 | +7.3 到 +8.8 筆 | **PROVEN 變大** |
 
-- NOT PROVEN 不代表沒有變慢：p99 有 5/6 輪變大。
-- 次要線索：驗證段 p50 多約 0.015 ms，6 輪同向。原因沒有隔離。
-- 冷啟動多遺失，與 verifier 就緒前刻意等 100 ms（P1-07）方向相符。這個原因只在 `c965a7e` 上證明過，這一版沒有重做隔離實驗。機器人啟動後應等 verifier 就緒再送命令。
+- NOT PROVEN 不代表沒有變慢：p99 有 5/6 輪變大。改以 30 對相鄰段落比較，只有 16 對變大，兩種看法都不足以判定。
+- 驗證段 p50 多約 0.015 ms（次要指標），6 輪同向。約一半來自 `c965a7e` 已有的檢查；`1ded93d` 新增的部分主要是驗章後再讀一次時鐘，約 0.012 ms，PROVEN。這是把驗章耗時算進時效的代價。
+- 冷啟動多遺失，有兩個原因，都是 PROVEN：verifier 就緒前刻意等 100 ms（P1-07）約多 8.6 筆；兩個節點啟動時新增的日誌使就緒晚約 11 ms，約多 1.5 筆。這兩個數字來自另一台主機的隔離實驗，不可與上表相加減。機器人啟動後應等 verifier 就緒再送命令。
 - 穩定期沒有遺失，也沒有非 OK 的結果。
 - 未執行：預設的 20 Hz、SROS2 開啟、跨主機、arm64。
 - 長尾的主因是送出端沒有等 DDS 配對就開始送：在第 3 階段的環境 PROVEN；README 舊數據（162.7 ms）是否同因：NOT PROVEN。
 
 先前 `c965a7e` 的 A/B（已反駁，未能推翻）結論相同：穩定期 NOT PROVEN，冷啟動多遺失 6.7 筆 PROVEN。兩次在不同時段量，**數字不可相減**，不能據此判斷哪一版較快。
 
-報告：[`1ded93d` 的 A/B](phase3-latency/AB-REPORT-1ded93d.md)、[長尾分析](phase3-latency/REPORT.md)、[修正前基準](phase3-latency/BASELINE.md)、[`c965a7e` 的 A/B](phase3-latency/AB-REPORT.md)與[反駁](phase3-ab-rebuttal/REPORT.md)。
+報告：[`1ded93d` 的 A/B](phase3-latency/AB-REPORT-1ded93d.md)、[長尾分析](phase3-latency/REPORT.md)、[修正前基準](phase3-latency/BASELINE.md)、[`c965a7e` 的 A/B](phase3-latency/AB-REPORT.md)與[反駁](phase3-ab-rebuttal/REPORT.md)、[`1ded93d` 的 A/B 反駁](phase3-ab2-rebuttal/REPORT.md)。
 重跑：`AFTER=91b753e bash review/phase3-latency/run_ab.sh`。
 
 ## 7. 報告與原始數據
@@ -146,6 +146,6 @@
 | 測試的查核 | [發現測試](phase2-audit/REPORT.md)、[fuzz](fuzz-audit/AUDIT.md)、[N-01](n01-rebuttal/REBUTTAL.md) | `…-xh905u` @ `4d65972`、`…-jkdtch` @ `7bd73af` |
 | 修復 | [計畫](fix-plan/PLAN.md)、[報告](fix-plan/FIX-REPORT.md) | `…-rnoc36` @ `9eae1b2` |
 | 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`）、`…-xh905u` @ `4d65972`（低度項 `575351a`） |
-| 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `859095e`、`…-h9snv0` @ `3e3c06c` |
+| 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `859095e`、`…-h9snv0` @ `3e3c06c`（`1ded93d` 的反駁 `77111ce`） |
 
 `…` 代表 `claude/project-thread`。全部分支都保留。
