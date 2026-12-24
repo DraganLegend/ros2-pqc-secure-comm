@@ -1,0 +1,3 @@
+正常 | 控制組：不改 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 一對多：命令輸出忽略 robot_id | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 一對多：事件輸出忽略 robot_id | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否

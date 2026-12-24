@@ -1,0 +1,32 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --hypothesis-seed=20261223 test_canonical_props.py -k reversible or refused
+...
+============================ Hypothesis Statistics =============================
+test_canonical_props.py::test_reversible:
+
+  - during generate phase (11.45 seconds):
+    - Typical runtimes: ~ 1-2 ms, of which ~ 1-2 ms in data generation
+    - 4000 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=4000
+
+
+test_canonical_props.py::test_out_of_range_integers_are_refused:
+
+  - during generate phase (2.90 seconds):
+    - Typical runtimes: ~ 1-2 ms, of which ~ 1ms in data generation
+    - 1000 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=1000
+
+
+test_canonical_props.py::test_unencodable_text_is_refused:
+
+  - during generate phase (2.75 seconds):
+    - Typical runtimes: ~ 1-2 ms, of which ~ 1ms in data generation
+    - 1000 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=1000
+
+
+3 passed, 8 deselected in 18.18s
+exit=0

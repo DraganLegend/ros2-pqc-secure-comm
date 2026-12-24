@@ -1,0 +1,787 @@
+$ ROS_DOMAIN_ID=2 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --hypothesis-seed=20261223 test_verifier_props.py
+[INFO] [1798087564.642059413] [ros2_pqc_verifier]: Trust store loaded.
+[WARN] [1798087564.642814891] [ros2_pqc_verifier]: /tmp/pqc_fuzz_8nvm_bre/trust_store.yaml has mode 0666, which gives other users access; remove 022.
+[WARN] [1798087564.643092247] [ros2_pqc_verifier]: /tmp/pqc_fuzz_8nvm_bre/0.pub has mode 0666, which gives other users access; remove 022.
+[WARN] [1798087564.643392055] [ros2_pqc_verifier]: /tmp/pqc_fuzz_8nvm_bre/1.pub has mode 0666, which gives other users access; remove 022.
+[ERROR] [1798087566.259894224] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 0.100 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+....[ERROR] [1798087588.887676140] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 0.100 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+..[ERROR] [1798087592.798918935] [ros2_pqc_verifier]: System clock stepped back by 10.000 s; rejecting commands signed before the step.
+[ERROR] [1798087592.803953293] [ros2_pqc_verifier]: System clock stepped back by 0.101 s; rejecting commands signed before the step.
+[ERROR] [1798087592.817730041] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.821965784] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.826129036] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.831678405] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.842831689] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.846730395] [ros2_pqc_verifier]: System clock stepped back by 5.856 s; rejecting commands signed before the step.
+[ERROR] [1798087592.852407890] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.856279877] [ros2_pqc_verifier]: System clock stepped back by 5.856 s; rejecting commands signed before the step.
+[ERROR] [1798087592.862038568] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.865202513] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087592.866994295] [ros2_pqc_verifier]: System clock stepped back by 5.856 s; rejecting commands signed before the step.
+[ERROR] [1798087592.872411082] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.874965876] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087592.877398498] [ros2_pqc_verifier]: System clock stepped back by 5.956 s; rejecting commands signed before the step.
+[ERROR] [1798087592.883354844] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.885441717] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087592.887888758] [ros2_pqc_verifier]: System clock stepped back by 5.956 s; rejecting commands signed before the step.
+[ERROR] [1798087592.893845062] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.895913056] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087592.898308484] [ros2_pqc_verifier]: System clock stepped back by 5.956 s; rejecting commands signed before the step.
+[ERROR] [1798087592.904153017] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.905513855] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.908166477] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087592.910307806] [ros2_pqc_verifier]: System clock stepped back by 5.856 s; rejecting commands signed before the step.
+[ERROR] [1798087592.917783015] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.921888780] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.925969712] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.929773438] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.933896719] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.934610003] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.938151722] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.938889369] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.943073121] [ros2_pqc_verifier]: System clock stepped back by 2.984 s; rejecting commands signed before the step.
+[ERROR] [1798087592.948550955] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087592.979881724] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087592.987851402] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087592.995882686] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087593.043132411] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.044564082] [ros2_pqc_verifier]: System clock stepped back by 2.670 s; rejecting commands signed before the step.
+[ERROR] [1798087593.052370658] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.053627554] [ros2_pqc_verifier]: System clock stepped back by 2.670 s; rejecting commands signed before the step.
+[ERROR] [1798087593.061251388] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.064634769] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.069857061] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.073755344] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.080441176] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.089141269] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.097627783] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.121312117] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.243583634] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.250904148] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.257581368] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.260141781] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.265347996] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.271340636] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.278013948] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.291954081] [ros2_pqc_verifier]: System clock stepped back by 0.102 s; rejecting commands signed before the step.
+[ERROR] [1798087593.296108832] [ros2_pqc_verifier]: System clock stepped back by 0.102 s; rejecting commands signed before the step.
+[ERROR] [1798087593.300545032] [ros2_pqc_verifier]: System clock stepped back by 0.102 s; rejecting commands signed before the step.
+[ERROR] [1798087593.305854863] [ros2_pqc_verifier]: System clock stepped back by 0.102 s; rejecting commands signed before the step.
+[ERROR] [1798087593.377921557] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.380880860] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.383697129] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.386399989] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.390677651] [ros2_pqc_verifier]: System clock stepped back by 9.281 s; rejecting commands signed before the step.
+[ERROR] [1798087593.400980272] [ros2_pqc_verifier]: System clock stepped back by 9.281 s; rejecting commands signed before the step.
+[ERROR] [1798087593.411257328] [ros2_pqc_verifier]: System clock stepped back by 9.281 s; rejecting commands signed before the step.
+[ERROR] [1798087593.455201029] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.458414458] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.463112702] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.466220953] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.469827146] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.473008049] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.564393998] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.573077251] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087593.583019740] [ros2_pqc_verifier]: System clock stepped back by 0.162 s; rejecting commands signed before the step.
+[ERROR] [1798087593.588314567] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.596731371] [ros2_pqc_verifier]: System clock stepped back by 0.162 s; rejecting commands signed before the step.
+[ERROR] [1798087593.608960793] [ros2_pqc_verifier]: System clock stepped back by 0.162 s; rejecting commands signed before the step.
+[ERROR] [1798087593.621366954] [ros2_pqc_verifier]: System clock stepped back by 0.162 s; rejecting commands signed before the step.
+[ERROR] [1798087593.633052674] [ros2_pqc_verifier]: System clock stepped back by 0.161 s; rejecting commands signed before the step.
+[ERROR] [1798087593.636062011] [ros2_pqc_verifier]: System clock stepped back by 0.162 s; rejecting commands signed before the step.
+[ERROR] [1798087593.646122920] [ros2_pqc_verifier]: System clock stepped back by 0.124 s; rejecting commands signed before the step.
+[ERROR] [1798087593.648626021] [ros2_pqc_verifier]: System clock stepped back by 0.162 s; rejecting commands signed before the step.
+[ERROR] [1798087593.659557913] [ros2_pqc_verifier]: System clock stepped back by 0.124 s; rejecting commands signed before the step.
+[ERROR] [1798087593.661928509] [ros2_pqc_verifier]: System clock stepped back by 0.162 s; rejecting commands signed before the step.
+[ERROR] [1798087593.665530591] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.819370993] [ros2_pqc_verifier]: System clock stepped back by 6.297 s; rejecting commands signed before the step.
+[ERROR] [1798087593.838053307] [ros2_pqc_verifier]: System clock stepped back by 0.131 s; rejecting commands signed before the step.
+[ERROR] [1798087593.847936182] [ros2_pqc_verifier]: System clock stepped back by 0.131 s; rejecting commands signed before the step.
+[ERROR] [1798087593.858011200] [ros2_pqc_verifier]: System clock stepped back by 0.127 s; rejecting commands signed before the step.
+[ERROR] [1798087593.867708271] [ros2_pqc_verifier]: System clock stepped back by 0.127 s; rejecting commands signed before the step.
+[ERROR] [1798087593.870260821] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.878956707] [ros2_pqc_verifier]: System clock stepped back by 0.122 s; rejecting commands signed before the step.
+[ERROR] [1798087593.881769164] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.889224968] [ros2_pqc_verifier]: System clock stepped back by 0.127 s; rejecting commands signed before the step.
+[ERROR] [1798087593.891636401] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.900664165] [ros2_pqc_verifier]: System clock stepped back by 0.127 s; rejecting commands signed before the step.
+[ERROR] [1798087593.903043598] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087593.910581106] [ros2_pqc_verifier]: System clock stepped back by 0.165 s; rejecting commands signed before the step.
+[ERROR] [1798087593.912210027] [ros2_pqc_verifier]: System clock stepped back by 1.678 s; rejecting commands signed before the step.
+[ERROR] [1798087593.915518631] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.917177309] [ros2_pqc_verifier]: System clock stepped back by 1.678 s; rejecting commands signed before the step.
+[ERROR] [1798087593.920158616] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.921262171] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.922048079] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.925230417] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.926371002] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.927287017] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.930154772] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.931257295] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.932116755] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.935431163] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.936587455] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087593.937355571] [ros2_pqc_verifier]: System clock stepped back by 1.657 s; rejecting commands signed before the step.
+[ERROR] [1798087594.176500611] [ros2_pqc_verifier]: System clock stepped back by 0.157 s; rejecting commands signed before the step.
+[ERROR] [1798087594.179838689] [ros2_pqc_verifier]: System clock stepped back by 0.157 s; rejecting commands signed before the step.
+[ERROR] [1798087594.185221883] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.189341915] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.207797327] [ros2_pqc_verifier]: System clock stepped back by 0.101 s; rejecting commands signed before the step.
+[ERROR] [1798087594.215924348] [ros2_pqc_verifier]: System clock stepped back by 0.101 s; rejecting commands signed before the step.
+[ERROR] [1798087594.224021779] [ros2_pqc_verifier]: System clock stepped back by 0.101 s; rejecting commands signed before the step.
+[ERROR] [1798087594.324321333] [ros2_pqc_verifier]: System clock stepped back by 0.103 s; rejecting commands signed before the step.
+[ERROR] [1798087594.433873021] [ros2_pqc_verifier]: System clock stepped back by 0.187 s; rejecting commands signed before the step.
+[ERROR] [1798087594.446673587] [ros2_pqc_verifier]: System clock stepped back by 0.187 s; rejecting commands signed before the step.
+[ERROR] [1798087594.459381540] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.468444542] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.475682925] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.477179753] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087594.483144574] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.484296490] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087594.490072772] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.491211908] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087594.495682588] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087594.496957823] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.497892425] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087594.503324801] [ros2_pqc_verifier]: System clock stepped back by 3.000 s; rejecting commands signed before the step.
+[ERROR] [1798087594.504722293] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.566030338] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.568642173] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.631632777] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.634371685] [ros2_pqc_verifier]: System clock stepped back by 0.108 s; rejecting commands signed before the step.
+[ERROR] [1798087594.640701509] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.643372883] [ros2_pqc_verifier]: System clock stepped back by 0.108 s; rejecting commands signed before the step.
+[ERROR] [1798087594.649689522] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.657696620] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.664913086] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.672290818] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.686069532] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.687676125] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.693608545] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.695378283] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.702034623] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.703649745] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.709571955] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.711236454] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.717957401] [ros2_pqc_verifier]: System clock stepped back by 0.199 s; rejecting commands signed before the step.
+[ERROR] [1798087594.726150415] [ros2_pqc_verifier]: System clock stepped back by 0.190 s; rejecting commands signed before the step.
+[ERROR] [1798087594.733427812] [ros2_pqc_verifier]: System clock stepped back by 0.190 s; rejecting commands signed before the step.
+[ERROR] [1798087594.752566584] [ros2_pqc_verifier]: System clock stepped back by 0.190 s; rejecting commands signed before the step.
+[ERROR] [1798087594.763131383] [ros2_pqc_verifier]: System clock stepped back by 0.190 s; rejecting commands signed before the step.
+[ERROR] [1798087594.773540607] [ros2_pqc_verifier]: System clock stepped back by 0.190 s; rejecting commands signed before the step.
+[ERROR] [1798087594.785717499] [ros2_pqc_verifier]: System clock stepped back by 0.190 s; rejecting commands signed before the step.
+[ERROR] [1798087594.794533589] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.804334205] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.808050312] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087594.819927056] [ros2_pqc_verifier]: System clock stepped back by 0.125 s; rejecting commands signed before the step.
+[ERROR] [1798087594.828918438] [ros2_pqc_verifier]: System clock stepped back by 0.125 s; rejecting commands signed before the step.
+[ERROR] [1798087594.837736697] [ros2_pqc_verifier]: System clock stepped back by 0.125 s; rejecting commands signed before the step.
+[ERROR] [1798087594.846792776] [ros2_pqc_verifier]: System clock stepped back by 0.125 s; rejecting commands signed before the step.
+[ERROR] [1798087594.855144079] [ros2_pqc_verifier]: System clock stepped back by 0.125 s; rejecting commands signed before the step.
+[ERROR] [1798087594.863812887] [ros2_pqc_verifier]: System clock stepped back by 0.125 s; rejecting commands signed before the step.
+[ERROR] [1798087594.902642221] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.904574930] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.911876780] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.913754887] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.920798962] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.922700144] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.926124662] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.928018075] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.932974436] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.934810776] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.938655123] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.940430374] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.944699148] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.946958781] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.951634357] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.961288499] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.973736031] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.986088509] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087594.995669093] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.004255440] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.013328062] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.071490637] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.087546866] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.095598553] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.103872610] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.168675452] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087595.172377526] [ros2_pqc_verifier]: System clock stepped back by 0.200 s; rejecting commands signed before the step.
+[ERROR] [1798087595.232076309] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.237323029] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.238669751] [ros2_pqc_verifier]: System clock stepped back by 0.218 s; rejecting commands signed before the step.
+[ERROR] [1798087595.242563186] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.243795238] [ros2_pqc_verifier]: System clock stepped back by 0.318 s; rejecting commands signed before the step.
+[ERROR] [1798087595.247845004] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087595.249578973] [ros2_pqc_verifier]: System clock stepped back by 0.318 s; rejecting commands signed before the step.
+[ERROR] [1798087595.253785101] [ros2_pqc_verifier]: System clock stepped back by 0.318 s; rejecting commands signed before the step.
+[ERROR] [1798087595.255392194] [ros2_pqc_verifier]: System clock stepped back by 0.318 s; rejecting commands signed before the step.
+[ERROR] [1798087595.259879023] [ros2_pqc_verifier]: System clock stepped back by 0.318 s; rejecting commands signed before the step.
+[ERROR] [1798087595.261058810] [ros2_pqc_verifier]: System clock stepped back by 0.218 s; rejecting commands signed before the step.
+[ERROR] [1798087595.264933177] [ros2_pqc_verifier]: System clock stepped back by 0.318 s; rejecting commands signed before the step.
+[ERROR] [1798087595.265702323] [ros2_pqc_verifier]: System clock stepped back by 0.218 s; rejecting commands signed before the step.
+[ERROR] [1798087595.266532078] [ros2_pqc_verifier]: System clock stepped back by 0.218 s; rejecting commands signed before the step.
+..[ERROR] [1798087596.195921100] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.198021854] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.200066079] [ros2_pqc_verifier]: System clock stepped back by 0.146 s; rejecting commands signed before the step.
+[ERROR] [1798087596.202027230] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.204398666] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.206152233] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.208116062] [ros2_pqc_verifier]: System clock stepped back by 0.344 s; rejecting commands signed before the step.
+[ERROR] [1798087596.210028711] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.212081650] [ros2_pqc_verifier]: System clock stepped back by 84.801 s; rejecting commands signed before the step.
+[ERROR] [1798087596.214200038] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.216188443] [ros2_pqc_verifier]: System clock stepped back by 0.107 s; rejecting commands signed before the step.
+[ERROR] [1798087596.218229872] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.220196815] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.222092759] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.224061911] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.225899139] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.228000644] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.229893410] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.232184534] [ros2_pqc_verifier]: System clock stepped back by 0.518 s; rejecting commands signed before the step.
+[ERROR] [1798087596.234188278] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.235919295] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.237688384] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.239498557] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.241294132] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.243041729] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.244976137] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.247039670] [ros2_pqc_verifier]: System clock stepped back by 1.577 s; rejecting commands signed before the step.
+[ERROR] [1798087596.249113209] [ros2_pqc_verifier]: System clock stepped back by 1.577 s; rejecting commands signed before the step.
+[ERROR] [1798087596.251168433] [ros2_pqc_verifier]: System clock stepped back by 1.577 s; rejecting commands signed before the step.
+[ERROR] [1798087596.253220518] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.255097885] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.256905548] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.259724109] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.261801175] [ros2_pqc_verifier]: System clock stepped back by 1.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.263768107] [ros2_pqc_verifier]: System clock stepped back by 1.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.265731674] [ros2_pqc_verifier]: System clock stepped back by 1.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.267735730] [ros2_pqc_verifier]: System clock stepped back by 1.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.270107202] [ros2_pqc_verifier]: System clock stepped back by 1.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.272207004] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.274266444] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.276363015] [ros2_pqc_verifier]: System clock stepped back by 87.078 s; rejecting commands signed before the step.
+[ERROR] [1798087596.278246350] [ros2_pqc_verifier]: System clock stepped back by 87.078 s; rejecting commands signed before the step.
+[ERROR] [1798087596.280205390] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.282095657] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.284439441] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.286214287] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.287977737] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.290017756] [ros2_pqc_verifier]: System clock stepped back by 0.102 s; rejecting commands signed before the step.
+[ERROR] [1798087596.292000016] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.293857122] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.296301587] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.298330237] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.300836888] [ros2_pqc_verifier]: System clock stepped back by 0.131 s; rejecting commands signed before the step.
+[ERROR] [1798087596.302769898] [ros2_pqc_verifier]: System clock stepped back by 0.131 s; rejecting commands signed before the step.
+[ERROR] [1798087596.304744216] [ros2_pqc_verifier]: System clock stepped back by 0.131 s; rejecting commands signed before the step.
+[ERROR] [1798087596.306934223] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.309443490] [ros2_pqc_verifier]: System clock stepped back by 5.641 s; rejecting commands signed before the step.
+[ERROR] [1798087596.311444693] [ros2_pqc_verifier]: System clock stepped back by 5.641 s; rejecting commands signed before the step.
+[ERROR] [1798087596.313402263] [ros2_pqc_verifier]: System clock stepped back by 5.641 s; rejecting commands signed before the step.
+[ERROR] [1798087596.315356426] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.317362651] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.319644808] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.322325368] [ros2_pqc_verifier]: System clock stepped back by 100.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.324345664] [ros2_pqc_verifier]: System clock stepped back by 100.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.327505237] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.330690546] [ros2_pqc_verifier]: System clock stepped back by 0.105 s; rejecting commands signed before the step.
+[ERROR] [1798087596.332716809] [ros2_pqc_verifier]: System clock stepped back by 0.105 s; rejecting commands signed before the step.
+[ERROR] [1798087596.334885285] [ros2_pqc_verifier]: System clock stepped back by 0.105 s; rejecting commands signed before the step.
+[ERROR] [1798087596.336884181] [ros2_pqc_verifier]: System clock stepped back by 0.105 s; rejecting commands signed before the step.
+[ERROR] [1798087596.338978752] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.340673540] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.342694374] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.344667735] [ros2_pqc_verifier]: System clock stepped back by 3.805 s; rejecting commands signed before the step.
+[ERROR] [1798087596.346705942] [ros2_pqc_verifier]: System clock stepped back by 3.805 s; rejecting commands signed before the step.
+[ERROR] [1798087596.348960240] [ros2_pqc_verifier]: System clock stepped back by 3.805 s; rejecting commands signed before the step.
+[ERROR] [1798087596.351228089] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.354002732] [ros2_pqc_verifier]: System clock stepped back by 3.289 s; rejecting commands signed before the step.
+[ERROR] [1798087596.356007471] [ros2_pqc_verifier]: System clock stepped back by 3.289 s; rejecting commands signed before the step.
+[ERROR] [1798087596.357984941] [ros2_pqc_verifier]: System clock stepped back by 3.289 s; rejecting commands signed before the step.
+[ERROR] [1798087596.360303820] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.362782072] [ros2_pqc_verifier]: System clock stepped back by 0.144 s; rejecting commands signed before the step.
+[ERROR] [1798087596.364876733] [ros2_pqc_verifier]: System clock stepped back by 0.144 s; rejecting commands signed before the step.
+[ERROR] [1798087596.366954918] [ros2_pqc_verifier]: System clock stepped back by 0.144 s; rejecting commands signed before the step.
+[ERROR] [1798087596.369007718] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.371102677] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.373265387] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.375649261] [ros2_pqc_verifier]: System clock stepped back by 1.061 s; rejecting commands signed before the step.
+[ERROR] [1798087596.377600484] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.379337923] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.381086426] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.383067159] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.384879093] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.386700194] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.388819142] [ros2_pqc_verifier]: System clock stepped back by 0.861 s; rejecting commands signed before the step.
+[ERROR] [1798087596.390794008] [ros2_pqc_verifier]: System clock stepped back by 0.861 s; rejecting commands signed before the step.
+[ERROR] [1798087596.392754212] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.394670266] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.396754707] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.398828862] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.400606092] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.402518293] [ros2_pqc_verifier]: System clock stepped back by 24.553 s; rejecting commands signed before the step.
+[ERROR] [1798087596.404428250] [ros2_pqc_verifier]: System clock stepped back by 24.553 s; rejecting commands signed before the step.
+[ERROR] [1798087596.406375310] [ros2_pqc_verifier]: System clock stepped back by 24.553 s; rejecting commands signed before the step.
+[ERROR] [1798087596.408561309] [ros2_pqc_verifier]: System clock stepped back by 24.553 s; rejecting commands signed before the step.
+[ERROR] [1798087596.411041269] [ros2_pqc_verifier]: System clock stepped back by 0.748 s; rejecting commands signed before the step.
+[ERROR] [1798087596.412935666] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.414889510] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.416640729] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.418375821] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.421790646] [ros2_pqc_verifier]: System clock stepped back by 1.446 s; rejecting commands signed before the step.
+[ERROR] [1798087596.423873428] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.425655100] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.427366494] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.429210043] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.431522552] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.434019691] [ros2_pqc_verifier]: System clock stepped back by 0.169 s; rejecting commands signed before the step.
+[ERROR] [1798087596.436023118] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.437842869] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.439754909] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.441640875] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.443936288] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.446687246] [ros2_pqc_verifier]: System clock stepped back by 16.668 s; rejecting commands signed before the step.
+[ERROR] [1798087596.448651060] [ros2_pqc_verifier]: System clock stepped back by 16.668 s; rejecting commands signed before the step.
+[ERROR] [1798087596.450673157] [ros2_pqc_verifier]: System clock stepped back by 16.668 s; rejecting commands signed before the step.
+[ERROR] [1798087596.452758171] [ros2_pqc_verifier]: System clock stepped back by 16.668 s; rejecting commands signed before the step.
+[ERROR] [1798087596.455261199] [ros2_pqc_verifier]: System clock stepped back by 16.668 s; rejecting commands signed before the step.
+[ERROR] [1798087596.457868722] [ros2_pqc_verifier]: System clock stepped back by 16.668 s; rejecting commands signed before the step.
+[ERROR] [1798087596.460381185] [ros2_pqc_verifier]: System clock stepped back by 32.959 s; rejecting commands signed before the step.
+[ERROR] [1798087596.462322054] [ros2_pqc_verifier]: System clock stepped back by 32.959 s; rejecting commands signed before the step.
+[ERROR] [1798087596.464324589] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.466290797] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.468184038] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.471883858] [ros2_pqc_verifier]: System clock stepped back by 0.136 s; rejecting commands signed before the step.
+[ERROR] [1798087596.473860086] [ros2_pqc_verifier]: System clock stepped back by 0.136 s; rejecting commands signed before the step.
+[ERROR] [1798087596.475975695] [ros2_pqc_verifier]: System clock stepped back by 0.136 s; rejecting commands signed before the step.
+[ERROR] [1798087596.477911864] [ros2_pqc_verifier]: System clock stepped back by 0.136 s; rejecting commands signed before the step.
+[ERROR] [1798087596.479844264] [ros2_pqc_verifier]: System clock stepped back by 0.136 s; rejecting commands signed before the step.
+[ERROR] [1798087596.481846188] [ros2_pqc_verifier]: System clock stepped back by 0.136 s; rejecting commands signed before the step.
+[ERROR] [1798087596.484265082] [ros2_pqc_verifier]: System clock stepped back by 0.136 s; rejecting commands signed before the step.
+[ERROR] [1798087596.486294263] [ros2_pqc_verifier]: System clock stepped back by 100.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.488324918] [ros2_pqc_verifier]: System clock stepped back by 100.000 s; rejecting commands signed before the step.
+[ERROR] [1798087596.490352536] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.492393563] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.495681301] [ros2_pqc_verifier]: System clock stepped back by 34.435 s; rejecting commands signed before the step.
+[ERROR] [1798087596.497665882] [ros2_pqc_verifier]: System clock stepped back by 34.435 s; rejecting commands signed before the step.
+[ERROR] [1798087596.499655930] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.501511593] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.503561335] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.505579384] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.507640685] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.509818899] [ros2_pqc_verifier]: System clock stepped back by 0.223 s; rejecting commands signed before the step.
+[ERROR] [1798087596.511860040] [ros2_pqc_verifier]: System clock stepped back by 0.223 s; rejecting commands signed before the step.
+[ERROR] [1798087596.514118888] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.515929001] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.517838873] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.519702369] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.522565510] [ros2_pqc_verifier]: System clock stepped back by 2.424 s; rejecting commands signed before the step.
+[ERROR] [1798087596.524609080] [ros2_pqc_verifier]: System clock stepped back by 2.424 s; rejecting commands signed before the step.
+[ERROR] [1798087596.526599807] [ros2_pqc_verifier]: System clock stepped back by 2.424 s; rejecting commands signed before the step.
+[ERROR] [1798087596.528596135] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.530399273] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.532274898] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.534377154] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.536306631] [ros2_pqc_verifier]: System clock stepped back by 0.205 s; rejecting commands signed before the step.
+[ERROR] [1798087596.538572984] [ros2_pqc_verifier]: System clock stepped back by 0.205 s; rejecting commands signed before the step.
+[ERROR] [1798087596.540622713] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.542768007] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.544541666] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.546437889] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.548963167] [ros2_pqc_verifier]: System clock stepped back by 0.128 s; rejecting commands signed before the step.
+[ERROR] [1798087596.551125264] [ros2_pqc_verifier]: System clock stepped back by 0.128 s; rejecting commands signed before the step.
+[ERROR] [1798087596.552873412] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.554692680] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.556360642] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.558731022] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.560973129] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.562866402] [ros2_pqc_verifier]: System clock stepped back by 2.147 s; rejecting commands signed before the step.
+[ERROR] [1798087596.564965447] [ros2_pqc_verifier]: System clock stepped back by 2.147 s; rejecting commands signed before the step.
+[ERROR] [1798087596.566881725] [ros2_pqc_verifier]: System clock stepped back by 2.147 s; rejecting commands signed before the step.
+[ERROR] [1798087596.568870461] [ros2_pqc_verifier]: System clock stepped back by 2.147 s; rejecting commands signed before the step.
+[ERROR] [1798087596.571063308] [ros2_pqc_verifier]: System clock stepped back by 2.147 s; rejecting commands signed before the step.
+[ERROR] [1798087596.573005028] [ros2_pqc_verifier]: System clock stepped back by 2.147 s; rejecting commands signed before the step.
+[ERROR] [1798087596.575878032] [ros2_pqc_verifier]: System clock stepped back by 1.932 s; rejecting commands signed before the step.
+[ERROR] [1798087596.577840660] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.579604855] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.581394299] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.583161723] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.584982918] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.587134941] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.589107953] [ros2_pqc_verifier]: System clock stepped back by 0.219 s; rejecting commands signed before the step.
+[ERROR] [1798087596.591157178] [ros2_pqc_verifier]: System clock stepped back by 0.219 s; rejecting commands signed before the step.
+[ERROR] [1798087596.593897867] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.595954761] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.597897995] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.601061171] [ros2_pqc_verifier]: System clock stepped back by 4.295 s; rejecting commands signed before the step.
+[ERROR] [1798087596.603063176] [ros2_pqc_verifier]: System clock stepped back by 4.295 s; rejecting commands signed before the step.
+[ERROR] [1798087596.605002431] [ros2_pqc_verifier]: System clock stepped back by 4.295 s; rejecting commands signed before the step.
+[ERROR] [1798087596.606956883] [ros2_pqc_verifier]: System clock stepped back by 4.295 s; rejecting commands signed before the step.
+[ERROR] [1798087596.609024804] [ros2_pqc_verifier]: System clock stepped back by 4.295 s; rejecting commands signed before the step.
+[ERROR] [1798087596.610964650] [ros2_pqc_verifier]: System clock stepped back by 4.295 s; rejecting commands signed before the step.
+[ERROR] [1798087596.613846372] [ros2_pqc_verifier]: System clock stepped back by 1.159 s; rejecting commands signed before the step.
+[ERROR] [1798087596.615942059] [ros2_pqc_verifier]: System clock stepped back by 1.159 s; rejecting commands signed before the step.
+[ERROR] [1798087596.617902013] [ros2_pqc_verifier]: System clock stepped back by 1.159 s; rejecting commands signed before the step.
+[ERROR] [1798087596.619942662] [ros2_pqc_verifier]: System clock stepped back by 1.159 s; rejecting commands signed before the step.
+[ERROR] [1798087596.622316614] [ros2_pqc_verifier]: System clock stepped back by 0.406 s; rejecting commands signed before the step.
+[ERROR] [1798087596.624256667] [ros2_pqc_verifier]: System clock stepped back by 0.406 s; rejecting commands signed before the step.
+[ERROR] [1798087596.626185621] [ros2_pqc_verifier]: System clock stepped back by 0.406 s; rejecting commands signed before the step.
+[ERROR] [1798087596.628231323] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.631004847] [ros2_pqc_verifier]: System clock stepped back by 0.406 s; rejecting commands signed before the step.
+[ERROR] [1798087596.633014426] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.634913302] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.636709710] [ros2_pqc_verifier]: System clock stepped back by 5.650 s; rejecting commands signed before the step.
+[ERROR] [1798087596.638668313] [ros2_pqc_verifier]: System clock stepped back by 5.650 s; rejecting commands signed before the step.
+[ERROR] [1798087596.640637588] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.642546809] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.644712210] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.646421975] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.648298737] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.650076610] [ros2_pqc_verifier]: System clock stepped back by 0.867 s; rejecting commands signed before the step.
+[ERROR] [1798087596.652031035] [ros2_pqc_verifier]: System clock stepped back by 0.867 s; rejecting commands signed before the step.
+[ERROR] [1798087596.654040621] [ros2_pqc_verifier]: System clock stepped back by 0.867 s; rejecting commands signed before the step.
+[ERROR] [1798087596.655976552] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.658087375] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.659863634] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.661726121] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.663558034] [ros2_pqc_verifier]: System clock stepped back by 0.275 s; rejecting commands signed before the step.
+[ERROR] [1798087596.665630169] [ros2_pqc_verifier]: System clock stepped back by 0.275 s; rejecting commands signed before the step.
+[ERROR] [1798087596.667585832] [ros2_pqc_verifier]: System clock stepped back by 0.275 s; rejecting commands signed before the step.
+[ERROR] [1798087596.669519263] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.671647450] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.673871368] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.676607259] [ros2_pqc_verifier]: System clock stepped back by 0.355 s; rejecting commands signed before the step.
+[ERROR] [1798087596.678630354] [ros2_pqc_verifier]: System clock stepped back by 0.355 s; rejecting commands signed before the step.
+[ERROR] [1798087596.680626466] [ros2_pqc_verifier]: System clock stepped back by 0.355 s; rejecting commands signed before the step.
+[ERROR] [1798087596.682600638] [ros2_pqc_verifier]: System clock stepped back by 0.355 s; rejecting commands signed before the step.
+[ERROR] [1798087596.684620760] [ros2_pqc_verifier]: System clock stepped back by 0.355 s; rejecting commands signed before the step.
+[ERROR] [1798087596.686891634] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.688811524] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.690611341] [ros2_pqc_verifier]: System clock stepped back by 0.346 s; rejecting commands signed before the step.
+[ERROR] [1798087596.692553830] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.694280521] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.695857651] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.697867465] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.700504935] [ros2_pqc_verifier]: System clock stepped back by 0.218 s; rejecting commands signed before the step.
+[ERROR] [1798087596.702443912] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.704296295] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.706406726] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.708233610] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.710017730] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.711824785] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.714035982] [ros2_pqc_verifier]: System clock stepped back by 0.878 s; rejecting commands signed before the step.
+[ERROR] [1798087596.716015563] [ros2_pqc_verifier]: System clock stepped back by 0.878 s; rejecting commands signed before the step.
+[ERROR] [1798087596.717993376] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.719796717] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.721794474] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.724019240] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.726147668] [ros2_pqc_verifier]: System clock stepped back by 3.075 s; rejecting commands signed before the step.
+[ERROR] [1798087596.728374999] [ros2_pqc_verifier]: System clock stepped back by 3.075 s; rejecting commands signed before the step.
+[ERROR] [1798087596.730318554] [ros2_pqc_verifier]: System clock stepped back by 3.075 s; rejecting commands signed before the step.
+[ERROR] [1798087596.732401447] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.734173720] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.736790236] [ros2_pqc_verifier]: System clock stepped back by 0.961 s; rejecting commands signed before the step.
+[ERROR] [1798087596.739108240] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.740932696] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.742892403] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.745711208] [ros2_pqc_verifier]: System clock stepped back by 13.879 s; rejecting commands signed before the step.
+[ERROR] [1798087596.747744890] [ros2_pqc_verifier]: System clock stepped back by 13.879 s; rejecting commands signed before the step.
+[ERROR] [1798087596.749760605] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.751773166] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.753828730] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.755639902] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.757766170] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.759612423] [ros2_pqc_verifier]: System clock stepped back by 7.455 s; rejecting commands signed before the step.
+[ERROR] [1798087596.761557315] [ros2_pqc_verifier]: System clock stepped back by 7.455 s; rejecting commands signed before the step.
+[ERROR] [1798087596.763794920] [ros2_pqc_verifier]: System clock stepped back by 7.455 s; rejecting commands signed before the step.
+[ERROR] [1798087596.765832765] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.767865436] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.770183517] [ros2_pqc_verifier]: System clock stepped back by 5.746 s; rejecting commands signed before the step.
+[ERROR] [1798087596.772289473] [ros2_pqc_verifier]: System clock stepped back by 5.746 s; rejecting commands signed before the step.
+[ERROR] [1798087596.774253697] [ros2_pqc_verifier]: System clock stepped back by 5.746 s; rejecting commands signed before the step.
+[ERROR] [1798087596.776252997] [ros2_pqc_verifier]: System clock stepped back by 5.746 s; rejecting commands signed before the step.
+[ERROR] [1798087596.779024504] [ros2_pqc_verifier]: System clock stepped back by 2.202 s; rejecting commands signed before the step.
+[ERROR] [1798087596.780960162] [ros2_pqc_verifier]: System clock stepped back by 2.202 s; rejecting commands signed before the step.
+[ERROR] [1798087596.782937787] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.784670727] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.786362367] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.788372859] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.792325014] [ros2_pqc_verifier]: System clock stepped back by 1.691 s; rejecting commands signed before the step.
+[ERROR] [1798087596.794288263] [ros2_pqc_verifier]: System clock stepped back by 1.691 s; rejecting commands signed before the step.
+[ERROR] [1798087596.796299120] [ros2_pqc_verifier]: System clock stepped back by 1.691 s; rejecting commands signed before the step.
+[ERROR] [1798087596.798238858] [ros2_pqc_verifier]: System clock stepped back by 1.691 s; rejecting commands signed before the step.
+[ERROR] [1798087596.800186914] [ros2_pqc_verifier]: System clock stepped back by 1.691 s; rejecting commands signed before the step.
+[ERROR] [1798087596.802195334] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.804240277] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.806090580] [ros2_pqc_verifier]: System clock stepped back by 0.114 s; rejecting commands signed before the step.
+[ERROR] [1798087596.808138034] [ros2_pqc_verifier]: System clock stepped back by 0.114 s; rejecting commands signed before the step.
+[ERROR] [1798087596.810104628] [ros2_pqc_verifier]: System clock stepped back by 0.114 s; rejecting commands signed before the step.
+[ERROR] [1798087596.812086574] [ros2_pqc_verifier]: System clock stepped back by 0.114 s; rejecting commands signed before the step.
+[ERROR] [1798087596.814673940] [ros2_pqc_verifier]: System clock stepped back by 53.479 s; rejecting commands signed before the step.
+[ERROR] [1798087596.816710553] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.818847897] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.820629360] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.822363521] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.825062544] [ros2_pqc_verifier]: System clock stepped back by 0.864 s; rejecting commands signed before the step.
+[ERROR] [1798087596.827088225] [ros2_pqc_verifier]: System clock stepped back by 0.864 s; rejecting commands signed before the step.
+[ERROR] [1798087596.828979297] [ros2_pqc_verifier]: System clock stepped back by 0.864 s; rejecting commands signed before the step.
+[ERROR] [1798087596.830957319] [ros2_pqc_verifier]: System clock stepped back by 0.864 s; rejecting commands signed before the step.
+[ERROR] [1798087596.833173702] [ros2_pqc_verifier]: System clock stepped back by 0.864 s; rejecting commands signed before the step.
+[ERROR] [1798087596.835154889] [ros2_pqc_verifier]: System clock stepped back by 0.864 s; rejecting commands signed before the step.
+[ERROR] [1798087596.838239372] [ros2_pqc_verifier]: System clock stepped back by 0.716 s; rejecting commands signed before the step.
+[ERROR] [1798087596.840349885] [ros2_pqc_verifier]: System clock stepped back by 0.716 s; rejecting commands signed before the step.
+[ERROR] [1798087596.842377896] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.844379727] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.846186034] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.848136967] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.850071971] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.851876531] [ros2_pqc_verifier]: System clock stepped back by 7.517 s; rejecting commands signed before the step.
+[ERROR] [1798087596.853833927] [ros2_pqc_verifier]: System clock stepped back by 7.517 s; rejecting commands signed before the step.
+[ERROR] [1798087596.855906909] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.857918628] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.860508877] [ros2_pqc_verifier]: System clock stepped back by 0.910 s; rejecting commands signed before the step.
+[ERROR] [1798087596.862572960] [ros2_pqc_verifier]: System clock stepped back by 0.910 s; rejecting commands signed before the step.
+[ERROR] [1798087596.864554903] [ros2_pqc_verifier]: System clock stepped back by 0.910 s; rejecting commands signed before the step.
+[ERROR] [1798087596.866589984] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.868248916] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.870908102] [ros2_pqc_verifier]: System clock stepped back by 3.028 s; rejecting commands signed before the step.
+[ERROR] [1798087596.872915667] [ros2_pqc_verifier]: System clock stepped back by 3.028 s; rejecting commands signed before the step.
+[ERROR] [1798087596.874853081] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.876658296] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.878375247] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.880383914] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.883205097] [ros2_pqc_verifier]: System clock stepped back by 2.153 s; rejecting commands signed before the step.
+[ERROR] [1798087596.885150655] [ros2_pqc_verifier]: System clock stepped back by 2.153 s; rejecting commands signed before the step.
+[ERROR] [1798087596.887171611] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.889153203] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.892213545] [ros2_pqc_verifier]: System clock stepped back by 2.220 s; rejecting commands signed before the step.
+[ERROR] [1798087596.894404144] [ros2_pqc_verifier]: System clock stepped back by 2.220 s; rejecting commands signed before the step.
+[ERROR] [1798087596.896443787] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.898154892] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.899941852] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.901789563] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.903839797] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.906025904] [ros2_pqc_verifier]: System clock stepped back by 27.442 s; rejecting commands signed before the step.
+[ERROR] [1798087596.908148269] [ros2_pqc_verifier]: System clock stepped back by 27.442 s; rejecting commands signed before the step.
+[ERROR] [1798087596.910313821] [ros2_pqc_verifier]: System clock stepped back by 27.442 s; rejecting commands signed before the step.
+[ERROR] [1798087596.912314938] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.914077113] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.916283941] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.919211530] [ros2_pqc_verifier]: System clock stepped back by 27.490 s; rejecting commands signed before the step.
+[ERROR] [1798087596.921139790] [ros2_pqc_verifier]: System clock stepped back by 27.490 s; rejecting commands signed before the step.
+[ERROR] [1798087596.923168137] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.925062104] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.926815879] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.928563150] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.930222978] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.932022768] [ros2_pqc_verifier]: System clock stepped back by 0.123 s; rejecting commands signed before the step.
+[ERROR] [1798087596.934029609] [ros2_pqc_verifier]: System clock stepped back by 0.123 s; rejecting commands signed before the step.
+[ERROR] [1798087596.936160038] [ros2_pqc_verifier]: System clock stepped back by 0.123 s; rejecting commands signed before the step.
+[ERROR] [1798087596.938121187] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.940416987] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.942961857] [ros2_pqc_verifier]: System clock stepped back by 15.333 s; rejecting commands signed before the step.
+[ERROR] [1798087596.944936663] [ros2_pqc_verifier]: System clock stepped back by 15.333 s; rejecting commands signed before the step.
+[ERROR] [1798087596.946912999] [ros2_pqc_verifier]: System clock stepped back by 15.333 s; rejecting commands signed before the step.
+[ERROR] [1798087596.948930523] [ros2_pqc_verifier]: System clock stepped back by 15.333 s; rejecting commands signed before the step.
+[ERROR] [1798087596.951067240] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.954881099] [ros2_pqc_verifier]: System clock stepped back by 0.661 s; rejecting commands signed before the step.
+[ERROR] [1798087596.956838954] [ros2_pqc_verifier]: System clock stepped back by 0.661 s; rejecting commands signed before the step.
+[ERROR] [1798087596.958876975] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.960652905] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.962700697] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.965307200] [ros2_pqc_verifier]: System clock stepped back by 1.436 s; rejecting commands signed before the step.
+[ERROR] [1798087596.967572504] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.969531697] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.971388046] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.973123949] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.975239193] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.977031148] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.978736423] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.980552881] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.982860770] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.985348206] [ros2_pqc_verifier]: System clock stepped back by 38.596 s; rejecting commands signed before the step.
+[ERROR] [1798087596.987374238] [ros2_pqc_verifier]: System clock stepped back by 38.596 s; rejecting commands signed before the step.
+[ERROR] [1798087596.989330591] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.991142140] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.992918792] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.995066735] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.996904487] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087596.998774705] [ros2_pqc_verifier]: System clock stepped back by 0.181 s; rejecting commands signed before the step.
+[ERROR] [1798087597.000845207] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087597.002663504] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087597.004714214] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087597.006588132] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087597.008394143] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087597.010318594] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087597.012155777] [ros2_pqc_verifier]: System clock stepped back by 7.008 s; rejecting commands signed before the step.
+[ERROR] [1798087597.014098343] [ros2_pqc_verifier]: System clock stepped back by 7.008 s; rejecting commands signed before the step.
+[ERROR] [1798087597.016134352] [ros2_pqc_verifier]: System clock stepped back by 7.008 s; rejecting commands signed before the step.
+[ERROR] [1798087597.018088161] [ros2_pqc_verifier]: System clock stepped back by 7.008 s; rejecting commands signed before the step.
+[ERROR] [1798087597.020303974] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+[ERROR] [1798087597.022691440] [ros2_pqc_verifier]: System clock stepped back by 8.050 s; rejecting commands signed before the step.
+[ERROR] [1798087597.024877648] [ros2_pqc_verifier]: System clock stepped back by 0.100 s; rejecting commands signed before the step.
+.....[WARN] [1798087601.680673803] [rcl.logging_rosout]: Publisher already registered for provided node name. If this is due to multiple nodes with the same name then all logs for that logger name will go out over the existing publisher. As soon as any node with that name is destructed it will unregister the publisher, preventing any further logs for that name from being published on the rosout topic.
+[INFO] [1798087601.685852014] [ros2_pqc_verifier]: Trust store loaded.
+[WARN] [1798087601.686215527] [ros2_pqc_verifier]: /tmp/pqc_fuzz_8nvm_bre/trust_store.yaml has mode 0666, which gives other users access; remove 022.
+[WARN] [1798087601.686488193] [ros2_pqc_verifier]: /tmp/pqc_fuzz_8nvm_bre/0.pub has mode 0666, which gives other users access; remove 022.
+[WARN] [1798087601.686712184] [ros2_pqc_verifier]: /tmp/pqc_fuzz_8nvm_bre/1.pub has mode 0666, which gives other users access; remove 022.
+...[ERROR] [1798087602.699389373] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 665.803 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+x
+result code 分布: {'OK': 516, 'DIGEST_MISMATCH': 229, 'OK 且為 100 ms 內的未來時間戳': 172, 'SCHEMA_ERROR': 1231, 'REPLAY': 191, 'KEY_NOT_TRUSTED': 517, 'SIG_INVALID': 97, 'EXPIRED': 124, 'ALG_UNSUPPORTED': 112}
+
+============================ Hypothesis Statistics =============================
+test_verifier_props.py::test_sequences_match_reference_model:
+
+  - during generate phase (9.24 seconds):
+    - Typical runtimes: ~ 3-29 ms, of which ~ 2-23 ms in data generation
+    - 600 passing, 0 failing, and 44 invalid test cases
+
+  - Stopped because settings.max_examples=600
+
+
+test_verifier_props.py::test_any_single_field_change_is_rejected:
+
+  - during generate phase (3.91 seconds):
+    - Typical runtimes: ~ 1-2 ms, of which ~ 0-1 ms in data generation
+    - 1500 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_arbitrary_unsigned_message_never_published:
+
+  - during generate phase (8.60 seconds):
+    - Typical runtimes: ~ 2-4 ms, of which ~ 1-3 ms in data generation
+    - 1500 passing, 0 failing, and 22 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_ttl_boundary:
+
+  - during generate phase (2.32 seconds):
+    - Typical runtimes: ~ 0-1 ms, of which < 1ms in data generation
+    - 1500 passing, 0 failing, and 212 invalid test cases
+    - Events:
+      * 12.38%, gave up because: failed to satisfy assume() in test_ttl_boundary (line 71)
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_future_skew_boundary:
+
+  - during generate phase (2.24 seconds):
+    - Typical runtimes: ~ 0-1 ms, of which < 1ms in data generation
+    - 1500 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_ready_barrier:
+
+  - during generate phase (1.65 seconds):
+    - Typical runtimes: ~ 0-1 ms, of which < 1ms in data generation
+    - 1500 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_clock_steps_never_extend_lifetime:
+
+  - during generate phase (2.55 seconds):
+    - Typical runtimes: ~ 1-10 ms, of which ~ 0-1 ms in data generation
+    - 400 passing, 0 failing, and 28 invalid test cases
+
+  - Stopped because settings.max_examples=400
+
+
+test_verifier_props.py::test_refused_future_command_stays_refused:
+
+  - during generate phase (0.86 seconds):
+    - Typical runtimes: ~ 1ms, of which < 1ms in data generation
+    - 400 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=400
+
+
+test_verifier_props.py::test_command_held_across_clock_step_stays_refused:
+
+  - during generate phase (0.83 seconds):
+    - Typical runtimes: ~ 1-2 ms, of which < 1ms in data generation
+    - 400 passing, 0 failing, and 1 invalid test cases
+    - Events:
+      * 0.25%, gave up because: failed to satisfy assume() in test_command_held_across_clock_step_stays_refused (line 142)
+
+  - Stopped because settings.max_examples=400
+
+
+test_verifier_props.py::test_replay_window_matches_reference:
+
+  - during generate phase (3.47 seconds):
+    - Typical runtimes: ~ 0-3 ms, of which ~ 0-2 ms in data generation
+    - 1500 passing, 0 failing, and 120 invalid test cases
+
+  - Stopped because settings.max_examples=1500
+
+
+test_verifier_props.py::test_source_stamp_field_change_is_rejected:
+
+  - during generate phase (0.00 seconds):
+    - Typical runtimes: ~ 0-1 ms, of which < 1ms in data generation
+    - 3 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because nothing left to do
+
+
+test_verifier_props.py::test_time_spent_verifying_counts:
+
+  - during generate phase (0.50 seconds):
+    - Typical runtimes: ~ 0-1 ms, of which < 1ms in data generation
+    - 400 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=400
+
+
+test_verifier_props.py::test_expired_command_does_not_use_its_sequence:
+
+  - during generate phase (0.68 seconds):
+    - Typical runtimes: ~ 1-2 ms, of which < 1ms in data generation
+    - 400 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=400
+
+
+test_verifier_props.py::test_event_names_are_bounded_and_printable:
+
+  - during generate phase (0.74 seconds):
+    - Typical runtimes: ~ 0-1 ms, of which < 1ms in data generation
+    - 400 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=400
+
+
+test_verifier_props.py::test_age_ns_reports_the_documented_difference_strict:
+
+  - during generate phase (0.01 seconds):
+    - Typical runtimes: ~ 8ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Found 1 distinct error in this phase
+
+  - during shrink phase (0.01 seconds):
+    - Typical runtimes: ~ 9ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Tried 1 shrinks of which 0 were successful
+
+  - during explain phase (0.15 seconds):
+    - Typical runtimes: ~ 5-67 ms, of which < 1ms in data generation
+    - 1 passing, 9 failing, and 0 invalid test cases
+
+  - Stopped because nothing left to do
+
+
+=========================== short test summary info ============================
+XFAIL test_verifier_props.py::test_age_ns_reports_the_documented_difference_strict
+  P1-03
+16 passed, 1 xfailed in 39.88s
+exit=0

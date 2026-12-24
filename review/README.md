@@ -1,6 +1,6 @@
 # 安全審查與修復總覽
 
-- 日期：2026-12-24。原始版本 `b15ff2d`（`main`），修正版的產品程式碼是 `91b753e`，分支 `claude/security-hardening-v1`。
+- 日期：2026-12-24。原始版本 `b15ff2d`（`main`），修正版的產品程式碼是 `309e8cb`，分支 `claude/security-hardening-v1`。
 - 本分支彙整程式碼、測試、部署文件與各階段報告。沒有合併到 `main`，也沒有開 PR。
 - 用語：**PROVEN** 有實際輸出；**NOT PROVEN** 證據不足；**未執行** 沒有做。嚴重度是審查者的判斷。
 
@@ -11,8 +11,8 @@
 | 中度以上的發現 | 19 項已修復；P1-06 部分修復；P1-01、P1-15 要啟用 SROS2 才擋得住；P1-28 只有警告 |
 | 低度與資訊項 | 14 項已修復，其中 P1-32、P1-34、P1-40 各有剩餘部分；P1-23、P1-24、P1-29 不改產品程式碼。逐項見第 2 節 |
 | 訊息格式 | `.msg`、canonical 編碼與 `payload_version` 都沒有改 |
-| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md)。**`91b753e`（預設保存時鐘狀態、`robot_id`）只有作者自測，尚未反駁** |
-| 延遲 A/B | 已對 `1ded93d` 量測：穩定期 p50、p99 的差異 NOT PROVEN；冷啟動遺失變多 PROVEN。已由另一個討論串反駁，三項裁決都未能推翻，見第 6 節。**數據屬於 `1ded93d`**；`91b753e` 的 A/B 與 SROS2 開關對照進行中 |
+| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md)。`91b753e` 的[時鐘狀態](fix-rebuttal/STATE.md)與[一對多](v2-one-to-many-rebuttal/REBUTTAL.md)也已反駁，沒有必須改的問題。**`309e8cb` 依建議改了狀態檔的寫入與檢查，只有作者自測，等待複驗** |
+| 延遲 A/B | 已對 `1ded93d` 量測：穩定期 p50、p99 的差異 NOT PROVEN；冷啟動遺失變多 PROVEN。已由另一個討論串反駁，三項裁決都未能推翻，見第 6 節。**數據屬於 `1ded93d`**；`309e8cb` 的 A/B 與 SROS2 開關對照尚未完成 |
 | 環境 | 雲端 x86_64、單機、Fast DDS。arm64、跨主機、實機、其他 DDS：未執行 |
 
 這不表示系統安全。測試只涵蓋列出的情境。
@@ -29,13 +29,13 @@
 |---|---|---|---|
 | P1-01 | 任何節點都能送 raw 或直接發佈 verified | **只有啟用 SROS2 才擋得住** | `src/ros2_pqc_bringup/security/policy.xml`、[設定步驟](../docs/sros2_zh.md) |
 | P1-02 | 只重啟 signer 就長時間拒收 | 已修復 | `S:150` |
-| P1-03 | 未來時間戳與時鐘倒退使 TTL 失效 | 已修復。停機期間的時鐘倒退靠預設開啟的時鐘狀態檔察覺，仍有約 1 秒缺口，見第 3 節 | `V:253-273`、`V:275-303` |
-| P1-04 | 可遠端切換 `use_sim_time` | 已修復 | `V:166`、`S:93` |
-| P1-05 | 舊命令可在新命令之後執行 | 已修復 | `V:71`、`verifier.yaml` |
-| P1-06 | 另一台機器人接受同一命令 | 部分修復：不同 `command_scope` 會拒絕，`robot_id` 使每台有自己的輸出；scope 相同又共用金鑰仍會互相接受，見[一對多說明](../docs/threat_model_zh.md#一對多與群組) | `V:84`、`V:89`、`C/adapters/base.py` |
-| P1-07 | verifier 重啟後可重放 | 已修復 | `V:140-143` |
+| P1-03 | 未來時間戳與時鐘倒退使 TTL 失效 | 已修復。停機期間的時鐘倒退靠預設開啟的時鐘狀態檔察覺，仍有約 1 秒缺口。沒有時鐘電池也不能對時的機器人不適用預設值，見第 3 節 | `V:264-284`、`V:286-314` |
+| P1-04 | 可遠端切換 `use_sim_time` | 已修復 | `V:168`、`S:93` |
+| P1-05 | 舊命令可在新命令之後執行 | 已修復 | `V:73`、`verifier.yaml` |
+| P1-06 | 另一台機器人接受同一命令 | 部分修復：不同 `command_scope` 會拒絕，`robot_id` 使每台有自己的輸出；scope 相同又共用金鑰仍會互相接受，見[一對多說明](../docs/threat_model_zh.md#一對多與群組) | `V:86`、`V:91`、`C/adapters/base.py` |
+| P1-07 | verifier 重啟後可重放 | 已修復 | `V:142-145` |
 | P1-08 | 舊 session 阻擋新 session | 已修復 | `S:150` |
-| P1-09 | 停用金鑰須重啟 | 已修復，約 1 秒生效 | `C/key_store.py:87`、`V:239` |
+| P1-09 | 停用金鑰須重啟 | 已修復，約 1 秒生效 | `C/key_store.py:87`、`V:250` |
 | P1-10、P1-11 | trust store 設定寫錯卻照樣信任 | 已修復 | `C/key_store.py:17`、`:101` |
 | P1-12 | 不檢查公鑰長度，相依版本未固定 | 已修復 | `C/oqs_backend.py:35`、`Dockerfile:37` |
 | P1-13 | 私鑰曾短暫可被他人讀取 | 已修復 | `C/generate_demo_keys.py:14` |
@@ -43,8 +43,8 @@
 | P1-15 | 灌送擠掉合法命令 | **只有啟用 SROS2 才擋得住** | 同 P1-01 |
 | P1-16 | 簽章前的延遲不計入 TTL | 已修復，只防延遲，不防偽造 | `S:137`、`S:184` |
 | P1-17 至 P1-21 | benchmark 量錯對象、不結束、漏計遺失 | 已修復 | `B`、`scripts/run_and_plot_benchmark.py` |
-| P1-22 | NaN、Inf 會轉發 | 已修復 | `V:322`、`S:128` |
-| P1-28 | 兩個 verifier 使命令執行兩次 | **`robot_id` 相同時仍會重複，只有日誌錯誤**，見第 3 節。預期的多台機器人已可分開，不會報錯 | `V:232` |
+| P1-22 | NaN、Inf 會轉發 | 已修復 | `V:333`、`S:128` |
+| P1-28 | 兩個 verifier 使命令執行兩次 | **`robot_id` 相同時仍會重複，只有日誌錯誤**，見第 3 節。預期的多台機器人已可分開，不會報錯 | `V:243` |
 
 ### 低度與資訊項
 
@@ -52,30 +52,30 @@
 |---|---|---|---|
 | P1-23 | CPU 競爭造成尾端延遲 | 不改程式 | 屬主機排程設定 |
 | P1-24 | benchmark 的 `sign_ns` 為 0 | 未修 | 不是安全問題。設定 `ROS2_PQC_TIMING_DIR` 時有實測值；預設要有值，須改 `.msg` 或固定開啟計時 |
-| P1-25 | verifier 沒有 TTL 上限 | 已修復 | 新參數 `max_ttl_ms`，預設 1000（`V:95`、`V:283`） |
-| P1-26 | 處理中的停頓不計入 age | 已修復 | 驗章後重新讀時間（`V:275`） |
+| P1-25 | verifier 沒有 TTL 上限 | 已修復 | 新參數 `max_ttl_ms`，預設 1000（`V:97`、`V:294`） |
+| P1-26 | 處理中的停頓不計入 age | 已修復 | 驗章後重新讀時間（`V:286`） |
 | P1-27 | 執行中改 `ttl_ms` 無效 | 已修復 | 拒絕變更（同 P1-04） |
 | P1-29 | verifier 被強制終止後恢復較慢 | 未修 | 不在產品程式碼，根因 NOT PROVEN |
-| P1-30 | 啟動時缺檔，之後不恢復 | 已修復 | 每秒重試，期間不簽章、不信任任何金鑰（`V:117`、`S:98`） |
+| P1-30 | 啟動時缺檔，之後不恢復 | 已修復 | 每秒重試，期間不簽章、不信任任何金鑰（`V:119`、`S:98`） |
 | P1-31 | signer 死亡後不重生 | 已修復 | `app_sig.launch.py:34` 約 1 秒後重啟。不會代發停止命令，馬達端仍需逾時停止 |
-| P1-32 | 同一簽章有多種 wire 表示 | 大部分修復 | 拒絕未正規化的時間（`V:52`）。字串後附加 NUL 會被 ROS 2 截掉，節點看不到，仍會通過 |
+| P1-32 | 同一簽章有多種 wire 表示 | 大部分修復 | 拒絕未正規化的時間（`V:54`）。字串後附加 NUL 會被 ROS 2 截掉，節點看不到，仍會通過 |
 | P1-33 | `header` 不受簽章保護 | 已寫入文件 | `docs/threat_model_zh.md` |
-| P1-34 | 畸形輸入回報不清楚 | 大部分修復 | 負時間戳回報 `SCHEMA_ERROR`（`V:52`）。無法解碼的封包在 ROS 2 層就被丟棄，沒有事件 |
-| P1-35 | 超長字串與控制字元進入事件 | 已修復 | 截短並替換（`V:44`）。殘留（低）：`V:292` 的錯誤日誌直接寫入 `source_id` 與 `key_id`，但只有驗章成功後才會執行，未授權者無法利用 |
+| P1-34 | 畸形輸入回報不清楚 | 大部分修復 | 負時間戳回報 `SCHEMA_ERROR`（`V:54`）。無法解碼的封包在 ROS 2 層就被丟棄，沒有事件 |
+| P1-35 | 超長字串與控制字元進入事件 | 已修復 | 截短並替換（`V:46`）。殘留（低）：`V:303` 的錯誤日誌直接寫入 `source_id` 與 `key_id`，但只有驗章成功後才會執行，未授權者無法利用 |
 | P1-36 | 不檢查檔案權限 | 已修復 | 警告，不拒絕（`C/key_store.py:40`、`:81`、`S:115`） |
 | P1-37 | 金鑰工具覆寫整份 store | 已修復 | 保留其他項目、原子替換（`C/generate_demo_keys.py:14`、`:27`）。公鑰仍可放在 store 目錄外，這是既有功能 |
 | P1-38 | 重放視窗成本隨大小增加 | 已修復 | 每筆固定成本（`C/replay_window.py:22`） |
 | P1-39 | 測試抓不到編碼錯誤 | 已修復 | 固定測試向量，16 種突變都抓到（`src/ros2_pqc_crypto/test/test_crypto_core.py`） |
 | P1-40 | 其他資訊項 | 部分修復 | SIGTERM 離開碼已改為 0。簽章用途標記見第 3 節。序號改以時間為起點，約 2554 年才會超過上限 |
 | N-01 | 閒置節點偶爾不理會 SIGTERM | 已避開 | rclpy 的競爭仍在；兩個節點每秒醒來一次，最多晚約 1 秒結束（`S:87`）。示範與 benchmark 節點沒有處理 |
-| Y3 | 日誌只說 signer 時鐘超前 | 已修復 | 改為同時提示本機時鐘可能落後（`V:292`）。停擺本身維持，見 [FIX-REPORT](fix-plan/FIX-REPORT.md) 第 7 節 |
+| Y3 | 日誌只說 signer 時鐘超前 | 已修復 | 改為同時提示本機時鐘可能落後（`V:303`）。停擺本身維持，見 [FIX-REPORT](fix-plan/FIX-REPORT.md) 第 7 節 |
 
 ## 3. 設定上的決定
 
 | 問題 | 目前做法 | 狀態與取捨 |
 |---|---|---|
 | 部署時是否啟用 SROS2（P1-01、P1-15） | 提供設定，預設不啟用 | Mike 要求啟用與不啟用都量測，尚未完成。不啟用時，同網路的任何節點都能控制機器人 |
-| 是否預設保存時鐘狀態（P1-03） | **預設開啟**，參數 `clock_state_path` 預設 `auto`（`V:75`） | Mike 已決定。每秒寫一次磁碟，在另一個執行緒進行。**代價：時鐘若曾短暫超前，校正後只重啟 verifier 不會恢復，還要刪除狀態檔** |
+| 是否預設保存時鐘狀態（P1-03） | **預設開啟**，參數 `clock_state_path` 預設 `auto`（`V:77`） | Mike 已決定。每秒寫一次磁碟，在另一個執行緒進行。**代價：時鐘若曾短暫超前，校正後只重啟 verifier 不會恢復，還要刪除狀態檔；沒有時鐘電池、也不能網路對時的機器人，每次開機後會拒收命令，直到時鐘追上過去的最大值，可能一直無法動作**。做法見[威脅模型](../docs/threat_model_zh.md#沒有時鐘電池也不能網路對時的機器人) |
 | 一對多，以及第二個 verifier（P1-28） | 每台設定自己的 `robot_id`；同一個輸出有兩個發佈者時只報錯 | 依 Mike 提出的一對多情況實作。拒絕執行會讓任何人多開一個發佈者就能使機器人停擺，所以只報錯 |
 | 簽章是否加上用途標記（P1-40） | 不加，文件要求金鑰不可用於其他協定 | 等 Mike 決定。加上會改變簽章內容，signer 與 verifier 必須同時升級 |
 
@@ -92,25 +92,25 @@
 
 ## 5. 測試結果
 
-在乾淨的 commit 上執行，原始輸出在 [multi-robot-output-2026-12-24/](multi-robot-output-2026-12-24/)。`91b753e` 之後只有測試與文件的改動，`src/` 相同。
-前一版 `1ded93d` 的輸出在 [v1-output-2026-12-24/](v1-output-2026-12-24/)。
+在乾淨的 commit 上執行，原始輸出在 [final-output-2026-12-24/](final-output-2026-12-24/)。`309e8cb` 之後只有測試與文件的改動，`src/` 相同。
+較早版本的輸出：`91b753e` 在 [multi-robot-output-2026-12-24/](multi-robot-output-2026-12-24/)，`1ded93d` 在 [v1-output-2026-12-24/](v1-output-2026-12-24/)。
 
 | 命令 | 結果 | commit |
 |---|---|---|
-| `review/env/run_checks.sh` | 單元測試 54 項通過；模擬 benchmark 100/100，沒有遺失 | `91b753e` |
-| `tests/findings/run.sh --jobs 3` | 58 個發現測試中 54 個不再重現。仍重現 4 個，都在預期內：P1-01、P1-15、P1-24、P1-28。對照 38 項通過 | `91b753e` |
-| `tests/fixes/run.sh` | 規則 38 項、SROS2 9 項通過。節點測試 6 項通過、1 項失敗，修正測試後 7 項都通過 | `91b753e`、`ebcd406` |
-| `review/phase2-fuzz/run.sh tests` | 通過。保留 5 個已知失敗（規格未定義或 ROS 2 本身的行為） | `91b753e` |
-| `review/phase2-fuzz/run.sh mutation` | 43 個故意改壞的版本都抓到。清單沒有包含這次新增的 `robot_id` 與時鐘狀態檔 | `91b753e` |
+| `review/env/run_checks.sh` | 單元測試 54 項通過；模擬 benchmark 100/100，沒有遺失 | `309e8cb` |
+| `tests/findings/run.sh --jobs 3` | 58 個發現測試中 54 個不再重現。仍重現 4 個，都在預期內：P1-01、P1-15、P1-24、P1-28。對照 38 項通過 | `309e8cb` |
+| `tests/fixes/run.sh` | 規則 44 項、節點 7 項、SROS2 9 項都通過 | `309e8cb` |
+| `review/phase2-fuzz/run.sh tests` | 通過。保留 5 個已知失敗（規格未定義或 ROS 2 本身的行為） | `1b10422` |
+| `review/phase2-fuzz/run.sh mutation` | 45 個故意改壞的版本都抓到：原有 43 個，加上一對多的 2 個。清單不含時鐘狀態檔 | `309e8cb`、`1b10422` |
 
-- 失敗的是這次新增的一對多測試：故意多開的 verifier 還沒收到命令，測試就開始計數。推測是 DDS 較晚完成配對，加上等待後連續 8 次通過，另一次加上診斷輸出的重跑為 15 次都通過。
+- 斷電：反駁方以實驗版確認「改名後對目錄 fsync」能縮小缺口；`309e8cb` 本身的斷電測試未執行。
 
 執行方式：先跑一次 `review/env/setup.sh`，再執行表中的命令。灌送測試執行時，同一台機器不要跑其他工作。
 
 ## 6. 延遲
 
 修正前 `8a226d5` 與 `1ded93d` 當場交替量測，6 輪，雲端 x86_64、單機、100 Hz。[已反駁](phase3-ab2-rebuttal/REPORT.md)，三項主要裁決都未能推翻。
-**以下數據屬於 `1ded93d`，不是最新的 `91b753e`。** `91b753e` 之後多了每秒一次、在另一個執行緒寫檔的動作，每筆命令的處理程式碼沒有改；對延遲的影響還在量測。
+**以下數據屬於 `1ded93d`，不是最新的 `309e8cb`。** `91b753e` 起多了每秒一次、在另一個執行緒寫檔的動作，每筆命令的處理程式碼沒有改；對延遲的影響還在量測。
 
 | 指標 | 修正後減修正前 | 95% 區間 | 裁決 |
 |---|---|---|---|
@@ -128,7 +128,7 @@
 先前 `c965a7e` 的 A/B（已反駁，未能推翻）結論相同：穩定期 NOT PROVEN，冷啟動多遺失 6.7 筆 PROVEN。兩次在不同時段量，**數字不可相減**，不能據此判斷哪一版較快。
 
 報告：[`1ded93d` 的 A/B](phase3-latency/AB-REPORT-1ded93d.md)、[長尾分析](phase3-latency/REPORT.md)、[修正前基準](phase3-latency/BASELINE.md)、[`c965a7e` 的 A/B](phase3-latency/AB-REPORT.md)與[反駁](phase3-ab-rebuttal/REPORT.md)、[`1ded93d` 的 A/B 反駁](phase3-ab2-rebuttal/REPORT.md)。
-重跑：`AFTER=91b753e bash review/phase3-latency/run_ab.sh`。
+重跑：`AFTER=309e8cb bash review/phase3-latency/run_ab.sh`。
 
 ## 7. 報告與原始數據
 
@@ -145,7 +145,7 @@
 | 延遲審查 | [審查](latency/REPORT.md)、[反駁](latency-rebuttal/REPORT.md) | `…-3bdtlh` @ `60ed2c0`、`…-h9snv0` @ `3e3c06c` |
 | 測試的查核 | [發現測試](phase2-audit/REPORT.md)、[fuzz](fuzz-audit/AUDIT.md)、[N-01](n01-rebuttal/REBUTTAL.md) | `…-xh905u` @ `4d65972`、`…-jkdtch` @ `7bd73af` |
 | 修復 | [計畫](fix-plan/PLAN.md)、[報告](fix-plan/FIX-REPORT.md) | `…-rnoc36` @ `9eae1b2` |
-| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`）、`…-xh905u` @ `4d65972`（低度項 `575351a`） |
+| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md)、[時鐘狀態](fix-rebuttal/STATE.md)、[一對多](v2-one-to-many-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`、時鐘狀態 `51d16b8`）、`…-xh905u` @ `4d65972`（低度項 `575351a`、一對多 `5061483`） |
 | 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `859095e`、`…-h9snv0` @ `3e3c06c`（`1ded93d` 的反駁 `77111ce`） |
 
 `…` 代表 `claude/project-thread`。全部分支都保留。
