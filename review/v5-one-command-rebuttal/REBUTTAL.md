@@ -6,11 +6,46 @@
 
 ## 技術裁決
 
-**可以合併為已審查的原型。** 範圍內的六項主張、延遲數字、後量子標示、失敗即關閉的行為都站得住，且 REPORT 對限制的揭露相當誠實。唯一的新發現是一項**未驗證的成員名冊外洩（op=bundle）**，它部分牴觸「外人看不到節點」的主張；屬低嚴重度（不洩漏私鑰、不取得控制、不能據以加入或偽造），但**建議在合併前或實機部署前修正**，主張才完全成立。
+**可以合併為已審查的原型。** 範圍內的六項主張、延遲數字、後量子標示、失敗即關閉的行為都站得住，且 REPORT 對限制的揭露相當誠實。唯一的新發現是一項**未驗證的成員名冊外洩（op=bundle）**，它部分牴觸「外人看不到節點」的主張；屬低嚴重度（不洩漏私鑰、不取得控制、不能據以加入或偽造）。作者已於 `48bab1c` 修正，複驗通過（見 §0）。
 
 ---
 
-## 1. 新發現（未揭露）：op=bundle 未驗證即可取得整份成員名冊 — PROVEN
+## 0. 複驗 @ `48bab1c`（commit「Give the list of members to members only, and keep a revocation while serve is running」）— 兩項修正都成立
+
+相對 `8be59f4` 僅改 `pairing.py`／`authority.py`／`host.py`／`cli.py`（+ `test_fleet.py` 新增一則測試）。
+
+**修正 1：`op=bundle` 要求成員簽章 nonce（修我 §1 的名冊外洩）— PROVEN 修好**
+
+- `pairing.py`：新增 `op=nonce` 回傳 `new_nonce(secret)` = `{monotonic_ns}.{HMAC(secret, made)}`，`secret` 為**每次 `serve` 隨機 32 bytes**；`op=bundle` 先 `check_nonce(secret, authority.member_nonce(request))` 才回傳。`check_nonce` 驗 HMAC 且 age ≤ `NONCE_SECONDS=30s`。
+- `authority.member_nonce`：`unseal('update', blob)` 後要求 `signer_id(keys) in (member['signer'], member['previous'])`，否則 raise「only members of the fleet get the list of members」。`host.update_request(nonce)` = `seal('update', {name, nonce}, keys)`，以 `kind='update'` 做域分離。
+- **獨立重現（實測，real `pqc_fleet` CLI → 攻擊 serve socket；`output/reverify_bundle.py`）**：
+
+```
+A {"op":"bundle"} (no nonce)      : REFUSED -> request not understood
+B outsider key signs a fresh nonce: REFUSED -> only members of the fleet get the list of members
+C forged/stale nonce string       : REFUSED -> the request is too old; try again
+D real member fetch               : roster has robot_1 = True
+```
+
+我 §1 原始攻擊（無碼、無金鑰的 socket 取名冊）現已被擋；合法成員仍可取得。針對作者點名的四點：
+- **nonce 跨伺服器重放**：BLOCKED — nonce 以**該次 serve 的隨機 secret** HMAC，B 伺服器 secret 不同即驗不過；`monotonic_ns` 同一行程內一致。
+- **同一 serve 30 秒內重放**：可行但**無害** — 需重放某成員已簽的 request，重放者本就位於成員↔authority 之間（docstring 明載該路徑可讀未加密的回覆），且 bundle 僅為對成員公開的名冊；30 秒後過期（測試以 +31s monkeypatch 驗證）。
+- **接受「上一把金鑰」是否過寬**：SOUND — 只用於**唯讀的名冊取得**（`member_nonce`），**不**放寬 `renew`（`renew` 仍只認現任金鑰）；且只認緊接的前一把；被撤銷的成員已從 state 移除，故現任與前一把都驗不過。
+- **撤銷後的請求**：REFUSED（測試 `test_only_members_get_the_list_of_members` + 我獨立重現皆確認）。
+
+**修正 2：`alone` 目錄鎖＋重讀 `fleet.json`（修 serve 執行中被撤銷又回寫的 TOCTOU）— PROVEN 修好**
+
+- `authority.py` 新增 `alone` 裝飾器：對 authority 目錄 `flock(LOCK_EX)` 後 `self.load()`（重讀 `fleet.json`）才執行 admit／renew／member_nonce／revoke；`publish()` 在鎖內寫回。故不再把啟動時讀到的舊 state 覆蓋最新撤銷。`cli.py` 的 `serve`／`invite` 的 `changed` 改為 `lambda blob: Host(args.dir).apply(blob)`，每次重讀 `host.json`。
+- 迴歸測試情境「serve 在撤銷前啟動，之後另一成員 renew 不得使 robot 復活」通過（`members == {'station'}`）。
+- **作者點名的殘留競爭（`host.json` 本身未加鎖）— 已確認存在但無害**：`host.apply`→`install()` 把全部檔案寫進全新 `versions/<generation>`，再以**每行程獨立的暫存 symlink** `.current-<pid>` ＋ `os.replace` 原子換 `current`；`host.json` 以暫存檔＋`os.replace` 原子寫入。兩個 `host.apply` 在 authority 主機上同時跑，最壞只是撞到同一 `generation` 目錄→其一 `FileExistsError` 明確失敗，**不會半寫、不降級**（`current` 恆指向完整 enclave）。屬活性(liveness)小競爭，非安全缺陷；可選擇性加一把 `host.json` 鎖消除視窗。
+
+**建置與測試**：含 ML-KEM 的 liboqs 映像 `colcon build --symlink-install` 後 `pytest src/ros2_pqc_tool/test/test_fleet.py` → **16/16 通過**（較 `8be59f4` 多新測試一則）。安全分類器未中止本次任一步驟。
+
+**複驗裁決：兩項修正都成立，無新發現，可以合併。**
+
+---
+
+## 1. 新發現（未揭露）：op=bundle 未驗證即可取得整份成員名冊 — PROVEN（已於 `48bab1c` 修正，見 §0）
 
 `src/ros2_pqc_tool/ros2_pqc_tool/pairing.py:93-94`：`serve()` 對 `op=bundle` 直接回傳 `authority.bundle()`，**不檢查配對碼、不要求任何金鑰**。`cli.py:196` 的 `--listen` 預設 `0.0.0.0`、`--port` 預設 47799。`serve`（`cli.py:68-71`，供他人 `update`／`renew`）**無碼、持續執行**；`invite`（預設 10 分鐘）期間同樣應答 `op=bundle`。
 
