@@ -53,7 +53,7 @@ std::unique_ptr<Ring> Ring::attach(const std::string& name) {
   }
   ++used;  // not matched by sscanf, which would also skip an id that starts with white space
   const auto path = "/proc/" + std::to_string(pid) + "/fd/" + std::to_string(number);
-  const int fd = open(path.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK);
+  const int fd = open(path.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
   if (fd < 0) return nullptr;
   struct stat info {};
   void* map = MAP_FAILED;

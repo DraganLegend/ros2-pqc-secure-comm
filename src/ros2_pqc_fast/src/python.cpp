@@ -3,7 +3,9 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 
+#include <algorithm>
 #include <cerrno>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -32,6 +34,30 @@ struct Unlocked {
   ~Unlocked() { PyEval_RestoreThread(state); }
   PyThreadState* state;
 };
+
+// Ends a wait whose signal handler raised, for example KeyboardInterrupt. The Python error stays set.
+struct Interrupted {};
+
+// Calls wait(milliseconds) in short pieces until it returns true or the time is up, so that Ctrl-C works during
+// long waits as well.
+template <typename Wait>
+bool wait_in_pieces(Unlocked& unlocked, double seconds, const Wait& wait) {
+  constexpr int kPiece = 100;
+  auto left = static_cast<int64_t>(std::clamp(seconds, 0.0, 1e9) * 1000);
+  for (;; left -= kPiece) {
+    if (wait(static_cast<int>(std::min<int64_t>(left, kPiece)))) return true;
+    if (left <= kPiece) return false;
+    PyEval_RestoreThread(unlocked.state);
+    const bool stop = PyErr_CheckSignals() != 0;
+    unlocked.state = PyEval_SaveThread();
+    if (stop) throw Interrupted{};
+  }
+}
+
+bool valid_timeout(double seconds) {
+  if (std::isnan(seconds)) PyErr_SetString(PyExc_ValueError, "the timeout is not a number");
+  return !std::isnan(seconds);
+}
 
 template <typename T>
 struct Object {
@@ -120,14 +146,18 @@ PyObject* send(PyObject* self, PyObject* arg) {
 PyObject* wait_ready(PyObject* self, PyObject* arg) {
   auto sender = channel_of<pqcf::Sender>(self);
   const double seconds = PyFloat_AsDouble(arg);
-  if (!sender || PyErr_Occurred()) return nullptr;
-  bool ready;
+  if (!sender || PyErr_Occurred() || !valid_timeout(seconds)) return nullptr;
+  bool ready = false, interrupted = false;
   {
     Unlocked unlocked;
-    ready = sender->wait_ready(static_cast<int>(seconds * 1000));
+    try {
+      ready = wait_in_pieces(unlocked, seconds, [&](int ms) { return sender->wait_ready(ms); });
+    } catch (const Interrupted&) {
+      interrupted = true;
+    }
     sender.reset();  // may be the last reference; destroying it waits for threads
   }
-  return PyBool_FromLong(ready);
+  return interrupted ? nullptr : PyBool_FromLong(ready);
 }
 
 PyObject* uses_shared_memory(PyObject* self, PyObject*) {
@@ -154,6 +184,7 @@ PyObject* receive(PyObject* self, PyObject* args) {
   double seconds;
   PyObject* decode = nullptr;
   if (!receiver || !PyArg_ParseTuple(args, "d|O", &seconds, &decode)) return nullptr;
+  if (!valid_timeout(seconds)) return nullptr;
   if (decode == Py_None) decode = nullptr;
   auto* object = reinterpret_cast<Object<pqcf::Receiver>*>(self);
   if (object->busy) {
@@ -164,6 +195,7 @@ PyObject* receive(PyObject* self, PyObject* args) {
   uint8_t* buffer = object->buffer;
   pqcf::Received info;
   bool ok = false;
+  bool interrupted = false;
   std::string error;
   {
     Unlocked unlocked;
@@ -172,19 +204,27 @@ PyObject* receive(PyObject* self, PyObject* args) {
     const auto rehearse = [&] {
       PyEval_RestoreThread(unlocked.state);
       PyObject* result = to_python(decode, buffer, object->last);
-      if (!result) PyErr_Clear();
+      // Signal handlers run in here too. What they raise must reach the caller, or Ctrl-C would be lost.
+      const bool stop = !result && !PyErr_ExceptionMatches(PyExc_Exception);
+      if (!result && !stop) PyErr_Clear();
       Py_XDECREF(result);
       unlocked.state = PyEval_SaveThread();
+      if (stop) throw Interrupted{};
     };
     try {
-      ok = receiver->receive(buffer, pqcf::kMaxPayload, info, static_cast<int>(seconds * 1000),
-                             decode && object->last.len ? std::function<void()>(rehearse) : nullptr);
+      const auto hook = decode && object->last.len ? std::function<void()>(rehearse) : nullptr;
+      ok = wait_in_pieces(unlocked, seconds, [&](int ms) {
+        return receiver->receive(buffer, pqcf::kMaxPayload, info, ms, hook);
+      });
+    } catch (const Interrupted&) {
+      interrupted = true;
     } catch (const std::exception& exc) {
       error = exc.what();
     }
     receiver.reset();
   }
   object->busy = false;
+  if (interrupted) return nullptr;
   if (!error.empty()) {
     PyErr_SetString(PyExc_RuntimeError, error.c_str());
     return nullptr;

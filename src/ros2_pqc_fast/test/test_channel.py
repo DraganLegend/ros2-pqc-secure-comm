@@ -9,6 +9,7 @@ import math
 import os
 import random as random_module
 import re
+import signal
 import socket
 import struct
 import subprocess
@@ -969,3 +970,77 @@ def test_same_host_always_uses_shared_memory(world):
             assert sender.uses_shared_memory()
         finally:
             sender.close()
+
+
+@pytest.mark.parametrize('rate', [10, 100])
+def test_ctrl_c_stops_a_python_receiver_while_commands_arrive(world, rate):
+    pair = world()
+    loop = ('import sys\n'
+            'from ros2_pqc_fast import TWIST, Receiver, decode_twist\n'
+            'receiver = Receiver("/cmd_vel", TWIST, sys.argv[1])\n'
+            'print("ready", flush=True)\n'
+            'count = 0\n'
+            'try:\n'
+            '    while True:\n'
+            '        if receiver.receive(0.1, decode_twist):\n'
+            '            count += 1\n'
+            'except KeyboardInterrupt:\n'
+            '    print("stopped after", count, flush=True)\n')
+    for _ in range(4):  # a single attempt could stop by luck
+        robot = subprocess.Popen([sys.executable, '-c', loop, str(pair.robot / 'fast.yaml')], stdout=subprocess.PIPE,
+                                 text=True)
+        try:
+            assert robot.stdout.readline() == 'ready\n'
+            sender = pair.sender()
+            assert sender.wait_ready(5)
+            end = time.monotonic() + 1.5  # by then the receiver polls ahead of each command
+            interrupted = False
+            while robot.poll() is None and time.monotonic() < end + 2:
+                sender.send(encode_twist(Twist()))
+                time.sleep(1 / rate)
+                if not interrupted and time.monotonic() > end:
+                    robot.send_signal(signal.SIGINT)
+                    interrupted = True
+            assert robot.poll() == 0, 'still running 2 s after Ctrl-C'
+            assert int(robot.stdout.read().split()[-1]) > 5
+            sender.close()
+        finally:
+            robot.kill()
+            robot.wait()
+
+
+def test_timeouts_out_of_range_neither_return_at_once_nor_overflow(world):
+    pair = world()
+    receiver, sender = Receiver('/cmd_vel', TWIST, str(pair.robot / 'fast.yaml')), pair.sender()
+    got = []
+    thread = threading.Thread(target=lambda: got.append(receiver.receive(float('inf'))), daemon=True)
+    thread.start()
+    assert sender.wait_ready(float('inf'))
+    time.sleep(0.3)
+    assert thread.is_alive()
+    assert sender.send(encode_twist(Twist()))
+    thread.join(3)
+    assert got and got[0]
+    for wait in (receiver.receive, sender.wait_ready):
+        with pytest.raises(ValueError):
+            wait(float('nan'))
+    assert receiver.receive(-1) is None
+    receiver.close()
+
+
+@pytest.mark.parametrize('call', ['Receiver("/cmd_vel", TWIST, sys.argv[1]).receive(60)',
+                                  'Sender("/cmd_vel", TWIST, sys.argv[2]).wait_ready(60)'])
+def test_ctrl_c_stops_long_waits(world, call):
+    pair = world()
+    code = f'import sys\nfrom ros2_pqc_fast import TWIST, Receiver, Sender\nprint("ready", flush=True)\n{call}\n'
+    waiting = subprocess.Popen([sys.executable, '-c', code, str(pair.robot / 'fast.yaml'),
+                                str(pair.commander / 'fast.yaml')], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True)
+    try:
+        assert waiting.stdout.readline() == 'ready\n'
+        time.sleep(0.5)
+        waiting.send_signal(signal.SIGINT)
+        assert 'KeyboardInterrupt' in waiting.communicate(timeout=3)[1]
+    finally:
+        waiting.kill()
+        waiting.wait()
