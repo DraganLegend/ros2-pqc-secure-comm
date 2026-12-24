@@ -11,7 +11,7 @@
 | 中度以上的發現 | 19 項已修復；P1-06 部分修復；P1-01、P1-15 要啟用 SROS2 才擋得住；P1-28 只有警告 |
 | 低度與資訊項 | 14 項已修復，其中 P1-32、P1-34、P1-40 各有剩餘部分；P1-23、P1-24、P1-29 不改產品程式碼。逐項見第 2 節 |
 | 訊息格式 | `.msg`、canonical 編碼與 `payload_version` 都沒有改 |
-| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md)。`91b753e` 的[時鐘狀態](fix-rebuttal/STATE.md)與[一對多](v2-one-to-many-rebuttal/REBUTTAL.md)也已反駁，沒有必須改的問題。**`309e8cb` 依建議改了狀態檔的寫入與檢查，只有作者自測，等待複驗** |
+| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md)。`91b753e` 的[時鐘狀態](fix-rebuttal/STATE.md)與[一對多](v2-one-to-many-rebuttal/REBUTTAL.md)也已反駁，沒有必須改的問題。`309e8cb` 依建議改了狀態檔的寫入與檢查，已由同一討論串複驗通過 |
 | 延遲 A/B | 已對 `1ded93d` 量測：穩定期 p50、p99 的差異 NOT PROVEN；冷啟動遺失變多 PROVEN。已由另一個討論串反駁，三項裁決都未能推翻，見第 6 節。**數據屬於 `1ded93d`**；`309e8cb` 的 A/B 與 SROS2 開關對照尚未完成 |
 | 環境 | 雲端 x86_64、單機、Fast DDS。arm64、跨主機、實機、其他 DDS：未執行 |
 
@@ -103,7 +103,7 @@
 | `review/phase2-fuzz/run.sh tests` | 通過。保留 5 個已知失敗（規格未定義或 ROS 2 本身的行為） | `1b10422` |
 | `review/phase2-fuzz/run.sh mutation` | 45 個故意改壞的版本都抓到：原有 43 個，加上一對多的 2 個。清單不含時鐘狀態檔 | `309e8cb`、`1b10422` |
 
-- 斷電：反駁方以實驗版確認「改名後對目錄 fsync」能縮小缺口；`309e8cb` 本身的斷電測試未執行。
+- 模擬斷電由反駁方在 `309e8cb` 執行（ext4、xfs、btrfs 各 8 次）：檔案最多落後 0.90 秒，`91b753e` 為 1.84 秒。真實硬體斷電未執行。
 
 執行方式：先跑一次 `review/env/setup.sh`，再執行表中的命令。灌送測試執行時，同一台機器不要跑其他工作。
 
@@ -145,7 +145,15 @@
 | 延遲審查 | [審查](latency/REPORT.md)、[反駁](latency-rebuttal/REPORT.md) | `…-3bdtlh` @ `60ed2c0`、`…-h9snv0` @ `3e3c06c` |
 | 測試的查核 | [發現測試](phase2-audit/REPORT.md)、[fuzz](fuzz-audit/AUDIT.md)、[N-01](n01-rebuttal/REBUTTAL.md) | `…-xh905u` @ `4d65972`、`…-jkdtch` @ `7bd73af` |
 | 修復 | [計畫](fix-plan/PLAN.md)、[報告](fix-plan/FIX-REPORT.md) | `…-rnoc36` @ `9eae1b2` |
-| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md)、[時鐘狀態](fix-rebuttal/STATE.md)、[一對多](v2-one-to-many-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`、時鐘狀態 `51d16b8`）、`…-xh905u` @ `4d65972`（低度項 `575351a`、一對多 `5061483`） |
+| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md)、[時鐘狀態](fix-rebuttal/STATE.md)、[一對多](v2-one-to-many-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`、時鐘狀態 `0cc9310`）、`…-xh905u` @ `4d65972`（低度項 `575351a`、一對多 `5061483`） |
 | 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `859095e`、`…-h9snv0` @ `3e3c06c`（`1ded93d` 的反駁 `77111ce`） |
 
-`…` 代表 `claude/project-thread`。全部分支都保留。
+`…` 代表 `claude/project-thread`。這個版本合併後，部分分支會刪除，上表的 commit 仍可取得：
+
+| 分支 | commit 的去處 |
+|---|---|
+| `…-3bdtlh`、`…-3zbpfh`、`…-ohsdyt`、`…-kiei3q`、`…-jkdtch` | tag `archive/project-thread-<名稱>`，例如 `archive/project-thread-3bdtlh` |
+| `…-rnoc36` | 全部在本分支的歷史中 |
+| `…-wj9zgh`（審查環境，[review/env](env/README.md) 的來源） | 檔案與本分支相同；最後的 commit `d9d8b23` 不在本分支的歷史中，但包含在上述每個 archive tag 內 |
+
+其他分支保留。
