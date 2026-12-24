@@ -1,0 +1,17 @@
+# 隧道比較用的完整環境。先建置專案的 Dockerfile 為 ros2-pqc:base，再於專案根目錄建置本檔。
+FROM golang:1.24-bookworm AS wireguard
+RUN git clone --branch feature-mlkem https://github.com/DraganLegend/wireguard-go /src \
+ && cd /src && git checkout 4191091 && CGO_ENABLED=0 go build -o /wireguard-go .
+
+FROM ros2-pqc:base
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      curl wireguard-tools iproute2 iputils-ping tcpdump libyaml-cpp-dev bison flex gperf
+RUN mkdir /opt/strongswan && curl -fsSL https://github.com/strongswan/strongswan/releases/download/6.2.0/strongswan-6.2.0.tar.gz \
+    | tar xz -C /opt/strongswan --strip 1 && cd /opt/strongswan \
+ && ./configure --prefix=/usr --sysconfdir=/etc --disable-stroke --disable-gmp --disable-curve25519 --disable-ikev1 \
+      --enable-ml --enable-openssl --enable-swanctl --enable-vici >/dev/null \
+ && make -j"$(nproc)" >/dev/null && make install >/dev/null
+COPY --from=wireguard /wireguard-go /usr/local/bin/wireguard-go
+COPY src /ros2_ws/src
+RUN . /opt/ros/humble/setup.sh && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release
+COPY review/fast-secure /ros2_ws/fast-secure

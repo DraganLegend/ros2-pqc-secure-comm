@@ -1,0 +1,46 @@
+# Compares tunnels on a host whose kernel has ESP and WireGuard. Takes over an hour, so it only runs when
+# review/fast-secure/tunnel_run.txt (the arguments of measure.py) changes, or by hand.
+name: Tunnel comparison
+
+on:
+  workflow_dispatch:
+  push:
+    paths: [review/fast-secure/tunnel_run.txt]
+
+permissions:
+  contents: read
+
+jobs:
+  tunnels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host
+        run: |
+          mkdir out
+          { git rev-parse HEAD; uname -a; lscpu; free -h; } | tee out/host.txt
+          sudo modprobe -a esp4 xfrm_user wireguard tun
+      - name: Build
+        run: |
+          docker build -q -t ros2-pqc:base .
+          docker build -q -t tunnels -f review/fast-secure/Dockerfile.tunnels .
+      - name: Measure
+        run: |
+          docker run -d --name t --privileged --shm-size 1g tunnels sleep infinity
+          docker exec t bash fast-secure/wg_setup.sh
+          docker exec t bash fast-secure/tunnels_setup.sh
+          docker exec t bash -c '. /opt/ros/humble/setup.sh && . install/setup.sh && uptime && \
+            python3 fast-secure/measure.py /tmp/out $(cat fast-secure/tunnel_run.txt) && python3 fast-secure/analyze.py /tmp/out' | tee out/result.md
+      - name: Check what is visible on the link
+        run: |
+          docker exec t bash -c 'ip netns exec commander ip -s xfrm state | grep -E "proto|aead|esn|bytes" | cut -c1-60'
+          docker exec t bash -c '. /opt/ros/humble/setup.sh && . install/setup.sh && bash fast-secure/tunnel_check.sh /tmp/check' | tee out/check.txt
+      - name: Collect
+        if: always()
+        run: |
+          docker exec t bash -c 'cd /tmp/out && tar cz *.txt *.log meta.json' > out/raw.tar.gz || true
+          docker exec t bash -c 'cat /tmp/tmp.*/*/log | cut -c1-200 | tail -80' > out/charon.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: tunnels, path: out}

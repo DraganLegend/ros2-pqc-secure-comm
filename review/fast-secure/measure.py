@@ -16,7 +16,9 @@ from pathlib import Path
 LIB = Path(subprocess.check_output(['ros2', 'pkg', 'prefix', 'ros2_pqc_fast'], text=True).strip()) / 'lib/ros2_pqc_fast'
 CPP, PY, SETUP = str(LIB / 'pqcf_bench'), str(LIB / 'pqcf_bench.py'), str(LIB / 'pqc_setup')
 LOCAL = '127.0.0.1'
-TUNNEL, WIRE = '10.99.0.1', '192.0.2.1'  # set up by wg_setup.sh; the two ends then run in their own namespaces
+# Set up by wg_setup.sh and tunnels_setup.sh. The two ends then run in their own network namespaces.
+TUNNEL, WIRE = '10.99.0.1', '192.0.2.1'          # wireguard-go, no tunnel
+KERNEL_WG, IPSEC = '10.98.0.1', '203.0.113.1'  # both in the kernel
 CONDITIONS = {
     # name: (program, mode, uses existing signer and verifier, (shared memory, wait), address of the robot)
     'existing_cpp': (CPP, 'topic', True, None, LOCAL),
@@ -29,6 +31,11 @@ CONDITIONS = {
     'spin_udp_cpp': (CPP, 'fast', False, (False, 'spin'), LOCAL),
     'wg_existing_cpp': (CPP, 'topic', True, None, TUNNEL),
     'wg_fast_cpp': (CPP, 'fast', False, (False, 'predict'), TUNNEL),
+    'ipsec_existing_cpp': (CPP, 'topic', True, None, IPSEC),
+    'ipsec_fast_cpp': (CPP, 'fast', False, (False, 'predict'), IPSEC),
+    'ipsec_spin_cpp': (CPP, 'fast', False, (False, 'spin'), IPSEC),
+    'kwg_fast_cpp': (CPP, 'fast', False, (False, 'predict'), KERNEL_WG),
+    'kwg_spin_cpp': (CPP, 'fast', False, (False, 'spin'), KERNEL_WG),
     'wire_fast_cpp': (CPP, 'fast', False, (False, 'predict'), WIRE),
     'wire_spin_cpp': (CPP, 'fast', False, (False, 'spin'), WIRE),
 }
@@ -68,7 +75,9 @@ def one(name: str, out: Path, args) -> None:
     if address != LOCAL:
         commander, robot = (['ip', 'netns', 'exec', who] for who in ('commander', 'robot'))
         if pipeline:
-            env['FASTRTPS_DEFAULT_PROFILES_FILE'] = str(Path(__file__).resolve().with_name('dds_tunnel.xml'))
+            profile = Path(__file__).resolve().with_name('dds_tunnel.xml').read_text()
+            env['FASTRTPS_DEFAULT_PROFILES_FILE'] = str(args.output / f'dds-{address}.xml')
+            (args.output / f'dds-{address}.xml').write_text(profile.replace('10.99.0.', address[:-1]))
     log = open(out.with_suffix('.log'), 'w')
     nodes = []
     if pipeline:
