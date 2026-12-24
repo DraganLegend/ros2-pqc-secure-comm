@@ -97,6 +97,9 @@ src/keys/trust/trust_store.yaml
 
 ## 5. 執行 plain mode
 
+載入工作區後，節點預設要求 DDS Security，沒設定的主機會拒絕啟動。請先執行 `pqc_fleet secure --name robot_1` 並載入它印出的環境檔
+（[說明](one_command_zh.md)）；只是跑示範時，可在**載入工作區之前**設定 `export ROS_SECURITY_ENABLE=false`。
+
 plain mode 不做簽章、驗章、防重放或 TTL 檢查，用來當 benchmark baseline。
 
 ```bash

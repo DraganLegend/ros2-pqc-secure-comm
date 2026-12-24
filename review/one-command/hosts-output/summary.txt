@@ -1,0 +1,21 @@
+PASS  VPN（wireguard-go feature-mlkem）連通
+--- 對照：沒有保護
+PASS  對照：外人能移動機器人
+PASS  對照：線路上有明文（1084 行）
+--- 設定
+PASS  secure
+PASS  join（362 ms）
+--- 經 VPN
+PASS  topic、命令、service、action 都可用
+PASS  外人不能移動機器人
+PASS  外人看不到機器人的節點
+PASS  兩台主機只送出 VPN 封包（2190 個，其他 0 個）
+--- VPN 中斷
+PASS  通訊停止，沒有改走一般網路（其他封包 0 個）
+--- 只用 DDS Security（classical）
+      robot: {'address': '192.0.2.2', 'network': 'classical', 'version': 4}
+PASS  topic、命令、service、action 都可用
+PASS  外人不能移動機器人
+      線路上看得到的字樣：    456 /robot_1;    423 /station;      2 robot_1;      2 rt/signed;
+--- off
+PASS  DDS 沒有離開主機（0 個封包）

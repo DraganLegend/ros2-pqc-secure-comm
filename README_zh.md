@@ -35,6 +35,13 @@
 
 低延遲通道的設定方式與限制：[使用說明](docs/fast_channel_zh.md)。
 
+### 保護整台機器人：`pqc_fleet`（原型）
+
+`pqc_fleet secure --name robot_1` 一個指令就讓本機所有 topic、service 與 action 改用 SROS2（DDS Security），既有節點不改程式；
+控制命令可另外走低延遲通道。**SROS2 不是後量子加密**，哪些流量有後量子保護見[使用說明](docs/one_command_zh.md)。
+
+**載入工作區後，沒設定的主機會拒絕啟動節點。** 只跑示範或 benchmark 時，在載入前設定 `export ROS_SECURITY_ENABLE=false`。
+
 ## 🏗 系統架構
 
 ![architecture](docs/architecture.png)

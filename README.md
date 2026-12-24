@@ -35,6 +35,15 @@ The repository contains two ways to protect commands. They can be used side by s
 
 Setup and limits of the low-latency channel: [guide (Traditional Chinese)](docs/fast_channel_zh.md).
 
+### Protect a whole robot: `pqc_fleet` (prototype)
+
+`pqc_fleet secure --name robot_1` is one command that moves every topic, service and action of a host to SROS2 (DDS Security).
+Existing nodes need no change, and control commands can use the low-latency channel as well. **SROS2 is not post-quantum.** The
+[guide (in Chinese)](docs/one_command_zh.md) lists which traffic has post-quantum protection.
+
+**Once the workspace is sourced, nodes refuse to start on a host that is not set up.** For a demonstration or a benchmark, set
+`export ROS_SECURITY_ENABLE=false` before sourcing.
+
 ## 🏗 Architecture
 
 ![architecture](docs/architecture.png)

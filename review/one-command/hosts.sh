@@ -6,7 +6,8 @@ OUT="${1:?output directory}"; mkdir -p "$OUT"; umask 077
 W="$(mktemp -d)"; export PYTHONUNBUFFERED=1 PYTHONWARNINGS=ignore
 FAILED=0
 result() { if [ "$2" = 0 ]; then echo "PASS  $1"; else echo "FAIL  $1"; FAILED=1; fi; }
-unset "${!ROS_SECURITY@}"
+unset "${!ROS_SECURITY@}" "${!ROS2_PQC@}" FASTRTPS_DEFAULT_PROFILES_FILE RMW_IMPLEMENTATION
+export ROS_LOCALHOST_ONLY=0  # 工作區預設為 1，外人與對照組會因此碰不到網路
 ip link add pqcbr type bridge && ip link set pqcbr up
 n=1
 for h in station robot outsider; do

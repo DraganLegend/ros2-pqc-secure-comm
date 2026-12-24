@@ -130,7 +130,7 @@ def test_not_set_up_means_no_node(start, tmp_path):
         env = {**BASE, 'ROS2_PQC_DIR': str(tmp_path / 'none'), 'RMW_IMPLEMENTATION': name}
         p = start(['bash', '-c', hook, '-', *node('robot')], env)
         assert p.process.wait(20) != 0
-        assert 'up' not in p.text().split()
+        assert 'up' not in p.text().splitlines()
     p = start(node('robot'), {**BASE, 'RMW_IMPLEMENTATION': 'rmw_pqc_cpp'})  # not even the hook
     assert p.process.wait(20) != 0
     assert 'pqc_fleet secure' in p.text()
