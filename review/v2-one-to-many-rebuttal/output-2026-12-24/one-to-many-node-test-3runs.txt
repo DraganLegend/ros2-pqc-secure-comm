@@ -1,0 +1,9 @@
+=== one-to-many node test run 1 ===
+test_nodes.py::test_group_reaches_each_robot_once_and_only_duplicates_are_reported PASSED [100%]
+======================= 1 passed, 6 deselected in 8.78s ========================
+=== one-to-many node test run 2 ===
+test_nodes.py::test_group_reaches_each_robot_once_and_only_duplicates_are_reported PASSED [100%]
+======================= 1 passed, 6 deselected in 8.95s ========================
+=== one-to-many node test run 3 ===
+test_nodes.py::test_group_reaches_each_robot_once_and_only_duplicates_are_reported PASSED [100%]
+======================= 1 passed, 6 deselected in 9.05s ========================

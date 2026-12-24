@@ -1,0 +1,4 @@
+--- event line now:
+154:            "/pqc/verify_event",
+/tests/fixes/test_nodes.py:57: AssertionError: assert (False)
+1 failed, 6 deselected in 4.48s

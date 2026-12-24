@@ -1,0 +1,4 @@
+--- routing line now:
+90:        self._verified_topic_name = "/cmd_vel/verified"
+/tests/findings/lib.py:47: lib.HarnessError: 兩台機器人沒有都收到命令
+1 failed, 6 deselected in 20.82s
