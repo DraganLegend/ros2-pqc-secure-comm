@@ -858,3 +858,17 @@ def test_one_commander_drives_two_robots_of_a_group(tmp_path):
     finally:
         for item in [*senders.values(), *readers.values(), *([misdirected] if misdirected else [])]:
             item.close()
+
+
+def test_same_host_always_uses_shared_memory(world):
+    """The segment id is random; ids starting with white space once made 1 session in 40 fall back to UDP."""
+    w = world()
+    receiver = w.receiver()
+    assert receiver
+    for _ in range(200):
+        sender = Sender('/cmd_vel', TWIST, str(w.commander / 'fast.yaml'))
+        try:
+            assert sender.wait_ready(5)
+            assert sender.uses_shared_memory()
+        finally:
+            sender.close()

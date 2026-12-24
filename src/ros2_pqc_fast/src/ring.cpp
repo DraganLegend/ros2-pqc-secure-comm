@@ -47,10 +47,11 @@ std::unique_ptr<Ring> Ring::create() {
 
 std::unique_ptr<Ring> Ring::attach(const std::string& name) {
   int pid = 0, number = 0, used = 0;
-  if (std::sscanf(name.c_str(), "%9d %9d %n", &pid, &number, &used) != 2 || pid <= 0 || number < 0 ||
-      name.size() != static_cast<size_t>(used) + 16) {
+  if (std::sscanf(name.c_str(), "%9d %9d%n", &pid, &number, &used) != 2 || pid <= 0 || number < 0 ||
+      name.size() != static_cast<size_t>(used) + 17 || name[used] != ' ') {
     return nullptr;
   }
+  ++used;  // not matched by sscanf, which would also skip an id that starts with white space
   const auto path = "/proc/" + std::to_string(pid) + "/fd/" + std::to_string(number);
   const int fd = open(path.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0) return nullptr;
