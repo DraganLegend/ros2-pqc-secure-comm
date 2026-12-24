@@ -1,0 +1,1 @@
+{"mode": "cdr", "argv": ["-seed=1", "-runs=120000", "-max_len=3000", "-print_final_stats=1", "-artifact_prefix=/tmp/out/cdr-1-", "/tmp/cdr1"], "execs": 120000, "ALG_UNSUPPORTED": 2832, "無法解碼": 86594, "SIG_INVALID": 3168, "OK": 1910, "P1-32:nul": 674, "OK：受保護欄位與原訊息相同": 1236, "SCHEMA_ERROR": 13308, "DIGEST_MISMATCH": 8040, "KEY_NOT_TRUSTED": 4112}

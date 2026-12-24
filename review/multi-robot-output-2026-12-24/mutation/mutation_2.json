@@ -1,0 +1,1 @@
+{"mode": "cdr", "argv": ["-seed=7", "-runs=6000", "-max_len=3000", "-artifact_prefix=/tmp/mut42_inf0pvt6/cdr-", "/tmp/mut42_inf0pvt6/corpus"], "execs": 6000, "ALG_UNSUPPORTED": 225, "無法解碼": 3703, "DIGEST_MISMATCH": 423, "OK": 119, "P1-32:nul": 55, "SIG_INVALID": 244, "OK：受保護欄位與原訊息相同": 64, "SCHEMA_ERROR": 1057, "KEY_NOT_TRUSTED": 227}

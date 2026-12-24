@@ -1,0 +1,13 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 mutation_check.py 0/4
+正常 | 控制組：不改 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 編碼：sequence 截成 32 bits | property=是 | fuzz=canonical,sequence,cdr | 節點property=是 | 節點CDR=否
+抓到 | 編碼：長度用字元數 | property=是 | fuzz=canonical | 節點property=否 | 節點CDR=否
+抓到 | 驗證：略過 digest 比對 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：TTL 用 >= | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 驗證：重放也發佈 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=是
+抓到 | 視窗：過舊序號放行 | property=是 | fuzz=否 | 節點property=是 | 節點CDR=否
+抓到 | 修復：不檢查就緒時刻 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：倒退門檻漏算 signer 領先量 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：驗章時間不計入 age | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：事件 reason 不清理 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+exit=0
