@@ -7,6 +7,7 @@ import hashlib
 import json
 import math
 import os
+import random as random_module
 import re
 import socket
 import struct
@@ -791,6 +792,30 @@ def test_no_commands_before_the_one_time_keys_arrive(world):
     w.relay.filter = lambda f: f
     assert commander.wait_ready(5) and commander.send(command())
     assert robot.wait(1) == [command()]
+
+
+@pytest.mark.parametrize('loss', [0.1, 0.3])
+def test_packet_loss_loses_commands_but_nothing_else(world, loss):
+    """Handshakes, one-time keys and batch signatures are repeated until they arrive; every accepted command is proven."""
+    random = random_module.Random(1)
+    w = world(relay=True, commander={'rekey_s': 2, 'audit_period_ms': 50}, robot={'audit_log': 'audit.jsonl'})
+    w.relay.filter = lambda f: None if random.random() < loss else f
+    robot, commander = w.receiver(), w.sender()
+    assert commander.wait_ready(10)
+    sent = 0
+    for i in range(700):
+        sent += commander.send(command(float(i)))
+        time.sleep(0.01)
+    w.relay.filter = lambda f: f
+    time.sleep(0.5)
+    stats = robot.receiver.stats()
+    got = [item[0] for item in robot.got]
+    assert len(got) > (1 - loss) * sent * 0.8 and sent > 500
+    assert stats['unsigned'] == stats['forged'] == 0 and stats['handshakes'] >= 3
+    robot.close()
+    log = (w.robot / 'audit.jsonl').read_text()
+    proven = [payload for _, payload in check_log(log, (w.commander / 'identity-1.pub').read_bytes())]
+    assert sorted(proven) == sorted(got)
 
 
 def test_long_burst_is_refused_not_sent_unsigned(world):

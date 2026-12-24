@@ -52,6 +52,12 @@ connections {
   }
 }
 EOF
+  # 核心的最後一道規則：這個介面上沒有經過 IPsec 的 IP 封包一律丟棄，charon 停止或還沒啟動時也一樣。
+  # charon 自己的 IKE socket 會要求核心不套用規則，所以仍可握手。
+  dev="$(ip netns exec "$who" ip -o -4 addr show to "$own" | awk '{print $2; exit}')"
+  for dir in out in; do
+    ip netns exec "$who" ip xfrm policy add src 0.0.0.0/0 dst 0.0.0.0/0 dev "$dev" dir $dir action block priority 4000000000
+  done
   STRONGSWAN_CONF="$DIR/$who/strongswan.conf" ip netns exec "$who" unshare -m bash -c \
     "mount --bind '$DIR/$who/run' /run && mount --make-private /run 2>/dev/null; exec /usr/libexec/ipsec/charon" \
     >"$DIR/$who/out" 2>&1 &

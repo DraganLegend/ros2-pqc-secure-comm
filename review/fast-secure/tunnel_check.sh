@@ -15,13 +15,12 @@ capture() { # name interface filter condition
 capture wire veth-r 'udp port 47800' wire_fast_cpp
 capture ipsec ips-r 'ip' ipsec_fast_cpp
 # Take the tunnel down and keep sending: the kernel policy must hold the packets back.
-DIR="$(cat /tmp/ipsec.dir)"
 pkill -x charon; sleep 1
 for who in robot commander; do ip netns exec "$who" ip xfrm state flush; done
-echo "policies left without charon: $(ip netns exec commander ip xfrm policy | grep -c 'dir out')"
+echo "peer policies left without charon: $(ip netns exec commander ip xfrm policy | grep -c 'tmpl')"
 ip netns exec robot timeout 8 tcpdump -i ips-r -w "$OUT/down.pcap" 'ip' 2>/dev/null &
 sleep 1
 ip netns exec commander ping -c 5 -i 0.2 -W 1 203.0.113.1 | tail -2
 wait $!
+tcpdump -nr "$OUT/ipsec.pcap" 'not (ip proto 50 or udp port 500 or udp port 4500 or arp)' 2>/dev/null | cut -c1-110 | head -5
 echo "down: plaintext packets on the link: $(tcpdump -r "$OUT/down.pcap" 'not (ip proto 50 or udp port 500 or udp port 4500)' 2>/dev/null | wc -l)"
-echo "$DIR" >/dev/null

@@ -44,7 +44,8 @@ jobs:
         if: always()
         run: |
           set -o pipefail
-          docker exec bench bash -c 'cd /tmp/out && tar cz *.txt *.log meta.json' > out/raw.tar.gz || true
+          docker exec bench bash -c 'cd /tmp/out && tar c *.txt *.log meta.json | xz -9e' > out/raw.tar.xz
+          echo "-----BEGIN RAW-----"; base64 -w 4000 out/raw.tar.xz; echo "-----END RAW-----"  # some clients can read only the log
           docker exec bench bash -c 'cat /tmp/tmp.*/*/log | cut -c1-200 | tail -80' > out/charon.txt || true
       - uses: actions/upload-artifact@v4
         if: always()

@@ -47,6 +47,7 @@ install(PROGRAMS scripts/pqc_setup bench/pqcf_bench.py DESTINATION lib/${PROJECT
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_channel test/test_channel.py TIMEOUT 400)
+  ament_add_pytest_test(test_one_time test/test_one_time.py)
 endif()
 
 ament_environment_hooks(

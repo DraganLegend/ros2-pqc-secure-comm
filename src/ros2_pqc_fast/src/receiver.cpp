@@ -1,5 +1,6 @@
 #include <poll.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 
 #include <atomic>
 #include <condition_variable>
@@ -63,7 +64,13 @@ struct Session {
   std::set<uint64_t> audits_seen;  // batches may arrive out of order or more than once
   std::deque<Record> unaudited;
   std::deque<Batch> batches;
-  std::deque<KeyBatch> key_batches;
+  std::deque<KeyBatch> key_batches;  // as long as they may be needed to prove a command
+  uint64_t settled = 0;
+  void settle_front() {
+    settled = unaudited.front().header.counter;
+    unaudited.pop_front();
+    while (!key_batches.empty() && key_batches.front().first + kKeyBatch <= settled) key_batches.pop_front();
+  }
 
   // Both threads.
   std::mutex keys_mutex;
@@ -127,7 +134,9 @@ struct Receiver::Impl {
     if (!config.audit_log.empty()) {
       const int fd = open(config.audit_log.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
       if (fd < 0 || !(evidence = fdopen(fd, "a"))) throw Error("cannot open " + config.audit_log);
-      std::ifstream existing(config.audit_log);
+      struct stat info;
+      if (fstat(fd, &info) != 0) throw Error("cannot open " + config.audit_log);
+      std::ifstream existing(S_ISREG(info.st_mode) ? config.audit_log : "/dev/null");  // devices may never end
       for (std::string line; std::getline(existing, line);) previous_line = sha256({{line.data(), line.size()}});
     }
     worker = std::thread([this] { run(); });
@@ -592,6 +601,8 @@ struct Receiver::Impl {
       return false;
     }
     batch.signature.assign(signature, signature + kSignature);
+    // Forgetting an old batch could leave a command without proof, so refuse new ones instead.
+    if (s.key_batches.size() >= 1024) throw Error("too many one-time keys");
     {
       std::lock_guard<std::mutex> lock(s.keys_mutex);
       for (size_t i = 0; i < batch.keys.size(); ++i) {
@@ -600,8 +611,9 @@ struct Receiver::Impl {
         if (slot.first < batch.first + i) slot = {batch.first + i, batch.keys[i]};
       }
     }
-    s.key_batches.push_back(std::move(batch));
-    if (s.key_batches.size() > 1024) s.key_batches.pop_front();
+    s.key_batches.insert(std::upper_bound(s.key_batches.begin(), s.key_batches.end(), batch.first,
+                                          [](uint64_t first, const KeyBatch& k) { return first < k.first; }),
+                         std::move(batch));
     return true;
   }
 
@@ -610,7 +622,7 @@ struct Receiver::Impl {
     for (const auto& batch : s->batches) {
       std::string entries;
       uint64_t matched = 0;
-      for (; !s->unaudited.empty(); s->unaudited.pop_front(), ++matched) {
+      for (; !s->unaudited.empty(); s->settle_front(), ++matched) {
         const auto& record = s->unaudited.front();
         const uint64_t counter = record.header.counter;
         if (counter < batch.first || counter - batch.first >= batch.leaves.size()) break;
@@ -645,21 +657,25 @@ struct Receiver::Impl {
   void write_one_time(Session& s) {
     while (!s.unaudited.empty()) {
       const uint64_t counter = s.unaudited.front().header.counter;
-      const auto keys = std::find_if(s.key_batches.begin(), s.key_batches.end(), [&](const KeyBatch& k) {
+      const auto found = std::find_if(s.key_batches.begin(), s.key_batches.end(), [&](const KeyBatch& k) {
         return counter >= k.first && counter < k.first + k.keys.size();
       });
+      // accept() only takes commands whose keys are stored here, so this must not happen.
+      const bool missing = found == s.key_batches.end();
+      if (missing) log(true, "one-time keys of an accepted command are missing");
+      const KeyBatch keys = missing ? KeyBatch{} : *found;  // settling may drop it
       std::string entries;
       uint64_t n = 0;
-      for (; !s.unaudited.empty(); s.unaudited.pop_front(), ++n) {
+      for (; !s.unaudited.empty(); s.settle_front(), ++n) {
         const auto& record = s.unaudited.front();
-        if (n && (keys == s.key_batches.end() || record.header.counter >= keys->first + keys->keys.size())) break;
+        if (n && (missing || record.header.counter >= keys.first + keys.keys.size())) break;
         if (evidence) entries += (n ? "," : "") + describe(record, true);
       }
       {
         std::lock_guard<std::mutex> lock(stats_mutex);
         counters.one_time_only += n;
       }
-      if (evidence) write_evidence(s, nullptr, keys == s.key_batches.end() ? nullptr : &*keys, entries);
+      if (evidence) write_evidence(s, nullptr, missing ? nullptr : &keys, entries);
     }
   }
 
