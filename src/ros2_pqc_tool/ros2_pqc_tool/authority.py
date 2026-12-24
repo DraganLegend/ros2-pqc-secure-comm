@@ -12,7 +12,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ros2_pqc_fast import generate_keys
 
-from .common import Files, Problem, check_member, pack, private_pem, raw_public, seal, signer_id, unseal
+from .common import NAME, Files, Problem, check_member, pack, private_pem, raw_public, seal, signer_id, unseal
 
 FIRST_PORT = 47800
 COMMON_NAME = x509.oid.NameOID.COMMON_NAME
@@ -79,11 +79,13 @@ class Authority:
     def create(cls, root: Path, fleet: str, domain: int, days: int) -> 'Authority':
         if (root / 'fleet.json').exists():
             raise Problem(f'{root} already holds a fleet')
+        if not NAME.fullmatch(fleet):
+            raise Problem('the fleet name must start with a lower-case letter and contain only a-z, 0-9 and _')
         if not 0 <= domain <= 101:
             raise Problem('the domain must be between 0 and 101')
-        Files.directory(root, 0o700, owned=False)
+        root.mkdir(mode=0o700, parents=True, exist_ok=True)
         generate_keys(str(root / 'root-ml-dsa.key'), str(root / 'root-ml-dsa.pub'))
-        Files.write(root / 'root-ed25519.key', private_pem(Ed25519PrivateKey.generate()), 0o600, owned=False)
+        Files.write(root / 'root-ed25519.key', private_pem(Ed25519PrivateKey.generate()), 0o600)
         key = ec.generate_private_key(ec.SECP256R1(), default_backend())
         name = x509_name(f'{fleet} CA')
         start, end = validity(3650)
@@ -91,10 +93,10 @@ class Authority:
                 .serial_number(x509.random_serial_number()).not_valid_before(start).not_valid_after(end)
                 .add_extension(x509.BasicConstraints(ca=True, path_length=1), critical=True)
                 .sign(key, hashes.SHA256(), default_backend()))
-        Files.write(root / 'dds-ca.key', private_pem(key), 0o600, owned=False)
-        Files.write(root / 'dds-ca.pem', pem(cert), owned=False)
+        Files.write(root / 'dds-ca.key', private_pem(key), 0o600)
+        Files.write(root / 'dds-ca.pem', pem(cert))
         state = {'fleet': fleet, 'domain': domain, 'days': days, 'version': 0, 'members': {}, 'revoked': []}
-        Files.write(root / 'fleet.json', json.dumps(state, indent=1), 0o600, owned=False)
+        Files.write(root / 'fleet.json', json.dumps(state, indent=1), 0o600)
         return cls(root)
 
     def _root_keys(self):
@@ -114,9 +116,12 @@ class Authority:
             ['openssl', 'smime', '-sign', '-text', '-signer', self.root / 'dds-ca.pem', '-inkey', self.root / 'dds-ca.key'],
             input=content.encode(), stdout=subprocess.PIPE, check=True).stdout.decode()
 
-    def admit(self, blob: str) -> str:
-        """Add the member that signed this request. The caller has authenticated it (pairing code)."""
+    def admit(self, blob: str, operator: bool) -> str:
+        """Add the member that signed this request. The caller has authenticated it (pairing code).
+        Robots obey operators, so whoever invites decides whether the new member may be one."""
         request, keys = unseal('request', blob)
+        if request.get('operator') and not operator:
+            raise Problem('this invitation is for a robot. For an operator station use "pqc_fleet invite --operator".')
         if request.get('name') in self.state['members']:
             raise Problem(f"{request['name']} is already a member. Choose another name, or \"pqc_fleet revoke\" it first.")
         return self._issue(request, keys, None)
@@ -130,6 +135,8 @@ class Authority:
             raise Problem('the renewal is not signed by the present key of a member')
         if outer['version'] != member['issued']:
             raise Problem('the renewal was made for older keys; run "pqc_fleet update" and try again')
+        if request['operator'] != member['operator']:
+            raise Problem('a renewal cannot turn a robot into an operator station')
         return self._issue(request, keys, member)
 
     def _issue(self, request: dict, keys, old) -> str:
@@ -186,8 +193,8 @@ class Authority:
             'dds_crl': pem(crl.sign(ca_key, hashes.SHA256(), default_backend())),
             'dds_governance': self._smime(GOVERNANCE.format(domain=state['domain'])),
             'members': {name: {k: m[k] for k in fields} for name, m in state['members'].items()}}, ml_dsa, ed25519)
-        Files.write(self.root / 'fleet.json', json.dumps(state, indent=1), 0o600, owned=False)
-        Files.write(self.root / 'fleet.bundle', blob, owned=False)
+        Files.write(self.root / 'fleet.json', json.dumps(state, indent=1), 0o600)
+        Files.write(self.root / 'fleet.bundle', blob)
         return blob
 
     def bundle(self) -> str:

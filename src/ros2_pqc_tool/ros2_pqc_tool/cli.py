@@ -21,6 +21,9 @@ from .common import Files, Problem
 from .host import NETWORKS, Host
 
 
+STANDARD = Path('/etc/ros2_pqc')
+
+
 def authority_of(args) -> Authority:
     return Authority(args.dir / 'authority')
 
@@ -40,7 +43,7 @@ def finish(host: Host, args):
 def secure(args):
     host = Host.create(args.dir, args.name, args.operator, args.command, args.address, args.network, args.dds_only)
     authority = Authority.create(args.dir / 'authority', args.fleet, args.domain, args.days)
-    blob = authority.admit(host.request())
+    blob = authority.admit(host.request(), args.operator)
     host.info['fleet_key'] = authority.fingerprint()
     host.apply(blob)
     finish(host, args)
@@ -51,8 +54,8 @@ def secure(args):
 def invite(args):
     authority, host, code = authority_of(args), Host(args.dir), pairing.new_code()
     print(f'On the new host, within {args.minutes} minutes:\n  pqc_fleet join {args.address or host.info["address"] or "<address of this host>"} '
-          f'{code} --name <name>', flush=True)
-    name = pairing.serve(authority, args.listen, args.port, code, args.minutes * 60, host.apply)
+          f'{code} --name <name>{" --operator" if args.operator else ""}', flush=True)
+    name = pairing.serve(authority, args.listen, args.port, code, args.minutes * 60, args.operator, host.apply)
     print(f'{name} joined. Hosts that send commands to it need "pqc_fleet update".')
 
 
@@ -126,13 +129,25 @@ def network(args):
         renew(argparse.Namespace(dir=args.dir, command=None))  # tells the others the new address
 
 
+def as_root(args):
+    """/etc/ros2_pqc belongs to root. sudo drops the workspace from the environment, so it is handed over by name."""
+    if os.geteuid() == 0 or args.dir != STANDARD or args.verb == 'check':
+        return
+    keep = [f'{k}={os.environ[k]}' for k in ('PATH', 'PYTHONPATH', 'LD_LIBRARY_PATH', 'ROS_DOMAIN_ID') if k in os.environ]
+    print(f'{STANDARD} belongs to root; continuing with sudo', flush=True)
+    try:
+        os.execvp('sudo', ['sudo', 'env', *keep, *sys.argv])
+    except OSError:
+        raise Problem(f'run this as root, or use --dir for a directory of your own instead of {STANDARD}') from None
+
+
 def check_command(args):
     sys.exit(1 if check.run(Host(args.dir)) else 0)
 
 
 def main():
     parser = argparse.ArgumentParser(prog='pqc_fleet', description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--dir', type=Path, default=Path(os.environ.get('ROS2_PQC_DIR', '/etc/ros2_pqc')), help='default: %(default)s')
+    parser.add_argument('--dir', type=Path, default=Path(os.environ.get('ROS2_PQC_DIR', STANDARD)), help='default: %(default)s')
     parser.add_argument('--user', default=os.environ.get('SUDO_USER'), help='user that runs the nodes; default: the one who called sudo')
     verbs = parser.add_subparsers(dest='verb', required=True, metavar='command')
 
@@ -153,6 +168,7 @@ def main():
     p = verbs.add_parser('invite', help='print a code and wait for one host to join')
     p.add_argument('--minutes', type=float, default=10)
     p.add_argument('--address', help='shown in the printed command')
+    p.add_argument('--operator', action='store_true', help='the new host may be an operator station, which robots obey')
     p.set_defaults(run=invite)
     p = verbs.add_parser('join', help='protect this host as a member of an existing fleet')
     p.add_argument('authority', help='address printed by "invite"')
@@ -180,6 +196,7 @@ def main():
         verbs.choices[name].add_argument('--listen', default='0.0.0.0')
     args = parser.parse_args()
     try:
+        as_root(args)
         if args.user and os.geteuid() == 0 and args.user != 'root':
             account = pwd.getpwnam(args.user)
             Files.owner = (account.pw_uid, account.pw_gid)

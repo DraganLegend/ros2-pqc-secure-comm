@@ -61,8 +61,7 @@ class Host:
         check_member(name, address, [*commands, *dds_only])
         if network not in NETWORKS:
             raise Problem(f'--network must be one of {", ".join(NETWORKS)}')
-        Files.directory(root)
-        Files.directory(root / 'keys', 0o700)
+        (root / 'keys').mkdir(parents=True, exist_ok=True)
         Files.write(root / 'host.json', json.dumps({
             'name': name, 'operator': operator, 'commands': list(commands), 'address': address, 'network': network,
             'dds_only': list(dds_only), 'fleet_key': None, 'authority': None, 'version': 0, 'generation': 0, 'keys': 0}, indent=1))
@@ -83,12 +82,10 @@ class Host:
         folder, number = self.root / 'keys', 1
         while (folder / f'identity-{number}.key').exists():
             number += 1
-        for suffix in ('key', 'pub'):
-            path = folder / f'identity-{number}.{suffix}'
-            if suffix == 'key':
-                generate_keys(str(path), str(path.with_suffix('.pub')))
-            if Files.owner:
-                os.chown(path, *Files.owner)
+        identity = folder / f'identity-{number}.key'
+        generate_keys(str(identity), str(identity.with_suffix('.pub')))
+        if Files.owner:
+            os.chown(identity, *Files.owner)
         dds = ec.generate_private_key(ec.SECP256R1(), default_backend())
         Files.write(folder / f'dds-{number}.key', private_pem(dds), 0o600)
         Files.write(folder / f'ed25519-{number}.key', private_pem(Ed25519PrivateKey.generate()), 0o600)
@@ -161,13 +158,13 @@ class Host:
             generation += 1
         target = self.root / 'versions' / str(generation)
         enclave = target / 'keystore' / 'enclaves' / name
-        Files.directory(enclave)
+        enclave.mkdir(parents=True)
         Files.write(target / 'fleet.bundle', blob)
         for file, content in (('identity_ca.cert.pem', bundle['dds_ca']), ('permissions_ca.cert.pem', bundle['dds_ca']),
                               ('cert.pem', own['certificate']), ('governance.p7s', bundle['dds_governance']),
                               ('permissions.p7s', own['permissions']), ('crl.pem', bundle['dds_crl'])):
             Files.write(enclave / file, content)
-        Files.write(enclave / 'key.pem', (self.root / f'keys/dds-{number}.key').read_bytes(), 0o600)
+        Files.write(enclave / 'key.pem', (self.root / f'keys/dds-{number}.key').read_bytes(), 0o600, for_nodes=True)
 
         env = {'ROS_SECURITY_ENABLE': 'true', 'ROS_SECURITY_STRATEGY': 'Enforce',
                'ROS_SECURITY_KEYSTORE': self.current() / 'keystore', 'ROS_SECURITY_ENCLAVE_OVERRIDE': f'/{name}',

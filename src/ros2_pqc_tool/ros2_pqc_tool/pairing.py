@@ -71,7 +71,8 @@ def join(host, address: str, port: int, code: str):
     host.apply(bundle)
 
 
-def serve(authority, listen: str, port: int, code: str = None, seconds: float = None, changed=lambda blob: None, say=print):
+def serve(authority, listen: str, port: int, code: str = None, seconds: float = None, operator: bool = False,
+          changed=lambda blob: None, say=print):
     """With a code, returns the name of the host that joined. Without, runs until interrupted."""
     end = time.monotonic() + seconds if seconds else None
     wrong = 0
@@ -103,7 +104,7 @@ def serve(authority, listen: str, port: int, code: str = None, seconds: float = 
                             if wrong >= MAX_WRONG:
                                 raise SystemExit('too many wrong codes; the invitation is cancelled')
                             raise Problem('wrong code')
-                        blob = authority.admit(request)
+                        blob = authority.admit(request, operator)
                         changed(blob)
                         joined = unseal('request', request)[0]['name']
                         answer = {'bundle': blob, 'mac': mac(code, 'bundle', request, blob)}

@@ -106,8 +106,8 @@ def node(*args):
     return [sys.executable, '-c', NODE, *args]
 
 
-def pair(start, authority, root, *args, code=None, ok=True):
-    invitation = start(['pqc_fleet', '--dir', authority, 'invite', '--port', PORT, '--listen', '127.0.0.1'], {**BASE, 'PYTHONUNBUFFERED': '1'})
+def pair(start, authority, root, *args, code=None, ok=True, invite=()):
+    invitation = start(['pqc_fleet', '--dir', authority, 'invite', *invite, '--port', PORT, '--listen', '127.0.0.1'], {**BASE, 'PYTHONUNBUFFERED': '1'})
     real = invitation.wait(r'([A-Z2-7]{4}-){3}[A-Z2-7]{4}').group(0)
     time.sleep(0.3)
     text = fleet(root, 'join', '127.0.0.1', code or real, '--port', PORT, *args, ok=ok)
@@ -282,7 +282,7 @@ def serve(start, station):
 def test_revoked_station_is_out(start, tmp_path):
     robot, station = tmp_path / 'robot', tmp_path / 'station'
     fleet(robot, 'secure', '--name', 'robot_1', '--command', '/cmd_vel', '--address', '127.0.0.1', '--domain', DOMAIN)
-    pair(start, robot, station, '--name', 'station', '--operator')
+    pair(start, robot, station, '--name', 'station', '--operator', invite=['--operator'])
     r = start(node('robot'), env_of(robot))
     r.wait('up')
     s = start(node('station'), env_of(station))
@@ -317,7 +317,6 @@ def test_new_keys_without_stopping_the_others(start, two):
     r.wait('cmd 0.25', 30)
     r.wait('chat hello', 30)
     assert s.process.poll() is None
-    # The old request must not bring the old keys back, and a stranger cannot renew.
     assert 'no change' in fleet(robot, 'update')
 
 
@@ -336,6 +335,36 @@ def test_check_finds_what_is_not_protected(start, two):
     assert re.search(rf'NOT PROTECTED  process {bad.process.pid} ', found.stdout), found.stdout
     assert 'NOT PROTECTED  node /robot is visible' in found.stdout
     assert 'post-quantum' in found.stdout
+
+
+def test_robot_cannot_become_operator(start, two):
+    """Robots obey operators, so neither an ordinary invitation nor a renewal may create one."""
+    from ros2_pqc_tool.authority import Authority
+    from ros2_pqc_tool.common import Problem
+    from ros2_pqc_tool.host import Host
+    station, robot = two
+    text, _ = pair(start, station, robot.parent / 'third', '--name', 'third', '--operator', ok=False)
+    assert 'invite --operator' in text
+    host = Host(robot)
+    host.info['operator'] = True
+    with pytest.raises(Problem, match='operator'):
+        Authority(station / 'authority').renew(host.renewal())
+
+
+def test_old_or_foreign_renewal_is_refused(two):
+    from ros2_pqc_tool.authority import Authority
+    from ros2_pqc_tool.common import Problem, seal
+    from ros2_pqc_tool.host import Host
+    station, robot = two
+    old = Host(robot).renewal()
+    Host(robot).apply(Authority(station / 'authority').renew(Host(robot).renewal()))
+    with pytest.raises(Problem):
+        Authority(station / 'authority').renew(old)
+    foreign = Host(station)  # another member asks for keys in the name of the robot
+    issued = Host(robot).bundle()['members']['robot_1']['issued']
+    forged = seal('renewal', {'version': issued, 'request': Host(robot).request()}, *foreign._keys(foreign.info['keys']))
+    with pytest.raises(Problem):
+        Authority(station / 'authority').renew(forged)
 
 
 def test_private_keys(two):

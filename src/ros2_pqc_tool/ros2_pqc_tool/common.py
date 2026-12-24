@@ -31,12 +31,13 @@ class Problem(Exception):
 
 
 class Files:
-    """Files belong to the user who runs the nodes, also when the tool runs with sudo. Not those of the authority."""
+    """With sudo, everything belongs to root except the two private keys that nodes read: they belong to the user who
+    runs the nodes. That user must not be able to change files that root or other users load."""
 
     owner = None  # (uid, gid)
 
     @classmethod
-    def write(cls, path: Path, data, mode=0o644, owned=True):
+    def write(cls, path: Path, data, mode=0o644, for_nodes=False):
         """Replace the file as a whole, so that a reader or a power cut never sees half of it."""
         data = data if isinstance(data, bytes) else data.encode()
         descriptor, temporary = tempfile.mkstemp(prefix='.tmp-', dir=path.parent)
@@ -44,19 +45,10 @@ class Files:
             handle.write(data)
             handle.flush()
             os.fchmod(handle.fileno(), mode)
-            if owned and cls.owner:
+            if for_nodes and cls.owner:
                 os.fchown(handle.fileno(), *cls.owner)
             os.fsync(handle.fileno())
         os.replace(temporary, path)
-
-    @classmethod
-    def directory(cls, path: Path, mode=0o755, owned=True):
-        if path.is_dir():
-            return
-        cls.directory(path.parent, owned=owned)
-        path.mkdir(mode=mode)
-        if owned and cls.owner:
-            os.chown(path, *cls.owner)
 
 
 def fingerprint(data: bytes) -> str:
