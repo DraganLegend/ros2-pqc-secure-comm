@@ -45,6 +45,9 @@ python3 -m ros2_pqc_fast.evidence audit.jsonl commander-identity-1.pub
    已設定 `ROS_SECURITY_ENABLE=true` 且 `ROS_SECURITY_STRATEGY=Enforce` 時不做任何改變，因為 topic 已由 SROS2 加密。
    沒有載入工作區就啟動的程式不受這項設定影響。
 
+   副作用：`ROS_LOCALHOST_ONLY=1` 時，`rmw_fastrtps_cpp` 會忽略 Fast DDS 設定檔指定的傳輸方式，改用本機 UDP 與共享記憶體。
+   若你用設定檔關閉共享記憶體，例如避開節點被 `kill -9` 後恢復緩慢的問題（P1-29），請選擇上面的方式放行，並自行限制網路介面。
+
 目前只有設定在 `channels` 裡的 topic 會走這條通道。其他 topic、service 與 action 不會自動加密。
 
 ## 設定
