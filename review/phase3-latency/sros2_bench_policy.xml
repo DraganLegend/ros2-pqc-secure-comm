@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 只供量測。runner.py 一個行程同時當命令來源與接收端，所以需要合併兩者權限的 enclave。
+     signer 與 verifier 仍使用產品自己的 policy.xml。 -->
+<policy version="0.2.0">
+  <enclaves>
+    <enclave path="/ros2_pqc/bench">
+      <profiles>
+        <profile ns="/" node="p3_runner">
+          <topics publish="ALLOW">
+            <topic>cmd_vel/raw</topic>
+            <topic>parameter_events</topic>
+            <topic>rosout</topic>
+          </topics>
+          <topics subscribe="ALLOW">
+            <topic>cmd_vel/verified</topic>
+            <topic>pqc/verify_event</topic>
+          </topics>
+          <services reply="ALLOW">
+            <service>~/describe_parameters</service>
+            <service>~/get_parameter_types</service>
+            <service>~/get_parameters</service>
+            <service>~/list_parameters</service>
+            <service>~/set_parameters</service>
+            <service>~/set_parameters_atomically</service>
+          </services>
+        </profile>
+      </profiles>
+    </enclave>
+  </enclaves>
+</policy>
