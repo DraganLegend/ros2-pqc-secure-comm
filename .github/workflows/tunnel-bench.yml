@@ -1,11 +1,9 @@
-# Compares tunnels on a host whose kernel has ESP and WireGuard. Takes over an hour, so it only runs when
-# review/fast-secure/tunnel_run.txt (the arguments of measure.py) changes, or by hand.
+# Compares tunnels on a host whose kernel has ESP and WireGuard. Takes over an hour, so it only runs by hand.
+# review/fast-secure/tunnel_run.txt holds the arguments of measure.py.
 name: Tunnel comparison
 
 on:
   workflow_dispatch:
-  push:
-    paths: [review/fast-secure/tunnel_run.txt]
 
 permissions:
   contents: read
@@ -38,7 +36,7 @@ jobs:
       - name: Check what is visible on the link
         run: |
           set -o pipefail
-          docker exec bench bash -c 'ip netns exec commander ip -s xfrm state | grep -E "proto|aead|esn|bytes" | cut -c1-60'
+          docker exec bench bash -c 'ip netns exec commander ip -s xfrm state | grep -E "proto|aead|esn|bytes" | sed -E "s/0x[0-9a-f]{32,}.*/(key hidden)/"'
           docker exec bench bash -c '. /opt/ros/humble/setup.sh && . install/setup.sh && bash fast-secure/tunnel_check.sh /tmp/check' | tee out/check.txt
       - name: Collect
         if: always()
