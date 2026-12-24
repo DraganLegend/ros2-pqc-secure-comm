@@ -55,6 +55,7 @@ ros2 launch ros2_pqc_bringup app_sig.launch.py keys_dir:=/ros2_ws/src/keys
 - 持有 commander 憑證的節點可以送出任何命令，signer 會照簽。
 - 持有 signer 憑證的主機被入侵後，仍可灌送 `/cmd_vel/signed`。
 - 網路層的阻斷（例如佔滿頻寬）不在防護範圍，需要網路隔離。
+- 啟用後會變慢：雲端單機、100 Hz 下，端到端 p50 多約 0.45 ms、p99 多約 0.60 ms；啟動時不等配對就送的命令也遺失更多。跨主機與 arm64 未量測。見[量測報告](../review/phase3-latency/SROS2-REPORT.md)。
 - 憑證使用的是 SROS2 的傳統橢圓曲線簽章，不是後量子演算法。
 - `bench_*.launch.py` 沒有指定 enclave，啟用安全時不能直接使用。
 

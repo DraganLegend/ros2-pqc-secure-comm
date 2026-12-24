@@ -11,8 +11,8 @@
 | 中度以上的發現 | 19 項已修復；P1-06 部分修復；P1-01、P1-15 要啟用 SROS2 才擋得住；P1-28 只有警告 |
 | 低度與資訊項 | 14 項已修復，其中 P1-32、P1-34、P1-40 各有剩餘部分；P1-23、P1-24、P1-29 不改產品程式碼。逐項見第 2 節 |
 | 訊息格式 | `.msg`、canonical 編碼與 `payload_version` 都沒有改 |
-| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md)。`91b753e` 的[時鐘狀態](fix-rebuttal/STATE.md)與[一對多](v2-one-to-many-rebuttal/REBUTTAL.md)也已反駁，沒有必須改的問題。**`309e8cb` 依建議改了狀態檔的寫入與檢查，只有作者自測，等待複驗** |
-| 延遲 A/B | 已對 `1ded93d` 量測：穩定期 p50、p99 的差異 NOT PROVEN；冷啟動遺失變多 PROVEN。已由另一個討論串反駁，三項裁決都未能推翻，見第 6 節。**數據屬於 `1ded93d`**；`309e8cb` 的 A/B 與 SROS2 開關對照尚未完成 |
+| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）也由兩個討論串反駁，都未能推翻：[時鐘、重放視窗、signer 重啟](fix-rebuttal/HARDENING.md)，[金鑰工具、時間戳、缺檔重試、事件字串與測試](v1-hardening-rebuttal/REBUTTAL.md)。`91b753e` 的[時鐘狀態](fix-rebuttal/STATE.md)與[一對多](v2-one-to-many-rebuttal/REBUTTAL.md)也已反駁，沒有必須改的問題。`309e8cb` 依建議改了狀態檔的寫入與檢查，已由同一討論串複驗通過 |
+| 延遲 A/B | 已對定版 `309e8cb` 量測並經過反駁，裁決都未能推翻：穩定期 p50、p99 的差異 NOT PROVEN，這**不代表沒有變慢**；冷啟動遺失變多 PROVEN。啟用 SROS2 會變慢，PROVEN。見第 6 節 |
 | 環境 | 雲端 x86_64、單機、Fast DDS。arm64、跨主機、實機、其他 DDS：未執行 |
 
 這不表示系統安全。測試只涵蓋列出的情境。
@@ -74,8 +74,8 @@
 
 | 問題 | 目前做法 | 狀態與取捨 |
 |---|---|---|
-| 部署時是否啟用 SROS2（P1-01、P1-15） | 提供設定，預設不啟用 | Mike 要求啟用與不啟用都量測，尚未完成。不啟用時，同網路的任何節點都能控制機器人 |
-| 是否預設保存時鐘狀態（P1-03） | **預設開啟**，參數 `clock_state_path` 預設 `auto`（`V:77`） | Mike 已決定。每秒寫一次磁碟，在另一個執行緒進行。**代價：時鐘若曾短暫超前，校正後只重啟 verifier 不會恢復，還要刪除狀態檔；沒有時鐘電池、也不能網路對時的機器人，每次開機後會拒收命令，直到時鐘追上過去的最大值，可能一直無法動作**。做法見[威脅模型](../docs/threat_model_zh.md#沒有時鐘電池也不能網路對時的機器人) |
+| 部署時是否啟用 SROS2（P1-01、P1-15） | 提供設定，預設不啟用 | 兩種都已量測，見第 6 節，是否啟用等 Mike 決定。不啟用時，同網路的任何節點都能竊聽與控制機器人；啟用後穩定期 p50 多 0.450 ms、p99 多 0.600 ms，冷啟動也遺失更多 |
+| 是否預設保存時鐘狀態（P1-03） | **預設開啟**，參數 `clock_state_path` 預設 `auto`（`V:77`） | Mike 已決定。每秒寫一次磁碟，在另一個執行緒進行，剛好碰到的命令多約 0.5 ms，見第 6 節。**代價：時鐘若曾短暫超前，校正後只重啟 verifier 不會恢復，還要刪除狀態檔；沒有時鐘電池、也不能網路對時的機器人，每次開機後會拒收命令，直到時鐘追上過去的最大值，可能一直無法動作**。做法見[威脅模型](../docs/threat_model_zh.md#沒有時鐘電池也不能網路對時的機器人) |
 | 一對多，以及第二個 verifier（P1-28） | 每台設定自己的 `robot_id`；同一個輸出有兩個發佈者時只報錯 | 依 Mike 提出的一對多情況實作。拒絕執行會讓任何人多開一個發佈者就能使機器人停擺，所以只報錯 |
 | 簽章是否加上用途標記（P1-40） | 不加，文件要求金鑰不可用於其他協定 | 等 Mike 決定。加上會改變簽章內容，signer 與 verifier 必須同時升級 |
 
@@ -103,31 +103,50 @@
 | `review/phase2-fuzz/run.sh tests` | 通過。保留 5 個已知失敗（規格未定義或 ROS 2 本身的行為） | `1b10422` |
 | `review/phase2-fuzz/run.sh mutation` | 45 個故意改壞的版本都抓到：原有 43 個，加上一對多的 2 個。清單不含時鐘狀態檔 | `309e8cb`、`1b10422` |
 
-- 斷電：反駁方以實驗版確認「改名後對目錄 fsync」能縮小缺口；`309e8cb` 本身的斷電測試未執行。
+- 模擬斷電由反駁方在 `309e8cb` 執行（ext4、xfs、btrfs 各 8 次）：檔案最多落後 0.90 秒，`91b753e` 為 1.84 秒。真實硬體斷電未執行。
 
 執行方式：先跑一次 `review/env/setup.sh`，再執行表中的命令。灌送測試執行時，同一台機器不要跑其他工作。
 
 ## 6. 延遲
 
-修正前 `8a226d5` 與 `1ded93d` 當場交替量測，6 輪，雲端 x86_64、單機、100 Hz。[已反駁](phase3-ab2-rebuttal/REPORT.md)，三項主要裁決都未能推翻。
-**以下數據屬於 `1ded93d`，不是最新的 `309e8cb`。** `91b753e` 起多了每秒一次、在另一個執行緒寫檔的動作，每筆命令的處理程式碼沒有改；對延遲的影響還在量測。
+修正前 `8a226d5` 與定版 `309e8cb` 當場交替量測，6 輪，雲端 x86_64、單機、100 Hz。[已反駁](phase3-final-rebuttal/REPORT.md)，三項主要裁決都未能推翻。
 
 | 指標 | 修正後減修正前 | 95% 區間 | 裁決 |
 |---|---|---|---|
-| 穩定期 p50 | −0.003 ms | −0.138 到 +0.133 | NOT PROVEN |
-| 穩定期 p99 | +0.076 ms | −0.018 到 +0.169 | NOT PROVEN |
-| 冷啟動每次平均遺失 | 6.5 → 14.6 筆，多 8.1 筆 | +7.3 到 +8.8 筆 | **PROVEN 變大** |
+| 穩定期 p50 | +0.012 ms | −0.029 到 +0.054 | NOT PROVEN |
+| 穩定期 p99 | +0.021 ms | −0.152 到 +0.193 | NOT PROVEN |
+| 冷啟動每次平均遺失 | 6.8 → 15.6 筆，多 8.8 筆 | +8.3 到 +9.2 筆 | **PROVEN 變大** |
 
-- NOT PROVEN 不代表沒有變慢：p99 有 5/6 輪變大。改以 30 對相鄰段落比較，只有 16 對變大，兩種看法都不足以判定。
-- 驗證段 p50 多約 0.015 ms（次要指標），6 輪同向。約一半來自 `c965a7e` 已有的檢查；`1ded93d` 新增的部分主要是驗章後再讀一次時鐘，約 0.012 ms，PROVEN。這是把驗章耗時算進時效的代價。
-- 冷啟動多遺失，有兩個原因，都是 PROVEN：verifier 就緒前刻意等 100 ms（P1-07）約多 8.6 筆；兩個節點啟動時新增的日誌使就緒晚約 11 ms，約多 1.5 筆。這兩個數字來自另一台主機的隔離實驗，不可與上表相加減。機器人啟動後應等 verifier 就緒再送命令。
+- NOT PROVEN 不代表沒有變慢。事後把計時關與開合併比較，p50 傾向多約 0.04 ms，6/6 輪同向。
+- **寫時鐘狀態檔的代價，PROVEN**：每秒最多約一筆命令會變慢。剛好碰到寫檔的命令中位多約 0.5 ms，觀察到的最大約 1.0 ms（這一格只有 11 筆）。約 14.6 萬筆沒有遺失。多數啟動不會遇到，遇到的則每秒都會遇到。
+- 驗證段 p50 多 0.024 ms（次要指標），PROVEN。先前在 `1ded93d` 隔離出的原因是新增的檢查，以及驗章後再讀一次時鐘；定版沒有重做隔離。
+- 冷啟動多遺失的原因已在 `1ded93d` 隔離，PROVEN：主因是 verifier 就緒前刻意等 100 ms（P1-07），次因是啟動日誌。定版沒有重做。機器人啟動後應等 verifier 就緒再送命令。
 - 穩定期沒有遺失，也沒有非 OK 的結果。
-- 未執行：預設的 20 Hz、SROS2 開啟、跨主機、arm64。
+- 未執行：預設的 20 Hz、跨主機、arm64、真實 SD 卡或 eMMC、一對多。
 - 長尾的主因是送出端沒有等 DDS 配對就開始送：在第 3 階段的環境 PROVEN；README 舊數據（162.7 ms）是否同因：NOT PROVEN。
 
-先前 `c965a7e` 的 A/B（已反駁，未能推翻）結論相同：穩定期 NOT PROVEN，冷啟動多遺失 6.7 筆 PROVEN。兩次在不同時段量，**數字不可相減**，不能據此判斷哪一版較快。
+較早的 `c965a7e` 與 `1ded93d` 也各做過一次 A/B 並經過反駁，裁決相同。各次在不同時段或主機量測，**數字不可相減**，不能據此判斷哪一版較快。
 
-報告：[`1ded93d` 的 A/B](phase3-latency/AB-REPORT-1ded93d.md)、[長尾分析](phase3-latency/REPORT.md)、[修正前基準](phase3-latency/BASELINE.md)、[`c965a7e` 的 A/B](phase3-latency/AB-REPORT.md)與[反駁](phase3-ab-rebuttal/REPORT.md)、[`1ded93d` 的 A/B 反駁](phase3-ab2-rebuttal/REPORT.md)。
+### 啟用 SROS2 的代價
+
+同一份 `91b753e` 開與關交替量測，6 輪，雲端單機、100 Hz。[已反駁](v3-sros2-ab-rebuttal/REBUTTAL.md)，三項裁決都未能推翻。
+
+| 指標 | 啟用減不啟用 | 95% 區間 | 裁決 |
+|---|---|---|---|
+| 穩定期 p50 | +0.450 ms（2.361 → 2.819） | +0.360 到 +0.539 | **PROVEN 變大** |
+| 穩定期 p99 | +0.600 ms（3.764 → 4.315） | +0.473 到 +0.727 | **PROVEN 變大** |
+| 冷啟動每次平均遺失 | 14.5 → 21.8 筆，多 7.2 筆 | +6.7 到 +7.7 筆 | **PROVEN 變大** |
+
+- 差值是各輪差的平均，括號內是全部資料合併後的數值，所以不會完全相等。
+- 增加的時間在 DDS 的發布與傳輸；簽章與驗證沒有證明改變。穩定期兩版都沒有遺失。
+- 啟用後，沒有憑證的節點收不到任何訊息，也插不進命令；不啟用時兩者都做得到。
+- `309e8cb` 比 `91b753e` 只多改了時鐘狀態檔，每筆命令的處理相同，反駁者認為差值可以套用；`309e8cb` 啟用 SROS2 的延遲本身未執行。
+- 跨主機、arm64、20 Hz、SD 卡：未執行。
+
+### 報告
+
+[定版 `309e8cb` 的 A/B](phase3-ab-final/REPORT.md)、[SROS2 對照](phase3-latency/SROS2-REPORT.md)、[`1ded93d` 的 A/B](phase3-latency/AB-REPORT-1ded93d.md)、[長尾分析](phase3-latency/REPORT.md)、[修正前基準](phase3-latency/BASELINE.md)、[`c965a7e` 的 A/B](phase3-latency/AB-REPORT.md)與[反駁](phase3-ab-rebuttal/REPORT.md)、[`1ded93d` 的 A/B 反駁](phase3-ab2-rebuttal/REPORT.md)。
+定版 A/B 與其反駁的 `raw/` 原始檔沒有複製到這裡，分別在 commit `601bed9` 與 `88b082d` 的同一路徑。
 重跑：`AFTER=309e8cb bash review/phase3-latency/run_ab.sh`。
 
 ## 7. 報告與原始數據
@@ -145,7 +164,15 @@
 | 延遲審查 | [審查](latency/REPORT.md)、[反駁](latency-rebuttal/REPORT.md) | `…-3bdtlh` @ `60ed2c0`、`…-h9snv0` @ `3e3c06c` |
 | 測試的查核 | [發現測試](phase2-audit/REPORT.md)、[fuzz](fuzz-audit/AUDIT.md)、[N-01](n01-rebuttal/REBUTTAL.md) | `…-xh905u` @ `4d65972`、`…-jkdtch` @ `7bd73af` |
 | 修復 | [計畫](fix-plan/PLAN.md)、[報告](fix-plan/FIX-REPORT.md) | `…-rnoc36` @ `9eae1b2` |
-| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md)、[時鐘狀態](fix-rebuttal/STATE.md)、[一對多](v2-one-to-many-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`、時鐘狀態 `51d16b8`）、`…-xh905u` @ `4d65972`（低度項 `575351a`、一對多 `5061483`） |
-| 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `859095e`、`…-h9snv0` @ `3e3c06c`（`1ded93d` 的反駁 `77111ce`） |
+| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md)、[低度項的測試與信任設定](v1-hardening-rebuttal/REBUTTAL.md)、[時鐘狀態](fix-rebuttal/STATE.md)、[一對多](v2-one-to-many-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`、時鐘狀態 `0cc9310`）、`…-xh905u` @ `4d65972`（低度項 `575351a`、一對多 `5061483`） |
+| 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `a0950d8`（定版 A/B 的反駁 `88b082d`）、`…-h9snv0` @ `3e3c06c`（定版 A/B `601bed9`、`1ded93d` 的反駁 `77111ce`）、`…-xh905u` @ `246ac06`（SROS2 對照的反駁） |
 
-`…` 代表 `claude/project-thread`。全部分支都保留。
+`…` 代表 `claude/project-thread`。這個版本合併後，部分分支會刪除，上表的 commit 仍可取得：
+
+| 分支 | commit 的去處 |
+|---|---|
+| `…-3bdtlh`、`…-3zbpfh`、`…-ohsdyt`、`…-kiei3q`、`…-jkdtch` | tag `archive/project-thread-<名稱>`，例如 `archive/project-thread-3bdtlh` |
+| `…-rnoc36` | 全部在本分支的歷史中 |
+| `…-wj9zgh`（審查環境，[review/env](env/README.md) 的來源） | 檔案與本分支相同；最後的 commit `d9d8b23` 不在本分支的歷史中，但包含在上述每個 archive tag 內 |
+
+其他分支保留。

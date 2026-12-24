@@ -58,6 +58,9 @@ credentials still starts, unprotected.
 - A node with commander credentials can send any command, and the signer signs it.
 - A compromised host with signer credentials can still flood `/cmd_vel/signed`.
 - Network-level denial of service, such as saturating the link, needs network isolation.
+- It adds latency: about 0.45 ms at p50 and 0.60 ms at p99 end to end, on a single cloud host at 100 Hz. More of the commands sent
+  before discovery completes are lost at startup, too. Not measured across hosts or on arm64. See the
+  [report (Traditional Chinese)](../review/phase3-latency/SROS2-REPORT.md).
 - SROS2 credentials use classical elliptic-curve signatures, not a post-quantum algorithm.
 - `bench_*.launch.py` assigns no enclaves and does not run as is with security enabled.
 
