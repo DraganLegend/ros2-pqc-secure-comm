@@ -31,8 +31,10 @@ RUN git clone --depth 1 --branch "$LIBOQS_VERSION" https://github.com/open-quant
 ENV LD_LIBRARY_PATH=/usr/local/lib
 
 RUN pip3 install --no-cache-dir pytest pyyaml
-RUN git clone --depth 1 https://github.com/open-quantum-safe/liboqs-python.git && \
+# Pinned: versions before 4c3b30a do not check key lengths before calling liboqs.
+RUN git clone https://github.com/open-quantum-safe/liboqs-python.git && \
     cd liboqs-python && \
+    git checkout 7a788e3fe4c50f5f96b2f0637cc469d85a5b0b71 && \
     pip3 install .
 
 WORKDIR /ros2_ws

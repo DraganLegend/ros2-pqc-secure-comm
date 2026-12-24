@@ -1,0 +1,3 @@
+$ ROS_DOMAIN_ID=41 python3 mutation_check.py 0/1 長度用字元數   # 修正 live.py 的 stop() 後重跑
+抓到 | 編碼：長度用字元數 | property=是 | fuzz=canonical | 節點property=否 | 節點CDR=否
+exit=0

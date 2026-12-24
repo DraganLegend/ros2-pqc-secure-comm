@@ -1,0 +1,28 @@
+$ ROS_DOMAIN_ID=3 EXAMPLES=1 python3 fuzz_atheris.py sequence -seed=2 -runs=50000 -max_len=3000 -print_final_stats=1 -artifact_prefix=/tmp/out/sequence-2- /tmp/seq2
+INFO: Using built-in libfuzzer
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2
+INFO:        0 files found in /tmp/seq2
+INFO: A corpus is not provided, starting from an empty corpus
+#2	INITED cov: 2 ft: 2 corp: 1/1b exec/s: 0 rss: 82Mb
+#50000	DONE   cov: 44 ft: 205 corp: 59/3106b lim: 205 exec/s: 1219 rss: 398Mb
+###### Recommended dictionary. ######
+"\001\000" # Uses: 1688
+"\000\000\000\000" # Uses: 1008
+"\377\377\377\377" # Uses: 727
+"\"`\373\336\324\243\313m\225\314\017\237\234\035z\254\351e]v oT`\274\226\177\300l\224Df" # Uses: 352
+"\001\000\000\000" # Uses: 271
+"t\000\000\000\000\000\000\000" # Uses: 151
+"\377\377\377\377\377\377\377\377" # Uses: 97
+"\377\377\377\377\034\315e\000" # Uses: 82
+###### End of recommended dictionary. ######
+Done 50000 runs in 41 second(s)
+stat::number_of_executed_units: 50000
+stat::average_exec_per_sec:     1219
+stat::new_units_added:          129
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              398
+exit=0

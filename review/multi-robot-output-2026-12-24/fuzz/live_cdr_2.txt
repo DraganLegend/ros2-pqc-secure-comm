@@ -1,0 +1,5 @@
+$ ROS_DOMAIN_ID=14 EXAMPLES=1 python3 live_cdr_fuzz.py 2 6000 /tmp/cdr2
+PASS seed=2 corpus=132 random=6000 seconds=12.8 RSS=70->70 MiB verifier_alive=True
+突變種類: {'corpus': 132, 'bytes': 751, 'delete': 744, 'field': 767, 'truncate': 748, 'insert': 718, 'small_length': 793, 'bit': 772, 'length': 707}
+突變訊息結果: {'DIGEST_MISMATCH': 719, 'KEY_NOT_TRUSTED': 168, 'ALG_UNSUPPORTED': 494, 'SCHEMA_ERROR': 1567, 'SIG_INVALID': 292, 'OK：受保護欄位與原訊息相同': 134, 'OK': 180, '無法解碼、無事件(P1-34)': 2712, 'P1-32:nul': 46}
+exit=0

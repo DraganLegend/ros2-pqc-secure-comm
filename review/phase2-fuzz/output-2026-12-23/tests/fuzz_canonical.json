@@ -1,0 +1,1 @@
+{"mode": "canonical", "argv": ["-seed=1", "-runs=400000", "-max_len=3000", "-print_final_stats=1", "-artifact_prefix=/tmp/out/canonical-1-"], "execs": 400000}

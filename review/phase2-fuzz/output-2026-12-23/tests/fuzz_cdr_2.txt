@@ -1,0 +1,28 @@
+$ ROS_DOMAIN_ID=3 EXAMPLES=1 python3 fuzz_atheris.py cdr -seed=2 -runs=120000 -max_len=3000 -print_final_stats=1 -artifact_prefix=/tmp/out/cdr-2- /tmp/cdr2
+INFO: Using built-in libfuzzer
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: found LLVMFuzzerCustomMutator (0x7f340ce848f0). Disabling -len_control by default.
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2
+INFO:       26 files found in /tmp/cdr2
+INFO: seed corpus: files: 26 min: 2612b max: 2620b total: 67920b rss: 82Mb
+#27	INITED cov: 38 ft: 58 corp: 5/13060b exec/s: 0 rss: 82Mb
+#120000	DONE   cov: 42 ft: 64 corp: 8/3625b lim: 3000 exec/s: 3750 rss: 83Mb
+###### Recommended dictionary. ######
+"\001\000\000\000\000\000\000\000" # Uses: 903
+"\000\000\000\000\000\000\000\000" # Uses: 874
+"\377\377" # Uses: 934
+"C\000\000\000\000\000\000\000" # Uses: 834
+"ros2_pqc.twist\036v1" # Uses: 710
+"\001\000\000\000\000\000\000\021" # Uses: 713
+"\001\000\000\000\000\000\000\001" # Uses: 276
+###### End of recommended dictionary. ######
+Done 120000 runs in 32 second(s)
+stat::number_of_executed_units: 120000
+stat::average_exec_per_sec:     3750
+stat::new_units_added:          136
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              83
+exit=0

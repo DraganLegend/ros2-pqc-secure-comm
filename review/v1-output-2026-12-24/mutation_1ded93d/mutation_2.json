@@ -1,0 +1,1 @@
+{"mode": "cdr", "argv": ["-seed=7", "-runs=6000", "-max_len=3000", "-artifact_prefix=/tmp/mut42__sqsasci/cdr-", "/tmp/mut42__sqsasci/corpus"], "execs": 6000, "ALG_UNSUPPORTED": 240, "無法解碼": 3633, "DIGEST_MISMATCH": 440, "OK": 135, "P1-32:nul": 61, "SIG_INVALID": 235, "OK：受保護欄位與原訊息相同": 74, "SCHEMA_ERROR": 1135, "KEY_NOT_TRUSTED": 180}

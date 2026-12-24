@@ -1,0 +1,22 @@
+exit=0 6s props_harness
+exit=0 25s props_canonical_b
+exit=0 24s props_canonical_a
+exit=0 31s props_canonical_c
+exit=0 34s props_verifier
+exit=0 33s fuzz_cdr_2
+exit=0 34s fuzz_cdr_1
+exit=0 43s fuzz_sequence_2
+exit=0 46s fuzz_sequence_1
+exit=0 11s live_props_1
+exit=0 20s live_cdr_1
+exit=0 33s fuzz_canonical
+exit=1 4s known_failures_logic
+exit=1 4s known_failures_live
+exit=0 10s live_props_2
+exit=0 21s live_cdr_2
+exit=0 41s coverage
+輸出：/tmp/claude-0/-home-user/364e100b-f70e-5a7b-ab35-705a0587cbab/scratchpad/final2/tests
+
+real	2m44.190s
+user	0m1.354s
+sys	0m1.275s

@@ -1,0 +1,38 @@
+$ ROS_DOMAIN_ID=3 EXAMPLES=1 python3 fuzz_atheris.py sequence -seed=2 -runs=50000 -max_len=3000 -print_final_stats=1 -artifact_prefix=/tmp/out/sequence-2- /tmp/seq2
+[INFO] [1798087603.868035686] [ros2_pqc_verifier]: Trust store loaded.
+[WARN] [1798087603.868637665] [ros2_pqc_verifier]: /tmp/pqc_fuzz_0xk16asj/trust_store.yaml has mode 0666, which gives other users access; remove 022.
+[WARN] [1798087603.868933834] [ros2_pqc_verifier]: /tmp/pqc_fuzz_0xk16asj/0.pub has mode 0666, which gives other users access; remove 022.
+[WARN] [1798087603.869196826] [ros2_pqc_verifier]: /tmp/pqc_fuzz_0xk16asj/1.pub has mode 0666, which gives other users access; remove 022.
+INFO: Using built-in libfuzzer
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2
+INFO:        0 files found in /tmp/seq2
+INFO: A corpus is not provided, starting from an empty corpus
+#2	INITED cov: 2 ft: 2 corp: 1/1b exec/s: 0 rss: 82Mb
+[ERROR] [1798087604.932153468] [ros2_pqc_verifier]: Clock of signer B0000/k1 is ahead by 0.100 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798087614.938656089] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 3.000 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798087624.945547398] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 3.000 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798087634.945701315] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 3.000 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798087644.946025313] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 3.000 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798087654.968511539] [ros2_pqc_verifier]: Clock of signer B0000/k1 is ahead by 0.100 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+#50000	DONE   cov: 65 ft: 353 corp: 78/4896b lim: 254 exec/s: 980 rss: 418Mb
+###### Recommended dictionary. ######
+"\001\000" # Uses: 1095
+"\377\377\377\377\377\377\377\377" # Uses: 670
+"\000\004\000\000\000\000\000\000" # Uses: 651
+"\001\000\000\000\000\000\000\003" # Uses: 618
+"\216\353%\234\252\206%w\232\023\032\031\301\004\377\332o\375P|+\251\233\210\015P\331bSF`\215" # Uses: 406
+"\001\000\000\000\000\000\000\000" # Uses: 368
+"\001\000\000\000" # Uses: 382
+"\000\000\000\000" # Uses: 121
+###### End of recommended dictionary. ######
+Done 50000 runs in 51 second(s)
+stat::number_of_executed_units: 50000
+stat::average_exec_per_sec:     980
+stat::new_units_added:          138
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              418
+exit=0

@@ -1,0 +1,23 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --hypothesis-seed=20261223 test_canonical_props.py -k spec_encoder or deterministic or long
+......
+============================ Hypothesis Statistics =============================
+test_canonical_props.py::test_matches_independent_spec_encoder:
+
+  - during generate phase (15.44 seconds):
+    - Typical runtimes: ~ 2-3 ms, of which ~ 1-2 ms in data generation
+    - 4000 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=4000
+
+
+test_canonical_props.py::test_deterministic:
+
+  - during generate phase (6.70 seconds):
+    - Typical runtimes: ~ 2-3 ms, of which ~ 1-2 ms in data generation
+    - 2000 passing, 0 failing, and 0 invalid test cases
+
+  - Stopped because settings.max_examples=2000
+
+
+6 passed, 5 deselected in 23.47s
+exit=0

@@ -1,0 +1,41 @@
+$ ROS_DOMAIN_ID=3 EXAMPLES=1 python3 fuzz_atheris.py sequence -seed=2 -runs=50000 -max_len=3000 -print_final_stats=1 -artifact_prefix=/tmp/out/sequence-2- /tmp/seq2
+[INFO] [1798085028.735869355] [ros2_pqc_verifier]: Trust store loaded.
+[WARN] [1798085028.736315158] [ros2_pqc_verifier]: /tmp/pqc_fuzz_p7lwaijg/trust_store.yaml has mode 0666, which gives other users access; remove 022.
+[WARN] [1798085028.736578231] [ros2_pqc_verifier]: /tmp/pqc_fuzz_p7lwaijg/0.pub has mode 0666, which gives other users access; remove 022.
+[WARN] [1798085028.736836628] [ros2_pqc_verifier]: /tmp/pqc_fuzz_p7lwaijg/1.pub has mode 0666, which gives other users access; remove 022.
+INFO: Using built-in libfuzzer
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2
+INFO:        0 files found in /tmp/seq2
+INFO: A corpus is not provided, starting from an empty corpus
+#2	INITED cov: 2 ft: 2 corp: 1/1b exec/s: 0 rss: 82Mb
+[ERROR] [1798085029.533277528] [ros2_pqc_verifier]: Clock of signer B0000/k1 is ahead by 0.100 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798085039.537303549] [ros2_pqc_verifier]: Clock of signer A0000/k2 is ahead by 3.000 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798085049.537319203] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 3.000 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+[ERROR] [1798085059.537756615] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 3.000 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+#50000	DONE   cov: 65 ft: 352 corp: 86/5803b lim: 212 exec/s: 1315 rss: 414Mb
+###### Recommended dictionary. ######
+"\001\000" # Uses: 953
+"\377\377\377\377\377\377\377\377" # Uses: 529
+"\000\004\000\000\000\000\000\000" # Uses: 516
+"\001\000\000\000\000\000\000\003" # Uses: 495
+"\000\000" # Uses: 462
+"\013\302q\260\377\377\377\377" # Uses: 399
+"\000\000\000\000" # Uses: 256
+"\001\000\000\000" # Uses: 260
+"\377\377" # Uses: 255
+"\377\377\377\377\377\377\377\224" # Uses: 142
+"\001\000\000\000\000\000\0006" # Uses: 120
+"\000\000\000\000\000\000\000\000" # Uses: 58
+"\377\377\377\377\377\377\377\002" # Uses: 39
+###### End of recommended dictionary. ######
+Done 50000 runs in 38 second(s)
+stat::number_of_executed_units: 50000
+stat::average_exec_per_sec:     1315
+stat::new_units_added:          151
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              414
+exit=0

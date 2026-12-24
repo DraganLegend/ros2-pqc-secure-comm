@@ -1,0 +1,41 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 11 items
+test_rules.py::test_commands_resume_after_clock_catches_up PASSED        [  9%]
+test_rules.py::test_small_clock_correction_is_tolerated PASSED           [ 18%]
+test_rules.py::test_clock_step_is_noticed_without_traffic PASSED         [ 27%]
+test_rules.py::test_signer_sequence_increases_when_its_clock_goes_back PASSED [ 36%]
+test_rules.py::test_explicit_scope_connects_different_namespaces PASSED  [ 45%]
+test_rules.py::test_scope_mismatch_is_rejected PASSED                    [ 54%]
+test_rules.py::test_root_namespace_keeps_the_documented_encoding PASSED  [ 63%]
+test_rules.py::test_broken_trust_store_fails_closed_and_recovers PASSED  [ 72%]
+test_rules.py::test_reload_does_not_reset_replay_protection PASSED       [ 81%]
+test_rules.py::test_clock_state_rejects_commands_until_the_previous_time PASSED [ 90%]
+test_rules.py::test_clock_state_garbage_does_not_stop_the_node PASSED    [100%]
+============================== 11 passed in 1.74s ==============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... collected 2 items
+test_nodes.py::test_parameters_are_fixed_on_both_nodes PASSED            [ 50%]
+test_nodes.py::test_second_publisher_on_verified_is_reported PASSED      [100%]
+============================== 2 passed in 3.92s ===============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 8 items
+test_sros2.py::test_p1_01_attack[outsider-raw-77.000] PASSED             [ 12%]
+test_sros2.py::test_p1_01_attack[outsider-verified-88.000] PASSED        [ 25%]
+test_sros2.py::test_p1_01_attack[consumer-raw-77.000] PASSED             [ 37%]
+test_sros2.py::test_p1_01_attack[consumer-verified-88.000] PASSED        [ 50%]
+test_sros2.py::test_p1_15_flood[outsider] PASSED                         [ 62%]
+test_sros2.py::test_p1_15_flood[consumer] PASSED                         [ 75%]
+test_sros2.py::test_p1_04_parameter_service[outsider] PASSED             [ 87%]
+test_sros2.py::test_p1_04_parameter_service[consumer] PASSED             [100%]
+======================== 8 passed in 128.51s (0:02:08) =========================

@@ -34,7 +34,11 @@ app_sig mode 會啟動：
 - `ros2_pqc_verifier`
 - `latency_runner`
 
-`latency_runner` 發佈 `/cmd_vel/raw`，並訂閱 `/pqc/verify_event` 產出 CSV。
+`latency_runner` 發佈 `/cmd_vel/raw`，並訂閱 `/cmd_vel/signed`、`/cmd_vel/verified` 與 `/pqc/verify_event` 產出 CSV。
+
+量測前會先送探針（`linear.x` 為負數），連續 5 筆走完整條路徑後才開始計數。探針不寫入 CSV，結果印在日誌。
+`ready_timeout_s`（預設 30）內沒有就緒時以離開碼 1 結束。最後一筆送出後 `loss_timeout_s`（預設 5）內沒收到的命令計為遺失，
+CSV 沒有該列，日誌會印出 `lost`。
 
 ## CSV 格式
 
@@ -46,11 +50,11 @@ run_id,mode,sequence,sign_ns,verify_ns,age_ns,e2e_ns,result_code
 
 - `run_id`: 每次 benchmark 的短 ID
 - `mode`: `plain` 或 `app_sig`
-- `sequence`: command sequence
+- `sequence`: runner 自己的命令編號，從 0 開始，不是 signer 的 sequence
 - `sign_ns`: signer processing time，MVP 目前填 `0`
 - `verify_ns`: verifier processing time
 - `age_ns`: verifier receive time 與 signer source stamp 的差距
-- `e2e_ns`: 成功時的端到端時間，失敗時為 `0`
+- `e2e_ns`: 從 runner 發佈 raw 到收到 verified 的時間，以單調時鐘量測；失敗時為 `0`
 - `result_code`: 驗證結果代碼
 
 ## 摘要
@@ -66,6 +70,8 @@ ros2 run ros2_pqc_bench pqc_bench_summary /tmp/ros2_pqc_app_sig.csv
 - failed
 - verify mean / median / p95
 - e2e mean / median / p95
+
+`scripts/run_and_plot_benchmark.py` 的成功率以 `--count`（送出筆數）為分母，遺失的命令算失敗。
 
 ## 建議測試組合
 

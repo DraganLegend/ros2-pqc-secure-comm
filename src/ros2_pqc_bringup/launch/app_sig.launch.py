@@ -21,6 +21,7 @@ def generate_launch_description() -> LaunchDescription:
                 package='ros2_pqc_signer',
                 executable='signer_node',
                 name='ros2_pqc_signer',
+                ros_arguments=['--enclave', '/ros2_pqc/signer'],
                 parameters=[
                     str(signer_config),
                     {
@@ -30,11 +31,14 @@ def generate_launch_description() -> LaunchDescription:
                     },
                 ],
                 output='screen',
+                respawn=True,
+                respawn_delay=1.0,
             ),
             Node(
                 package='ros2_pqc_verifier',
                 executable='verifier_node',
                 name='ros2_pqc_verifier',
+                ros_arguments=['--enclave', '/ros2_pqc/verifier'],
                 parameters=[
                     str(verifier_config),
                     {
@@ -49,6 +53,7 @@ def generate_launch_description() -> LaunchDescription:
                 package='ros2_pqc_demo',
                 executable='raw_cmd_pub',
                 name='raw_cmd_pub',
+                ros_arguments=['--enclave', '/ros2_pqc/commander'],
                 parameters=[
                     {
                         'topic_name': '/cmd_vel/raw',
@@ -61,6 +66,7 @@ def generate_launch_description() -> LaunchDescription:
                 package='ros2_pqc_demo',
                 executable='verified_cmd_echo',
                 name='verified_cmd_echo',
+                ros_arguments=['--enclave', '/ros2_pqc/consumer'],
                 parameters=[{'topic_name': '/cmd_vel/verified'}],
                 output='screen',
             ),

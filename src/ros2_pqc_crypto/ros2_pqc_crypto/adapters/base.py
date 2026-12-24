@@ -1,6 +1,15 @@
 from abc import ABC, abstractmethod
 
 
+def scoped_topic_name(scope: str, topic_name: str) -> str:
+    """Name covered by the signature. ``scope`` tells robots with the same topic apart.
+
+    The root scope leaves the name unchanged, as in deployments without a namespace.
+    """
+    scope = scope.strip('/')
+    return f'/{scope}/{topic_name.lstrip("/")}' if scope else topic_name
+
+
 class CommandAdapter(ABC):
     @property
     @abstractmethod

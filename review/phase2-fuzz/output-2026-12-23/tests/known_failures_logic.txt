@@ -1,0 +1,73 @@
+$ ROS_DOMAIN_ID=15 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --runxfail --tb=short --hypothesis-seed=20261223 test_verifier_props.py -k strict
+FF
+result code 分布: {}
+
+=================================== FAILURES ===================================
+______________ test_source_stamp_field_change_is_rejected_strict _______________
+test_verifier_props.py:89: in test_source_stamp_field_change_is_rejected_strict
+    ???
+test_verifier_props.py:96: in test_source_stamp_field_change_is_rejected_strict
+    assert not event.ok
+E   AssertionError: assert not True
+E    +  where True = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1800000000,...rame_id=''), ok=True, result_code=0, reason='', source_id='A0000', key_id='k1', sequence=0, verify_ns=237842, age_ns=0).ok
+E   Failing test case: test_source_stamp_field_change_is_rejected_strict(
+E       bench=<harness.Bench object at 0x7f08e5a40a30>,
+E       k=1,  # or any other generated value
+E   )
+E   
+E   You can reproduce this test case by temporarily adding @reproduce_failure('6.168.5', b'AEEB') as a decorator on your test function
+_____________ test_age_ns_reports_the_documented_difference_strict _____________
+test_verifier_props.py:100: in test_age_ns_reports_the_documented_difference_strict
+    ???
+test_verifier_props.py:106: in test_age_ns_reports_the_documented_difference_strict
+    assert event.age_ns != 0 or not event.ok
+E   AssertionError: assert (0 != 0 or not True)
+E    +  where 0 = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1800000000,...rame_id=''), ok=True, result_code=0, reason='', source_id='A0000', key_id='k1', sequence=0, verify_ns=159927, age_ns=0).age_ns
+E    +  and   True = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1800000000,...rame_id=''), ok=True, result_code=0, reason='', source_id='A0000', key_id='k1', sequence=0, verify_ns=159927, age_ns=0).ok
+E   Failing test case: test_age_ns_reports_the_documented_difference_strict(
+E       bench=<harness.Bench object at 0x7f08e5a40a30>,
+E       ahead=1,  # or any other generated value
+E   )
+E   
+E   You can reproduce this test case by temporarily adding @reproduce_failure('6.168.5', b'AEEB') as a decorator on your test function
+============================ Hypothesis Statistics =============================
+test_verifier_props.py::test_source_stamp_field_change_is_rejected_strict:
+
+  - during generate phase (0.06 seconds):
+    - Typical runtimes: ~ 62ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Found 1 distinct error in this phase
+
+  - during shrink phase (0.01 seconds):
+    - Typical runtimes: ~ 9ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Tried 1 shrinks of which 0 were successful
+
+  - during explain phase (0.26 seconds):
+    - Typical runtimes: ~ 7-8 ms, of which < 1ms in data generation
+    - 0 passing, 2 failing, and 0 invalid test cases
+
+  - Stopped because nothing left to do
+
+
+test_verifier_props.py::test_age_ns_reports_the_documented_difference_strict:
+
+  - during generate phase (0.00 seconds):
+    - Typical runtimes: ~ 4ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Found 1 distinct error in this phase
+
+  - during shrink phase (0.01 seconds):
+    - Typical runtimes: ~ 7ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Tried 1 shrinks of which 0 were successful
+
+  - during explain phase (0.81 seconds):
+    - Typical runtimes: ~ 6-10 ms, of which < 1ms in data generation
+    - 0 passing, 96 failing, and 0 invalid test cases
+
+  - Stopped because nothing left to do
+
+
+2 failed, 5 deselected in 2.63s
+exit=1

@@ -45,6 +45,8 @@ docker run -it --rm \
   ros2-pqc-dev:humble-arm64
 ```
 
+容器結束後，verifier 的時鐘狀態檔會隨 `--rm` 消失。實際部署時請把 `~/.ros` 放在 volume 上，例如加上 `-v ros2_pqc_home:/root/.ros`。
+
 如果你的 workspace 不在這個路徑，請把 volume 左側改成你的實際路徑。
 
 ## 3. 編譯 workspace
@@ -90,6 +92,8 @@ src/keys/trust/trust_store.yaml
 ```
 
 注意：`mldsa44_private.key` 是私鑰，只能用於 demo，不可 commit。
+
+`--overwrite` 會換掉私鑰與公鑰檔。trust store 中使用其他公鑰檔的項目會保留；原本指向被換掉的公鑰檔的項目會移除。store 內容有誤時工具會停止，不會覆寫。
 
 ## 5. 執行 plain mode
 
@@ -139,6 +143,9 @@ source /opt/ros/humble/setup.bash
 source /ros2_ws/install/setup.bash
 ros2 topic echo /pqc/verify_event
 ```
+
+app_sig mode 預設沒有啟用 DDS 存取控制，任何節點都能直接發佈 `/cmd_vel/raw` 與 `/cmd_vel/verified`。
+實際部署請先完成 [SROS2 設定](sros2_zh.md)。
 
 ## 7. 執行 benchmark
 

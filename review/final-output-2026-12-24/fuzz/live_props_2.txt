@@ -1,0 +1,25 @@
+$ ROS_DOMAIN_ID=13 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --hypothesis-seed=20261224 test_live_props.py
+..xxxx
+result code 分布: {'OK': 139, 'EXPIRED': 163, 'SCHEMA_ERROR': 610, 'KEY_NOT_TRUSTED': 282, 'REPLAY': 88, 'DIGEST_MISMATCH': 158, 'SIG_INVALID': 78, 'ALG_UNSUPPORTED': 49} verifier RSS: 70 MiB
+
+============================ Hypothesis Statistics =============================
+test_live_props.py::test_live_sequences_match_reference_model:
+
+  - during generate phase (5.60 seconds):
+    - Typical runtimes: ~ 4-45 ms, of which ~ 2-23 ms in data generation
+    - 250 passing, 0 failing, and 16 invalid test cases
+
+  - Stopped because settings.max_examples=250
+
+
+=========================== short test summary info ============================
+XFAIL test_live_props.py::test_every_received_message_produces_an_event_strict
+  P1-34
+XFAIL test_live_props.py::test_wire_string_suffix_is_rejected_strict[schema]
+  P1-32
+XFAIL test_live_props.py::test_wire_string_suffix_is_rejected_strict[source]
+  P1-32
+XFAIL test_live_props.py::test_wire_string_suffix_is_rejected_strict[key]
+  P1-32
+2 passed, 4 xfailed in 10.77s
+exit=0

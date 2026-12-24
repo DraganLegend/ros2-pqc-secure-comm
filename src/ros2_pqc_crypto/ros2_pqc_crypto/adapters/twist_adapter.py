@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import struct
 
 from ..constants import PAYLOAD_SCHEMA_TWIST_V1, PAYLOAD_VERSION_V1
@@ -52,6 +53,14 @@ class TwistAdapter(CommandAdapter):
             struct.pack('<d', float(command_msg.angular.z)),
         ]
         return b''.join(parts)
+
+
+def is_finite_twist(command_msg) -> bool:
+    return all(
+        math.isfinite(value)
+        for vector in (command_msg.linear, command_msg.angular)
+        for value in (vector.x, vector.y, vector.z)
+    )
 
 
 def _pack_string(value: str) -> bytes:

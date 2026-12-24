@@ -1,0 +1,13 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 mutation_check.py 3/4
+抓到 | 編碼：angular.y 重複取 angular.x | property=是 | fuzz=canonical,sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 編碼：字串不加長度 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是(探針) | 節點CDR=是(探針)
+抓到 | 驗證：略過 hash_scheme | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=否
+抓到 | 驗證：對訊息附的 digest 驗章且不比對 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：簽章錯誤也推進視窗 | property=是 | fuzz=cdr | 節點property=是 | 節點CDR=是
+抓到 | 視窗：不分 key_id | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：未來時間戳用 >= | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 修復：未來命令不用掉序號 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：不設 TTL 上限 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：事件名稱不清理 | property=是 | fuzz=cdr | 節點property=否 | 節點CDR=是
+抓到 | trust store：忽略 enabled | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=否
+exit=0

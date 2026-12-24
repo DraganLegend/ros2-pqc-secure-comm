@@ -1,0 +1,14 @@
+| 編號 | 測試 | 結果 | 失敗（發現）或通過（對照）次數 | 首次失敗訊息 |
+|---|---|---|---|---|
+| P1-02 | `test_p1_02_commands_accepted_after_signer_restart` | REPRODUCED | 3/3 | signer 重啟後 10 筆合法命令只有 0 筆被執行，最後 reason：Replayed or stale sequence detected: 11 |
+| P1-02 | `test_control_p1_02_both_restarted` | CONTROL PASS | 3/3 |  |
+| P1-17 | `test_p1_17_benchmark_waits_for_match_before_publishing` | REPRODUCED | 3/3 | signer 配對前就發佈，遺失 24/80 筆：[0, 1, 2]..[23] |
+| P1-17 | `test_control_p1_17_nodes_first` | CONTROL PASS | 3/3 |  |
+| P1-18 | `test_p1_18_e2e_includes_time_before_signing` | REPRODUCED | 3/3 | 100/100 筆 e2e_ns 就是 age_ns，不含簽章前的時間 |
+| P1-18 | `test_control_p1_18_no_stall` | CONTROL PASS | 3/3 |  |
+| P1-19 | `test_p1_19_benchmark_terminates_despite_loss` | REPRODUCED | 3/3 | 遺失 10 筆，最後一筆命令後 10 s 仍未結束；CSV 90/100 筆 |
+| P1-19 | `test_control_p1_19_terminates_without_loss` | CONTROL PASS | 3/3 |  |
+| P1-20 | `test_p1_20_csv_sequence_identifies_the_command` | REPRODUCED | 3/3 | CSV 的 OK 編號與實際通過的命令有 20 個不同：[12, 13, 14]..[99] |
+| P1-20 | `test_control_p1_20_without_loss` | CONTROL PASS | 3/3 |  |
+
+發現測試 5 個，其中 5 個失敗並重現，涵蓋 5 個 P1 編號；對照 5 個；不可採信 0 個；耗時 74 s

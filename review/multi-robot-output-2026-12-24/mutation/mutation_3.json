@@ -1,0 +1,1 @@
+{"mode": "cdr", "argv": ["-seed=7", "-runs=6000", "-max_len=3000", "-artifact_prefix=/tmp/mut43_4_a273e1/cdr-", "/tmp/mut43_4_a273e1/corpus"], "execs": 6000, "ALG_UNSUPPORTED": 270, "無法解碼": 3634, "DIGEST_MISMATCH": 421, "OK": 124, "P1-32:nul": 33, "SIG_INVALID": 296, "OK：受保護欄位與原訊息相同": 91, "SCHEMA_ERROR": 993, "KEY_NOT_TRUSTED": 257}

@@ -45,6 +45,9 @@ docker run -it --rm \
   ros2-pqc-dev:humble-arm64
 ```
 
+With `--rm` the verifier loses its clock state file when the container exits. In a real deployment keep `~/.ros` on a volume, for
+example with `-v ros2_pqc_home:/root/.ros`.
+
 If your workspace is somewhere else, replace the left side of the volume mount with your actual path.
 
 ## 3. Build the Workspace
@@ -90,6 +93,9 @@ src/keys/trust/trust_store.yaml
 ```
 
 `mldsa44_private.key` is a private key. It is for demos only and must not be committed.
+
+`--overwrite` replaces the private and public key files. Trust store entries that use another public key file are kept; entries
+that pointed to the replaced file are removed. If the store is invalid, the tool stops and leaves it as it is.
 
 ## 5. Run Plain Mode
 
@@ -139,6 +145,9 @@ source /opt/ros/humble/setup.bash
 source /ros2_ws/install/setup.bash
 ros2 topic echo /pqc/verify_event
 ```
+
+app_sig mode does not enable DDS access control by default, so any node can publish `/cmd_vel/raw` and `/cmd_vel/verified`.
+Complete the [SROS2 setup](sros2_en.md) before a real deployment.
 
 ## 7. Run Benchmarks
 

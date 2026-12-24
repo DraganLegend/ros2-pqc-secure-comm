@@ -1,0 +1,13 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 mutation_check.py 2/4
+抓到 | 編碼：topic_name 不納入 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是(探針) | 節點CDR=是(探針)
+抓到 | 編碼：-0.0 正規化成 0.0 | property=是 | fuzz=canonical,sequence | 節點property=否 | 節點CDR=否
+抓到 | 驗證：略過 payload_version | property=是 | fuzz=sequence,cdr | 節點property=否 | 節點CDR=否
+抓到 | 驗證：略過簽章 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：過期訊息也推進視窗 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 視窗：下界差一 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：不檢查未來時間戳 | property=是 | fuzz=sequence | 節點property=是 | 節點CDR=否
+抓到 | 修復：不偵測時鐘倒退 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：預設視窗改回 64 | property=否 | fuzz=否 | 節點property=是 | 節點CDR=否
+抓到 | 修復：nanosec 用 <= | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 視窗：每次只記一格 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+exit=0

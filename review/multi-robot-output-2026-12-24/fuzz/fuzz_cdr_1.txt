@@ -1,0 +1,31 @@
+$ ROS_DOMAIN_ID=3 EXAMPLES=1 python3 fuzz_atheris.py cdr -seed=1 -runs=120000 -max_len=3000 -print_final_stats=1 -artifact_prefix=/tmp/out/cdr-1- /tmp/cdr1
+[INFO] [1798085028.729137702] [ros2_pqc_verifier]: Trust store loaded.
+[WARN] [1798085028.729565683] [ros2_pqc_verifier]: /tmp/pqc_fuzz_o3xyqlom/trust_store.yaml has mode 0666, which gives other users access; remove 022.
+[WARN] [1798085028.729837834] [ros2_pqc_verifier]: /tmp/pqc_fuzz_o3xyqlom/0.pub has mode 0666, which gives other users access; remove 022.
+[WARN] [1798085028.730136043] [ros2_pqc_verifier]: /tmp/pqc_fuzz_o3xyqlom/1.pub has mode 0666, which gives other users access; remove 022.
+INFO: Using built-in libfuzzer
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: found LLVMFuzzerCustomMutator (0x7f55164548f0). Disabling -len_control by default.
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 1
+INFO:       26 files found in /tmp/cdr1
+INFO: seed corpus: files: 26 min: 2612b max: 2620b total: 67920b rss: 82Mb
+#27	INITED cov: 58 ft: 92 corp: 6/15672b exec/s: 0 rss: 83Mb
+#120000	DONE   cov: 62 ft: 103 corp: 10/3984b lim: 3000 exec/s: 6000 rss: 83Mb
+###### Recommended dictionary. ######
+"\001\000\000\000" # Uses: 1096
+"\377\377\377\377\377\377\002\351" # Uses: 1006
+"\351\003\000\000\000\000\000\000" # Uses: 1009
+"\000\000" # Uses: 1030
+"\377\377\377\377" # Uses: 861
+"\000\000\000\000" # Uses: 287
+###### End of recommended dictionary. ######
+Done 120000 runs in 20 second(s)
+stat::number_of_executed_units: 120000
+stat::average_exec_per_sec:     6000
+stat::new_units_added:          122
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              83
+exit=0

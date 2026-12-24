@@ -1,0 +1,28 @@
+$ ROS_DOMAIN_ID=15 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --runxfail --tb=short --hypothesis-seed=20261223 test_live_props.py -k strict
+FFFF
+result code 分布: {} verifier RSS: 70 MiB
+
+=================================== FAILURES ===================================
+_____________ test_every_received_message_produces_an_event_strict _____________
+test_live_props.py:66: in test_every_received_message_produces_an_event_strict
+    assert len(events) == 1
+E   assert 0 == 1
+E    +  where 0 = len([])
+______________ test_wire_string_suffix_is_rejected_strict[schema] ______________
+test_live_props.py:75: in test_wire_string_suffix_is_rejected_strict
+    assert not events[0].ok
+E   AssertionError: assert not True
+E    +  where True = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1798087688,...'), ok=True, result_code=0, reason='', source_id='A0001', key_id='k1', sequence=1000, verify_ns=954960, age_ns=1069638).ok
+______________ test_wire_string_suffix_is_rejected_strict[source] ______________
+test_live_props.py:75: in test_wire_string_suffix_is_rejected_strict
+    assert not events[0].ok
+E   AssertionError: assert not True
+E    +  where True = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1798087688,...''), ok=True, result_code=0, reason='', source_id='A0002', key_id='k1', sequence=1000, verify_ns=751271, age_ns=703275).ok
+_______________ test_wire_string_suffix_is_rejected_strict[key] ________________
+test_live_props.py:75: in test_wire_string_suffix_is_rejected_strict
+    assert not events[0].ok
+E   AssertionError: assert not True
+E    +  where True = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1798087688,...''), ok=True, result_code=0, reason='', source_id='A0003', key_id='k1', sequence=1000, verify_ns=487233, age_ns=619905).ok
+============================ Hypothesis Statistics =============================
+4 failed, 2 deselected in 5.26s
+exit=1

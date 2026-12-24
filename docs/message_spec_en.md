@@ -36,8 +36,8 @@ Field semantics:
 - `command`: protected `geometry_msgs/Twist`
 - `payload_version`: fixed to `1` in v1
 - `payload_schema`: fixed to `ros2_pqc.twist.v1` in v1
-- `source_stamp`: signer timestamp
-- `sequence`: monotonically increasing signer-side sequence
+- `source_stamp`: time of signing, not the time the operator sent the raw command
+- `sequence`: increasing signer-side number, `max(previous + 1, current time in ns)`. It does not start at 0, is not contiguous, and is not a message count
 - `ttl_ms`: maximum acceptable age at the verifier
 - `source_id`: command source identity
 - `key_id`: key identity in the trust store
@@ -81,7 +81,10 @@ Rules:
 - `result_code == RESULT_OK` means `ok=true`
 - `result_code != RESULT_OK` means `ok=false`
 - `reason` is a debug string only
+- `source_id` and `key_id` hold at most 256 characters and `reason` 1024; longer text is cut and ends in `…`. Control and other invisible characters become `U+FFFD`
+- a packet that cannot be decoded as `SignedTwist` is dropped by ROS 2 before the node sees it, so it has no event
 - benchmark and statistics should depend on `result_code`
+- `age_ns` is the age when the message was received, and `0` for a timestamp in the future
 
 ## Canonical Payload
 
@@ -111,6 +114,28 @@ The current implementation uses little-endian binary packing:
 - string: `uint32 length` + UTF-8 bytes
 - integer: fixed-width little-endian
 - float: IEEE-754 double little-endian
+
+`topic_name` is a name agreed between signer and verifier, not the topic a message arrived on. For nodes in a namespace it is
+prefixed with `command_scope` (default: the node namespace), for example `/robot_a/cmd_vel/raw`. In the root namespace it
+stays `/cmd_vel/raw`.
+
+## Acceptance Rules
+
+A message with a valid signature is `RESULT_OK` only if all of these hold:
+
+| Rule | Otherwise |
+|---|---|
+| `source_stamp.sec` is not negative and `source_stamp.nanosec` is below 1,000,000,000. Checked before the key lookup | `RESULT_SCHEMA_ERROR` |
+| All six velocity values are finite. Checked before the key lookup; the signer refuses them too | `RESULT_SCHEMA_ERROR` |
+| `now - source_stamp <= min(ttl_ms, max_ttl_ms)`, where `now` is read after the signature check and `max_ttl_ms` is a verifier parameter (default 1000) | `RESULT_EXPIRED` |
+| `source_stamp - now <= max_future_skew_ms` (default 100) | `RESULT_EXPIRED` |
+| `source_stamp` is later than the moment the verifier became ready, and later than the time reached before the last backward clock step plus `max_future_skew_ms` | `RESULT_EXPIRED` |
+| `sequence` is greater than every accepted one for the same `(source_id, key_id)` (`replay_window_size: 1`) | `RESULT_REPLAY` |
+
+A correctly signed command refused because `source_stamp` is ahead still uses up its `sequence`. No other refused command does.
+
+A `replay_window_size` above 1 accepts reordered commands. An older "go" can then run after a newer "stop", so do not use it for
+velocity commands.
 
 ## Result Code
 
