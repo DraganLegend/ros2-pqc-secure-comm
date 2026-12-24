@@ -10,9 +10,13 @@ Permissions are in `src/ros2_pqc_bringup/security/policy.xml`: one enclave per n
 
 ## Create the Keystore
 
+Set the `ROS_DOMAIN_ID` of the deployment first. It is written into the permission and governance files of the keystore. On another
+domain, nodes fail to start with `Not found topic access rule for topic ros_discovery_info`; create a new keystore for that domain.
+
 ```bash
 source /opt/ros/humble/setup.bash
 source install/setup.bash
+export ROS_DOMAIN_ID=0                      # the value used at run time
 export KEYSTORE=$HOME/ros2_pqc_keystore      # outside the repository
 POLICY=$(ros2 pkg prefix ros2_pqc_bringup)/share/ros2_pqc_bringup/security/policy.xml
 
@@ -44,6 +48,10 @@ credentials still starts, unprotected.
   or edit the policy.
 - For nodes in a namespace, change both `ns` and the topic names in the policy.
 - Create a new enclave for each new node; do not share one.
+- With several robots, give each verifier its own enclave that may publish only its own output: copy the policy, change the
+  enclave path to, for example, `/robot1/verifier`, and change `cmd_vel/verified` and `pqc/verify_event` to
+  `robot1/cmd_vel/verified` and `robot1/pqc/verify_event`. Start it with `robot_id:=robot1` and `--enclave /robot1/verifier`.
+  Change the consumer on the motor side in the same way.
 
 ## Limits
 

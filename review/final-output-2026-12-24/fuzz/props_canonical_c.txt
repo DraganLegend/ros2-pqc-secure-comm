@@ -1,0 +1,28 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --hypothesis-seed=20261223 test_canonical_props.py -k bound
+..
+============================ Hypothesis Statistics =============================
+test_canonical_props.py::test_every_field_is_bound:
+
+  - during generate phase (13.30 seconds):
+    - Typical runtimes: ~ 1-3 ms, of which ~ 1-2 ms in data generation
+    - 4000 passing, 0 failing, and 223 invalid test cases
+    - Events:
+      * 5.28%, gave up because: failed to satisfy assume() in test_every_field_is_bound (line 52)
+
+  - Stopped because settings.max_examples=4000
+
+
+test_canonical_props.py::test_string_boundaries_are_unambiguous:
+
+  - during generate phase (9.60 seconds):
+    - Typical runtimes: ~ 1-3 ms, of which ~ 1-2 ms in data generation
+    - 2000 passing, 0 failing, and 596 invalid test cases
+    - Events:
+      * 18.03%, gave up because: failed to satisfy assume() in test_string_boundaries_are_unambiguous (line 65)
+      * 4.85%, gave up because: failed to satisfy assume() in test_string_boundaries_are_unambiguous (line 62)
+
+  - Stopped because settings.max_examples=2000
+
+
+2 passed, 9 deselected in 23.98s
+exit=0

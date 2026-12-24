@@ -45,6 +45,8 @@ docker run -it --rm \
   ros2-pqc-dev:humble-arm64
 ```
 
+容器結束後，verifier 的時鐘狀態檔會隨 `--rm` 消失。實際部署時請把 `~/.ros` 放在 volume 上，例如加上 `-v ros2_pqc_home:/root/.ros`。
+
 如果你的 workspace 不在這個路徑，請把 volume 左側改成你的實際路徑。
 
 ## 3. 編譯 workspace

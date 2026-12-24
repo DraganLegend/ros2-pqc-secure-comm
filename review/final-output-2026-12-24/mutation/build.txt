@@ -1,0 +1,16 @@
+Starting >>> ros2_pqc_crypto
+Starting >>> ros2_pqc_interfaces
+Starting >>> ros2_pqc_demo
+Finished <<< ros2_pqc_crypto [0.96s]
+Finished <<< ros2_pqc_demo [0.95s]
+Finished <<< ros2_pqc_interfaces [4.27s]
+Starting >>> ros2_pqc_bench
+Starting >>> ros2_pqc_signer
+Starting >>> ros2_pqc_verifier
+Finished <<< ros2_pqc_signer [1.12s]
+Finished <<< ros2_pqc_verifier [1.27s]
+Finished <<< ros2_pqc_bench [1.31s]
+Starting >>> ros2_pqc_bringup
+Finished <<< ros2_pqc_bringup [0.62s]
+
+Summary: 7 packages finished [6.33s]

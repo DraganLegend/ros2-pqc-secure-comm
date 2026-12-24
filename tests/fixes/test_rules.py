@@ -13,6 +13,9 @@ def tick(verifier):
     """執行一次每秒的檢查。lib.py 換上的記錄器沒有 topic_name，這裡補上一個沒有人使用的名稱。"""
     verifier.node._verified_publisher.topic_name = '/unused'
     verifier.node._housekeeping()
+    writer = getattr(verifier.node, '_clock_writer', None)
+    if writer:
+        writer.join()
 
 
 # ---------- P1-03 時鐘倒退 ----------
@@ -55,13 +58,15 @@ def test_command_from_fast_signer_is_not_revived_by_clock_step():
 
 
 def test_verifier_clock_excursion_stops_until_caught_up_or_restarted():
-    """反駁 2，刻意維持的代價：無法分辨哪個時間才對，所以不放行。重啟 verifier 可立即恢復。"""
+    """反駁 2，刻意維持的代價：無法分辨哪個時間才對，所以不放行。刪除狀態檔並重啟 verifier 可立即恢復。"""
     v, s = LocalVerifier(), LocalSigner()
     v.node.clk.offset = 5 * S
     tick(v)
     v.node.clk.offset = 0
     assert v.feed(s.sign(1)).code == 'EXPIRED'
-    assert LocalVerifier().feed(s.sign(2)).code == 'OK'
+    assert LocalVerifier().feed(s.sign(2)).code == 'EXPIRED'         # 狀態檔記得較晚的時間
+    v.node._clock_state_path.unlink()
+    assert LocalVerifier().feed(s.sign(3)).code == 'OK'
 
 
 # ---------- P1-03 signer 時鐘超前 ----------
@@ -262,7 +267,7 @@ def test_reload_does_not_reset_replay_protection():
     assert v.feed(m).code == 'REPLAY'
 
 
-# ---------- P1-03 clock_state_path（預設關閉） ----------
+# ---------- P1-03 clock_state_path（預設開啟） ----------
 
 def test_clock_state_rejects_commands_until_the_previous_time():
     state = tmpdir() / 'clock'
@@ -285,7 +290,90 @@ def test_clock_state_covers_a_signer_that_runs_ahead():
     assert int(state.read_text()) >= now + 100 * MS
 
 
-def test_clock_state_garbage_does_not_stop_the_node():
+@pytest.mark.parametrize('content', [b'', b'not a number', bytes(19), b'9' * 400, b'179808', b'-179808500000000000'],
+                         ids=['empty', 'text', 'nul', 'huge', 'truncated', 'negative'])
+def test_damaged_clock_state_is_reported_and_does_not_stop_the_node(content, capfd):
     state = tmpdir() / 'clock'
-    state.write_text('not a number')
-    assert LocalVerifier(clock_state_path=state).feed(LocalSigner().sign(1)).code == 'OK'
+    state.write_bytes(content)
+    v = LocalVerifier(clock_state_path=state)
+    assert v.feed(LocalSigner().sign(1)).code == 'OK'
+    assert 'Ignoring clock state' in capfd.readouterr().err
+    tick(v)
+    assert len(state.read_text()) == 19                      # 下一次存檔就恢復
+
+
+def test_clock_state_survives_a_clock_near_the_epoch():
+    """沒有時鐘電池的主機可能從 1970 年開始，寫出的檔案仍要能讀回。"""
+    v = LocalVerifier()
+    v.node.clk.offset = -time.time_ns() + 100 * S
+    v.node._not_before_ns = 0
+    v.node._save_clock_state()
+    v.node._clock_writer.join()
+    assert int(v.node._clock_state_path.read_text()) < 200 * S
+    assert LocalVerifier().feed(LocalSigner().sign(1)).code == 'OK'
+
+
+def test_clock_state_is_saved_by_default():
+    """預設設定下，停機期間時鐘倒退也不會讓舊命令重新有效。"""
+    v, s = LocalVerifier(), LocalSigner()
+    old = s.sign(1)
+    v.node.clk.offset = 60 * S                               # 一分鐘後停機
+    tick(v)
+    assert str(v.node._clock_state_path).startswith(os.environ['ROS_HOME'])
+    assert LocalVerifier().feed(old).code == 'EXPIRED'       # 時鐘回到一分鐘前
+
+
+def test_clock_state_can_be_turned_off():
+    for params in (dict(clock_state_path='""'), dict(use_sim_time=True)):
+        assert LocalVerifier(**params).node._clock_state_path is None
+
+
+def test_slow_storage_does_not_delay_the_node(monkeypatch):
+    v = LocalVerifier()
+    real = os.fsync
+    monkeypatch.setattr(os, 'fsync', lambda fd: (time.sleep(1), real(fd)))
+    v.node._verified_publisher.topic_name = '/unused'
+    start = time.monotonic()
+    v.node._housekeeping()
+    v.node._housekeeping()                                   # 前一次尚未寫完，不可再開第二個
+    assert time.monotonic() - start < 0.5
+    v.node._clock_writer.join()
+    assert v.node._clock_state_path.exists()
+
+
+# ---------- 一對多 ----------
+
+def test_group_command_runs_once_on_every_robot():
+    robots = [LocalVerifier(command_scope='fleet', robot_id=r) for r in ('robot1', 'robot2')]
+    m = LocalSigner(command_scope='fleet').sign(1)
+    assert [v.feed(m).code for v in robots] == ['OK', 'OK']
+    assert [v.feed(m).code for v in robots] == ['REPLAY', 'REPLAY']
+
+
+def test_group_command_withheld_from_one_robot_expires():
+    """跨機器人重放：同群組的另一台原本就該執行，所以只受過期限制。"""
+    a, b = (LocalVerifier(command_scope='fleet', robot_id=r) for r in ('robot1', 'robot2'))
+    m = LocalSigner(command_scope='fleet').sign(1)
+    need(a.feed(m).code == 'OK', '前置：第一台接受')
+    assert b.feed(m, offset_ns=S).code == 'EXPIRED'
+
+
+@pytest.mark.parametrize('signer,verifier', [
+    (dict(command_scope='fleet_a'), dict(command_scope='fleet_b')),
+    (dict(topic_name='/robot1/cmd_vel/raw'), dict(topic_name='/robot2/cmd_vel/raw')),
+    (dict(command_scope='robot1'), dict(command_scope='fleet', robot_id='robot1')),
+])
+def test_command_for_others_is_refused_despite_a_shared_key(signer, verifier):
+    v = LocalVerifier(**verifier)
+    need(LocalVerifier(**signer).feed(LocalSigner(**signer).sign(1)).code == 'OK', '前置：目標接受')
+    assert v.feed(LocalSigner(**signer).sign(1)).code == 'DIGEST_MISMATCH'
+
+
+@pytest.mark.parametrize('ns,params,name', [
+    (None, {}, '/cmd_vel/verified'),
+    (None, dict(robot_id='robot1'), '/robot1/cmd_vel/verified'),
+    ('/robot1', {}, '/robot1/cmd_vel/verified'),
+    ('/fleet', dict(robot_id='robot1'), '/robot1/cmd_vel/verified'),
+])
+def test_output_topic(ns, params, name):
+    assert LocalVerifier(ns=ns, **params).node._verified_topic_name == name

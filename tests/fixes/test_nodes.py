@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 from geometry_msgs.msg import Twist
-from lib import need, tmpdir
+from lib import need, tmpdir, twist
+from ros2_pqc_interfaces.msg import VerificationEvent
 
 
 # ---------- P1-04、P1-01、P1-28：產品執行檔 ----------
@@ -25,6 +26,49 @@ def test_second_publisher_on_verified_is_reported(rig):
     assert 'publishers on /cmd_vel/verified' not in v.text()
     rig.n.create_publisher(Twist, '/cmd_vel/verified', 10)
     assert rig.until(lambda: '2 publishers on /cmd_vel/verified' in v.text(), 5), v.text()[-500:]
+
+
+def test_group_reaches_each_robot_once_and_only_duplicates_are_reported(rig):
+    """一個群組 signer、兩台機器人；之後 robot1 意外多開一個 verifier。"""
+    got = {r: [] for r in ('robot1', 'robot2')}
+    events = {r: [] for r in got}
+    for r in got:
+        rig.n.create_subscription(Twist, f'/{r}/cmd_vel/verified', got[r].append, 100)
+        rig.n.create_subscription(VerificationEvent, f'/{r}/pqc/verify_event', events[r].append, 100)
+    robots = {r: rig.verifier(command_scope='fleet', robot_id=r) for r in got}
+    rig.signer(command_scope='fleet')
+
+    def warmed():
+        rig.raw.publish(twist(-1))
+        rig.spin(0.1)
+        return all(got.values())
+    need(rig.until(warmed, 20), '兩台機器人沒有都收到命令')
+
+    def send(first):
+        rig.spin(1.5)
+        for i in range(10):
+            rig.raw.publish(twist(first + i))
+            rig.spin(0.05)
+        rig.spin(1)
+        return {r: [m.linear.x for m in got[r] if m.linear.x >= first] for r in got}
+
+    each = [float(i) for i in range(10)]
+    assert send(0) == {'robot1': each, 'robot2': each}
+    assert all(events.values()) and not rig.verified             # 沒有命令進入共用的 topic
+    assert not any('publishers on' in p.text() for p in robots.values())
+
+    rig.verifier(command_scope='fleet', robot_id='robot1')
+    assert rig.until(lambda: '2 publishers on /robot1/cmd_vel/verified' in robots['robot1'].text(), 20)
+
+    def duplicated(x=iter(range(-1000, 0))):                     # signer 可能較晚才發現新的 verifier
+        value = float(next(x))
+        rig.raw.publish(twist(value))
+        rig.spin(0.3)
+        return [m.linear.x for m in got['robot1']].count(value) == 2
+    need(rig.until(duplicated, 20), '重複的 verifier 沒有開始運作')
+    after = send(100)
+    assert len(after['robot1']) == 20 and len(after['robot2']) == 10      # 只報錯，不停止
+    assert 'publishers on' not in robots['robot2'].text()
 
 
 # ---------- P1-31：signer 重生 ----------

@@ -7,4 +7,6 @@ ros2_pqc_signer:
     hash_scheme: 1
     ttl_ms: 500
     topic_name: "/cmd_vel/raw"
+    # Group of robots these commands are for; must match the verifiers.
+    command_scope: ""
     payload_schema: "ros2_pqc.twist.v1"

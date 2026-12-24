@@ -100,6 +100,7 @@ python3 scripts/run_and_plot_benchmark.py \
 - 尚未實作 dynamic key exchange 與 key rotation。
 - 應用層只保護 signer 到 verifier 之間。`/cmd_vel/raw`、`/cmd_vel/verified` 與灌送攻擊需要 [SROS2](docs/sros2_zh.md)。
 - signer 與 verifier 的時鐘必須同步在 100 ms 內，commander 與 signer 必須同步在 `ttl_ms` 內。[時鐘異常時的復原方式](docs/threat_model_zh.md)。
+- 多台機器人共用一個 DDS domain 時，每台都要設定自己的 `robot_id`，否則命令會重複執行。[一對多設定](docs/threat_model_zh.md#一對多與群組)。
 - `sign_ns` 保留給未來 signer-side timing，目前紀錄為 0。
 - 目前 benchmark 結果來自本機單機測試。
 - 跨裝置與真實機器人網路延遲屬於後續評估方向。

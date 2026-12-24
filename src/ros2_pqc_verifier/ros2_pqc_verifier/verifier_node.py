@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import threading
 import time
 from pathlib import Path
 
@@ -38,6 +39,8 @@ from ros2_pqc_interfaces.msg import SignedTwist, VerificationEvent
 
 EVENT_ID_LIMIT = 256
 EVENT_REASON_LIMIT = 1024
+# Nanoseconds until the year 2286. The fixed width reveals a truncated file.
+CLOCK_STATE_DIGITS = 19
 
 
 def printable(text: str, limit: int) -> str:
@@ -53,6 +56,13 @@ def stamp_is_valid(stamp) -> bool:
     return stamp.sec >= 0 and stamp.nanosec < 1_000_000_000
 
 
+def default_clock_state_path(output_topic: str) -> Path:
+    """One file per verifier on this host. Topic names contain no dots."""
+    home = Path(os.environ.get('ROS_HOME') or '~/.ros').expanduser()
+    domain = os.environ.get('ROS_DOMAIN_ID') or '0'
+    return home / 'ros2_pqc' / f'clock_state.{domain}{output_topic.replace("/", ".")}'
+
+
 class VerifierNode(Node):
     def __init__(self) -> None:
         super().__init__('ros2_pqc_verifier')
@@ -64,7 +74,8 @@ class VerifierNode(Node):
         self.declare_parameter('topic_name', '/cmd_vel/raw')
         self.declare_parameter('command_scope', '')
         self.declare_parameter('max_future_skew_ms', 100)
-        self.declare_parameter('clock_state_path', '')
+        self.declare_parameter('clock_state_path', 'auto')
+        self.declare_parameter('robot_id', '')
         self.declare_parameter('max_ttl_ms', 1000)
 
         self._trust_store_path = self.get_parameter('trust_store_path').value
@@ -75,6 +86,10 @@ class VerifierNode(Node):
         self._signed_topic_name = scoped_topic_name(
             self.get_parameter('command_scope').value or self.get_namespace(), self._topic_name
         )
+
+        # Every robot needs its own output, or each robot runs the commands of all others too.
+        robot_id = self.get_parameter('robot_id').value or self.get_namespace()
+        self._verified_topic_name = scoped_topic_name(robot_id, '/cmd_vel/verified')
 
         self._max_future_skew_ns = int(self.get_parameter('max_future_skew_ms').value) * 1_000_000
         if self._max_future_skew_ns < 0:
@@ -135,10 +150,10 @@ class VerifierNode(Node):
             self._on_signed_twist,
             secure_qos,
         )
-        self._verified_publisher = self.create_publisher(Twist, '/cmd_vel/verified', secure_qos)
+        self._verified_publisher = self.create_publisher(Twist, self._verified_topic_name, secure_qos)
         self._event_publisher = self.create_publisher(
             VerificationEvent,
-            '/pqc/verify_event',
+            scoped_topic_name(robot_id, '/pqc/verify_event'),
             event_qos,
         )
         self._verified_publishers = 1
@@ -162,36 +177,59 @@ class VerifierNode(Node):
 
     def _last_known_time_ns(self) -> int:
         """Time saved by an earlier run, to notice a clock that went back while stopped."""
+        self._clock_writer = None
+        self._clock_state_path = None
         path = self.get_parameter('clock_state_path').value
-        self._clock_state_path = Path(path).expanduser() if path else None
-        if self._clock_state_path is None:
-            return 0
+        if not path or (path == 'auto' and self._simulated_time):
+            return 0  # simulated time restarts with every simulation
         try:
-            saved_ns = int(self._clock_state_path.read_text(encoding='ascii'))
+            self._clock_state_path = (
+                default_clock_state_path(self._verified_topic_name) if path == 'auto' else Path(path).expanduser()
+            )
+            text = self._clock_state_path.read_text(encoding='ascii')
+            if len(text) != CLOCK_STATE_DIGITS or not text.isdigit():
+                raise ValueError(f'{self._clock_state_path} is damaged')
+            saved_ns = int(text)
         except FileNotFoundError:
             return 0
-        except (OSError, ValueError) as exc:
-            self.get_logger().error(f'Ignoring unreadable clock state: {exc}')
+        except (OSError, RuntimeError, ValueError) as exc:
+            self.get_logger().error(f'Ignoring clock state, a clock that went back is not noticed: {exc}')
             return 0
         behind_ns = saved_ns - self.get_clock().now().nanoseconds
         if behind_ns > 0:
             self.get_logger().error(
                 f'System clock is {behind_ns / 1e9:.3f} s behind the previous run; '
-                'rejecting commands until it catches up.'
+                'rejecting commands until it catches up. If the clock is right now and was wrong then, '
+                f'see "Stops Caused by Clock Errors" in docs/threat_model_en.md before deleting {self._clock_state_path}.'
             )
         return saved_ns
 
     def _save_clock_state(self) -> None:
         if self._clock_state_path is None:
             return
+        if self._clock_writer is not None and self._clock_writer.is_alive():
+            self.get_logger().warning('Saving the clock state takes over 1 s.', throttle_duration_sec=60.0)
+            return
         now_ns = max(self.get_clock().now().nanoseconds + self._max_future_skew_ns, self._not_before_ns)
+        # fsync may take long on flash storage and must not delay commands.
+        self._clock_writer = threading.Thread(target=self._write_clock_state, args=(now_ns,), daemon=True)
+        self._clock_writer.start()
+
+    def _write_clock_state(self, now_ns: int) -> None:
         temporary = self._clock_state_path.with_name(self._clock_state_path.name + '.tmp')
         try:
+            temporary.parent.mkdir(parents=True, exist_ok=True)
             with temporary.open('w', encoding='ascii') as handle:
-                handle.write(str(now_ns))
+                handle.write(str(now_ns).zfill(CLOCK_STATE_DIGITS))
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, self._clock_state_path)
+            # Without this, a power cut may bring back the previous file.
+            directory = os.open(temporary.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         except OSError as exc:
             self.get_logger().error(f'Cannot save clock state: {exc}', throttle_duration_sec=60.0)
 
@@ -204,7 +242,8 @@ class VerifierNode(Node):
         count = self.count_publishers(topic)
         if count > 1 and count != self._verified_publishers:
             self.get_logger().error(
-                f'{count} publishers on {topic}; commands there may be duplicated or unverified.'
+                f'{count} publishers on {topic}; commands there may be duplicated or unverified. '
+                'Robots that share a DDS domain each need their own robot_id.'
             )
         self._verified_publishers = count
 

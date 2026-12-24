@@ -1,0 +1,22 @@
+$ ROS_DOMAIN_ID=16 EXAMPLES=0.2 bash -c cd /tmp && export PYTHONPATH="$PYTHONPATH:$0" COVERAGE_FILE=/tmp/cov && python3 -m coverage run --branch --source=ros2_pqc_crypto,ros2_pqc_verifier -m pytest -q -p no:cacheprovider --hypothesis-seed=1 "$0"/test_canonical_props.py "$0"/test_verifier_props.py && python3 -m coverage report -m /src/review/phase2-fuzz
+..........................x                                              [100%]
+26 passed, 1 xfailed in 26.79s
+Name                                                                     Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------------------------------------------
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/__init__.py                     2      0      0      0   100%
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/adapters/__init__.py            3      0      0      0   100%
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/adapters/base.py                5      0      0      0   100%
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/adapters/twist_adapter.py      23      0      0      0   100%
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/backend_base.py                 6      0      0      0   100%
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/constants.py                   16      0      0      0   100%
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/errors.py                       3      0      0      0   100%
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/generate_demo_keys.py          68     68     14      0     0%   1-107
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/key_store.py                  131     26     44     17    75%   24, 26, 36, 44-45, 47, 70-72, 94, 103, 108-109, 111, 116, 121, 127, 131, 137, 165-166, 173, 178, 181, 186, 190
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/oqs_backend.py                 23      5      6      3    72%   21, 27, 32-33, 38
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/replay_window.py               26      1     10      1    94%   18
+/ros2_ws/src/ros2_pqc_crypto/ros2_pqc_crypto/timing.py                     140    109     20      1    20%   45-46, 51-60, 63, 66, 69-71, 74-88, 92-95, 99, 107, 114-117, 121-155, 159-185, 193-221
+/ros2_ws/src/ros2_pqc_verifier/ros2_pqc_verifier/__init__.py                 0      0      0      0   100%
+/ros2_ws/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py          245     59     58      7    74%   94, 97, 111, 122-124, 168, 171-174, 182, 190-200, 203-211, 214-223, 230-237, 242-246, 248->exit, 260, 332-333, 384-393
+--------------------------------------------------------------------------------------------------------------------
+TOTAL                                                                      691    268    152     29    60%
+exit=0

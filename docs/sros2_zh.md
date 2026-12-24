@@ -10,9 +10,13 @@
 
 ## 建立 keystore
 
+先設好部署時要用的 `ROS_DOMAIN_ID`。它會寫死在 keystore 的權限與治理檔；之後換 domain，節點會啟動失敗並顯示
+`Not found topic access rule for topic ros_discovery_info`，必須以新的 domain 重新建立 keystore。
+
 ```bash
 source /opt/ros/humble/setup.bash
 source install/setup.bash
+export ROS_DOMAIN_ID=0                      # 改成部署時使用的值，執行時也要相同
 export KEYSTORE=$HOME/ros2_pqc_keystore      # 放在 repo 以外
 POLICY=$(ros2 pkg prefix ros2_pqc_bringup)/share/ros2_pqc_bringup/security/policy.xml
 
@@ -42,6 +46,9 @@ ros2 launch ros2_pqc_bringup app_sig.launch.py keys_dir:=/ros2_ws/src/keys
 - 命令來源使用 `/ros2_pqc/commander`，馬達端使用 `/ros2_pqc/consumer`，節點名稱要與 policy 中的相同，或修改 policy。
 - 節點有 namespace 時，policy 的 `ns` 與 topic 名稱要一起修改。
 - 新增節點時建立新的 enclave，不要共用。
+- 一對多時，每台機器人的 verifier 使用自己的 enclave，policy 只允許它發佈自己的輸出：複製 policy，把 enclave 路徑改為例如
+  `/robot1/verifier`，把 `cmd_vel/verified` 與 `pqc/verify_event` 改為 `robot1/cmd_vel/verified` 與 `robot1/pqc/verify_event`，
+  啟動時指定 `robot_id:=robot1` 與 `--enclave /robot1/verifier`。馬達端的 consumer 也要做相同修改。
 
 ## 限制
 

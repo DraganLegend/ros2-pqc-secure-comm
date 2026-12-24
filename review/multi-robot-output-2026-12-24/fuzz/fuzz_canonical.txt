@@ -1,0 +1,18 @@
+$ ROS_DOMAIN_ID=3 EXAMPLES=1 python3 fuzz_atheris.py canonical -seed=1 -runs=400000 -max_len=3000 -print_final_stats=1 -artifact_prefix=/tmp/out/canonical-1-
+INFO: Using built-in libfuzzer
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: found LLVMFuzzerCustomMutator (0x7fcf06c2e8f0). Disabling -len_control by default.
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 1
+INFO: A corpus is not provided, starting from an empty corpus
+#2	INITED cov: 5 ft: 5 corp: 1/1b exec/s: 0 rss: 76Mb
+#400000	DONE   cov: 5 ft: 5 corp: 1/1b lim: 3000 exec/s: 21052 rss: 76Mb
+Done 400000 runs in 19 second(s)
+stat::number_of_executed_units: 400000
+stat::average_exec_per_sec:     21052
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              76
+exit=0

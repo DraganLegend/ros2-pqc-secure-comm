@@ -45,6 +45,9 @@ docker run -it --rm \
   ros2-pqc-dev:humble-arm64
 ```
 
+With `--rm` the verifier loses its clock state file when the container exits. In a real deployment keep `~/.ros` on a volume, for
+example with `-v ros2_pqc_home:/root/.ros`.
+
 If your workspace is somewhere else, replace the left side of the volume mount with your actual path.
 
 ## 3. Build the Workspace

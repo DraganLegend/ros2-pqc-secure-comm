@@ -1,0 +1,13 @@
+$ ROS_DOMAIN_ID=1 EXAMPLES=1 python3 mutation_check.py 1/4
+抓到 | 編碼：ttl_ms 不納入 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是(探針) | 節點CDR=是(探針)
+抓到 | 編碼：linear.z 降為 float32 | property=是 | fuzz=canonical,sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 編碼：字串以 replace 容錯 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 驗證：digest 只比前 16 bytes | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+抓到 | 驗證：TTL 單位錯 1000 倍 | property=是 | fuzz=sequence | 節點property=否 | 節點CDR=否
+抓到 | 驗證：例外不攔截 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 視窗：最高序號改記最後一筆 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：就緒時刻用 < | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 修復：不拒絕 NaN/Inf | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=否
+抓到 | 修復：不檢查 nanosec 範圍 | property=是 | fuzz=sequence,cdr | 節點property=否 | 節點CDR=否
+抓到 | 視窗：不記錄已接受的序號 | property=是 | fuzz=sequence,cdr | 節點property=是 | 節點CDR=是
+exit=0
