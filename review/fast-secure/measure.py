@@ -104,7 +104,8 @@ def main() -> None:
     for shared_memory, address in {CONDITIONS[name][3:] for name in args.only if CONDITIONS[name][1] == 'fast'}:
         provision(args.output / f'fast-{address}-{shared_memory}', shared_memory, address)
     (args.output / 'meta.json').write_text(json.dumps(
-        {'rounds': args.rounds, 'count': args.count, 'rate': args.rate, 'conditions': args.only}))
+        {'rounds': args.rounds, 'count': args.count, 'rate': args.rate, 'jitter': os.environ.get('JITTER', '0'),
+         'conditions': args.only}))
     for number in range(args.rounds):
         for name in args.only if number % 2 == 0 else reversed(args.only):
             one(name, args.output / f'{name}.{number}.txt', args)

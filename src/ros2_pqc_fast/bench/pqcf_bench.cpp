@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <mutex>
+#include <random>
 
 #include "ros2_pqc_fast/ros.hpp"
 
@@ -46,9 +47,12 @@ int main(int argc, char** argv) {
     timespec next;
     clock_gettime(CLOCK_MONOTONIC, &next);
     const auto period = static_cast<int64_t>(1e9 / rate);
+    const double jitter = std::atof(env("JITTER", "0").c_str());  // 0.8: intervals of 0.2 to 1.8 periods
+    std::mt19937 random(1);
+    std::uniform_real_distribution<double> spread(1 - jitter, 1 + jitter);
     // The first 100 commands warm up both paths; the receiver leaves them out.
     for (int i = -100; i < count; ++i) {
-      const int64_t at = next.tv_nsec + period;
+      const int64_t at = next.tv_nsec + static_cast<int64_t>(period * spread(random));
       next.tv_sec += at / 1'000'000'000;
       next.tv_nsec = at % 1'000'000'000;
       clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
