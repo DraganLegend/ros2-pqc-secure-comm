@@ -10,9 +10,13 @@
 
 ## 建立 keystore
 
+先設好部署時要用的 `ROS_DOMAIN_ID`。它會寫死在 keystore 的權限與治理檔；之後換 domain，節點會啟動失敗並顯示
+`Not found topic access rule for topic ros_discovery_info`，必須以新的 domain 重新建立 keystore。
+
 ```bash
 source /opt/ros/humble/setup.bash
 source install/setup.bash
+export ROS_DOMAIN_ID=0                      # 改成部署時使用的值，執行時也要相同
 export KEYSTORE=$HOME/ros2_pqc_keystore      # 放在 repo 以外
 POLICY=$(ros2 pkg prefix ros2_pqc_bringup)/share/ros2_pqc_bringup/security/policy.xml
 

@@ -10,9 +10,13 @@ Permissions are in `src/ros2_pqc_bringup/security/policy.xml`: one enclave per n
 
 ## Create the Keystore
 
+Set the `ROS_DOMAIN_ID` of the deployment first. It is written into the permission and governance files of the keystore. On another
+domain, nodes fail to start with `Not found topic access rule for topic ros_discovery_info`; create a new keystore for that domain.
+
 ```bash
 source /opt/ros/humble/setup.bash
 source install/setup.bash
+export ROS_DOMAIN_ID=0                      # the value used at run time
 export KEYSTORE=$HOME/ros2_pqc_keystore      # outside the repository
 POLICY=$(ros2 pkg prefix ros2_pqc_bringup)/share/ros2_pqc_bringup/security/policy.xml
 

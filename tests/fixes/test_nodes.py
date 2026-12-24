@@ -59,6 +59,13 @@ def test_group_reaches_each_robot_once_and_only_duplicates_are_reported(rig):
 
     rig.verifier(command_scope='fleet', robot_id='robot1')
     assert rig.until(lambda: '2 publishers on /robot1/cmd_vel/verified' in robots['robot1'].text(), 20)
+
+    def duplicated(x=iter(range(-1000, 0))):                     # signer 可能較晚才發現新的 verifier
+        value = float(next(x))
+        rig.raw.publish(twist(value))
+        rig.spin(0.3)
+        return [m.linear.x for m in got['robot1']].count(value) == 2
+    need(rig.until(duplicated, 20), '重複的 verifier 沒有開始運作')
     after = send(100)
     assert len(after['robot1']) == 20 and len(after['robot2']) == 10      # 只報錯，不停止
     assert 'publishers on' not in robots['robot2'].text()
