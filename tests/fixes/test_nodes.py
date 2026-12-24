@@ -34,7 +34,9 @@ def test_stopping_the_launch_does_not_respawn_the_signer(rig):
     p = rig.run(['ros2', 'launch', 'ros2_pqc_bringup', 'app_sig.launch.py', f'keys_dir:={KEYS}', 'rate_hz:=10.0'])
     need(rig.until(lambda: len(rig.verified) >= 5, 30), 'launch 後沒有 verified 命令')
     assert p.kill(signal.SIGINT) == 0, p.text()[-500:]
-    assert rig.until(lambda: not rig.n.count_publishers('/cmd_vel/signed') - 1, 10)
+    rig.spin(2)                                                  # 重生要等 1 s
+    # 直接看行程：被中斷的節點可能沒有向 DDS 登出，topic 上的發佈者數量要到租約逾時才會更新
+    assert subprocess.run(['pgrep', '-f', 'signer_node'], capture_output=True, text=True).stdout == ''
     assert p.text().count('Private key loaded') == 1
 
 

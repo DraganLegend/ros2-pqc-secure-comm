@@ -183,6 +183,32 @@ def test_time_spent_verifying_counts(bench, ttl, age, stall):
 
 
 @n(400)
+@given(ttl=u32, over=st.integers(1, 10**12), seq=st.integers(1, U64), lower=st.integers(1, U64))
+def test_expired_command_does_not_use_its_sequence(bench, ttl, over, seq, lower):
+    """V15 過期的合法簽章不會用掉序號：之後序號較小的新命令仍被接受。"""
+    bench.reset()
+    late = build(Op(seq=seq, ttl=ttl, age=min(ttl, spec.MAX_TTL) * 10**6 + over), bench.keys, T0, [])
+    assert bench.feed(to_ros(late), T0)[0].result_code == spec.EXPIRED
+    assert bench.feed(to_ros(build(Op(seq=seq - min(seq, lower)), bench.keys, T0, [])), T0)[0].ok
+
+
+def test_unexpected_error_is_reported_and_blocks_the_command(bench):
+    """V16 驗證過程發生未預期的例外時，回報 INTERNAL_ERROR、不發佈，之後仍能處理命令。"""
+    bench.reset()
+    m, verify = to_ros(build(Op(), bench.keys, T0, [])), bench.node._backend.verify
+
+    def broken(*args):
+        raise RuntimeError('injected')
+    bench.node._backend.verify = broken
+    try:
+        event, verified = bench.feed(m, T0)
+    finally:
+        bench.node._backend.verify = verify
+    assert event.result_code == spec.INTERNAL and not event.ok and not verified
+    assert bench.feed(m, T0)[0].ok
+
+
+@n(400)
 @given(source=text, key=text, extra=st.sampled_from([0, 0, 250, 300]))
 def test_event_names_are_bounded_and_printable(bench, source, key, extra):
     """V14 未受信任的名稱在事件中有長度上限，且沒有控制字元（P1-35）。"""
