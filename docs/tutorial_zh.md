@@ -91,6 +91,8 @@ src/keys/trust/trust_store.yaml
 
 注意：`mldsa44_private.key` 是私鑰，只能用於 demo，不可 commit。
 
+`--overwrite` 會換掉私鑰與公鑰檔。trust store 中使用其他公鑰檔的項目會保留；原本指向被換掉的公鑰檔的項目會移除。store 內容有誤時工具會停止，不會覆寫。
+
 ## 5. 執行 plain mode
 
 plain mode 不做簽章、驗章、防重放或 TTL 檢查，用來當 benchmark baseline。

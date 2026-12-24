@@ -98,7 +98,7 @@ For every `SignedTwist`, the verifier performs:
 
 1. payload version check
 2. payload schema check
-3. finite velocity check
+3. `source_stamp` format and finite velocity check
 4. signature / hash algorithm check
 5. trust store lookup
 6. canonical bytes rebuild

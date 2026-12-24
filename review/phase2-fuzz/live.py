@@ -30,11 +30,13 @@ class Live(Node):
         self.create_subscription(VerificationEvent, '/pqc/verify_event', self.events.append, q)
         self.create_subscription(Twist, '/cmd_vel/verified', lambda t: self.verified.append(twist_bits(t)), q)
         # VERIFIER_MODULE=1：改以 PYTHONPATH 中的模組啟動，供突變檢查使用；平常執行安裝好的執行檔
+        self.max_ttl = U32     # 就緒時刻與 2 秒前的測試需要長 TTL；上限本身由 V1、V4 檢查
         cmd = ([sys.executable, '-c', 'from ros2_pqc_verifier.verifier_node import main; main()']
                if os.environ.get('VERIFIER_MODULE') else [EXE])
         self.logfile = tempfile.NamedTemporaryFile(prefix='verifier_', suffix='.log', delete=False)
         started = time.time_ns()
-        self.proc = subprocess.Popen(cmd + ['--ros-args', '-p', f'trust_store_path:={self.keys.store}'],
+        self.proc = subprocess.Popen(cmd + ['--ros-args', '-p', f'trust_store_path:={self.keys.store}',
+                                      '-p', f'max_ttl_ms:={self.max_ttl}'],
                                      stdout=self.logfile, stderr=self.logfile)
         atexit.register(self.proc.kill)           # 測試中途失敗時也不留下節點
         ready = self.until(lambda: self.pub.get_subscription_count() == 1

@@ -30,7 +30,7 @@ def compare(live, msgs, model):
         m = replace(m, **{k: getattr(m, k).split('\0')[0] for k in ('source', 'key', 'schema', 'frame')})  # P1-32：wire 會截斷
         allowed = model.step(m, now)
         assert e.result_code in allowed, f'model={[spec.NAMES[c] for c in allowed]} got={spec.NAMES[e.result_code]} {m}'
-        assert e.ok == (e.result_code == spec.OK) and (e.source_id, e.key_id, e.sequence) == (m.source, m.key, m.seq)
+        assert e.ok == (e.result_code == spec.OK) and (e.source_id, e.key_id, e.sequence) == (spec.shown(m.source), spec.shown(m.key), m.seq)
         STATS[spec.NAMES[e.result_code]] += 1
         if e.ok:
             want.append(m.cmd)
@@ -43,7 +43,7 @@ def test_live_sequences_match_reference_model(live, seq):
     """L1 只有合法、未過期、未重放的訊息會出現在 /cmd_vel/verified，內容逐位元相同，順序一致。
     時鐘是真實時間，因此 age 只取離 TTL 邊界 3 秒以上的值；精確邊界由 V4 檢查。"""
     epoch = live.next_epoch()
-    model = spec.RefVerifier(live.keys.trust, live.keys.signed, ready=live.ready)
+    model = spec.RefVerifier(live.keys.trust, live.keys.signed, ready=live.ready, max_ttl=live.max_ttl)
     now, history = time.time_ns(), []
     msgs = [build(op, live.keys, now, history, live.keys.identities(epoch)) for op in seq]
     for i in range(0, len(msgs), MAX_BATCH):

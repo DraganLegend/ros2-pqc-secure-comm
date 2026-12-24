@@ -81,8 +81,10 @@ uint8 RESULT_INTERNAL_ERROR=8
 - `result_code == RESULT_OK` 時 `ok=true`
 - `result_code != RESULT_OK` 時 `ok=false`
 - `reason` 只作為 debug 字串
+- `source_id` 與 `key_id` 最長 256 字元，`reason` 最長 1024 字元；過長時截短並以 `…` 結尾。控制字元與其他不可見字元換成 `U+FFFD`
+- 封包無法解碼成 `SignedTwist` 時，ROS 2 在節點收到之前就丟棄，因此沒有事件
 - benchmark 與統計應依賴 `result_code`
-- `age_ns` 在時間戳位於未來時回報 `0`
+- `age_ns` 是收到訊息時的 age；時間戳位於未來時回報 `0`
 
 ## Canonical Payload
 
@@ -122,8 +124,9 @@ angular.z
 
 | 條件 | 不符合時 |
 |---|---|
+| `source_stamp` 的 `sec` 不為負，`nanosec` 小於 1,000,000,000。這項在查詢金鑰之前檢查 | `RESULT_SCHEMA_ERROR` |
 | 六個速度值都是有限值。這項在查詢金鑰之前檢查；signer 也不會簽 | `RESULT_SCHEMA_ERROR` |
-| `now - source_stamp <= ttl_ms` | `RESULT_EXPIRED` |
+| `now - source_stamp <= min(ttl_ms, max_ttl_ms)`，`now` 是驗章完成後的時間，`max_ttl_ms` 是 verifier 的參數（預設 1000） | `RESULT_EXPIRED` |
 | `source_stamp - now <= max_future_skew_ms`（預設 100） | `RESULT_EXPIRED` |
 | `source_stamp` 晚於 verifier 就緒的時刻，也晚於最近一次時鐘倒退前已到達的時間加 `max_future_skew_ms` | `RESULT_EXPIRED` |
 | `sequence` 大於同一 `(source_id, key_id)` 接受過的最大值（`replay_window_size: 1`） | `RESULT_REPLAY` |
