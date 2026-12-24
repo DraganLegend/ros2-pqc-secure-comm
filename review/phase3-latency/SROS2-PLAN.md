@@ -39,7 +39,7 @@ SROS2=1 AFTER=91b753e bash review/phase3-latency/run_ab.sh
 
 ## 接著執行：修正前後 A/B
 
-SROS2 量測結束後，以相同規則跑 `AFTER=91b753e bash review/phase3-latency/run_ab.sh`，A 版仍是 `8a226d5`，兩版都不啟用 SROS2。
+（SROS2 量測後更新）最終產品版本改為 `309e8cb`。為了縮短時間，修正前後 A/B 改由另一個討論串在自己的環境執行：`AFTER=309e8cb bash review/phase3-latency/run_ab.sh`，A 版仍是 `8a226d5`，兩版都不啟用 SROS2。`309e8cb` 相對 `91b753e` 只改狀態檔的寫入與讀取檢查，所以 SROS2 比較沒有重跑。
 
 ## 試跑
 
