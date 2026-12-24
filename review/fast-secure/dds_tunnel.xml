@@ -3,7 +3,10 @@
 <profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
   <!-- 不用共享記憶體：同一台主機的兩個 namespace 會因此繞過隧道。 -->
   <transport_descriptors>
-    <transport_descriptor><transport_id>udp</transport_id><type>UDPv4</type></transport_descriptor>
+    <transport_descriptor><transport_id>udp</transport_id><type>UDPv4</type>
+      <!-- 沒有這一行時，同一筆封包也會走 veth 直連。 -->
+      <interfaceWhiteList><address>10.99.0.1</address><address>10.99.0.2</address></interfaceWhiteList>
+    </transport_descriptor>
   </transport_descriptors>
   <participant profile_name="tunnel" is_default_profile="true">
     <rtps>
