@@ -1,0 +1,38 @@
+{
+ "A": {
+  "外人收到的合法命令": {
+   "raw": 105,
+   "signed": 9,
+   "verified": 2
+  },
+  "外人發佈次數": 44459,
+  "下游收到的重複或假命令": 36518,
+  "合法命令遺失": 588,
+  "共享記憶體中有明文": true
+ },
+ "B": {
+  "外人收到的合法命令": {
+   "raw": 0,
+   "signed": 0,
+   "verified": 0
+  },
+  "外人發佈次數": 129429,
+  "下游收到的重複或假命令": 0,
+  "合法命令遺失": 0,
+  "共享記憶體中有明文": false
+ },
+ "governance": [
+  "<allow_unauthenticated_participants>false</allow_unauthenticated_participants>",
+  "<data_protection_kind>ENCRYPT</data_protection_kind>",
+  "<discovery_protection_kind>ENCRYPT</discovery_protection_kind>",
+  "<enable_discovery_protection>true</enable_discovery_protection>",
+  "<enable_join_access_control>true</enable_join_access_control>",
+  "<enable_liveliness_protection>true</enable_liveliness_protection>",
+  "<enable_read_access_control>true</enable_read_access_control>",
+  "<enable_write_access_control>true</enable_write_access_control>",
+  "<liveliness_protection_kind>ENCRYPT</liveliness_protection_kind>",
+  "<metadata_protection_kind>ENCRYPT</metadata_protection_kind>",
+  "<rtps_protection_kind>SIGN</rtps_protection_kind>"
+ ],
+ "結果": "通過"
+}

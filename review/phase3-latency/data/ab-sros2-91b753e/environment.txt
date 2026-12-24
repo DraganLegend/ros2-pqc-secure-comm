@@ -1,0 +1,9 @@
+Linux 6.18.44-fc-v5705 x86_64
+4
+model name	: Intel(R) Xeon(R) Processor @ 2.30GHz
+MemTotal:       16473148 kB
+ros-humble-fastrtps	2.6.12-1jammy.20261031.123121
+ros-humble-rclpy	3.3.22-1jammy.20261105.222008
+ros-humble-rmw-fastrtps-cpp	6.2.11-1jammy.20261105.211300
+ROS_HOME 所在檔案系統：overlay        overlay 264212084 13643796  58490600  19% /
+fsync ms：中位 0.107 p99 0.296 最大 0.571
