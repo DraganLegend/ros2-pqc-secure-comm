@@ -202,6 +202,8 @@ def test_unexpected_error_is_reported_and_blocks_the_command(bench):
     bench.node._backend.verify = broken
     try:
         event, verified = bench.feed(m, T0)
+    except RuntimeError as exc:
+        raise AssertionError('例外傳出 callback，節點會結束') from exc
     finally:
         bench.node._backend.verify = verify
     assert event.result_code == spec.INTERNAL and not event.ok and not verified
