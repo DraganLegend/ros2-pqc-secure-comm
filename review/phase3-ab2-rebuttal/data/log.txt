@@ -1,0 +1,6 @@
+C        200 次 遺失平均 13.39 中位 14 非OK 0 就緒中位 ms signer 35.4 verifier 142.2
+B        200 次 遺失平均 15.35 中位 15 非OK 0 就緒中位 ms signer 52.2 verifier 157.5
+B_nolog  200 次 遺失平均 13.83 中位 14 非OK 0 就緒中位 ms signer 36.1 verifier 143.1
+B − C：遺失筆數 +1.96 ± 1.10；signer 就緒 ms +17.88 ± 9.78；verifier 就緒 ms +18.86 ± 9.95
+B − B_nolog：遺失筆數 +1.51 ± 1.15；signer 就緒 ms +18.91 ± 9.89；verifier 就緒 ms +13.64 ± 10.35
+B_nolog − C：遺失筆數 +0.44 ± 1.04；signer 就緒 ms -1.03 ± 10.46；verifier 就緒 ms +5.22 ± 9.72

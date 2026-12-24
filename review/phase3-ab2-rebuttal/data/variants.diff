@@ -1,0 +1,77 @@
+== A
+diff -r /orig_A/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py /ws_A/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py
+73a74
+>         print('READY signer', time.perf_counter_ns(), flush=True)
+diff -r /orig_A/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_A/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+86a87
+>         print('READY verifier', time.perf_counter_ns(), flush=True)
+== C
+diff -r /orig_C/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py /ws_C/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py
+84a85
+>         print('READY signer', time.perf_counter_ns(), flush=True)
+diff -r /orig_C/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_C/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+127a128
+>         print('READY verifier', time.perf_counter_ns(), flush=True)
+== B
+diff -r /orig_B/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py /ws_B/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py
+91a92
+>         print('READY signer', time.perf_counter_ns(), flush=True)
+diff -r /orig_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+150a151
+>         print('READY verifier', time.perf_counter_ns(), flush=True)
+== B_nowait
+diff -r /orig_B/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py /ws_B_nowait/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py
+91a92
+>         print('READY signer', time.perf_counter_ns(), flush=True)
+diff -r /orig_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B_nowait/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+127,130c127
+<         self._not_before_ns = max(
+<             self.get_clock().now().nanoseconds + self._max_future_skew_ns, self._last_known_time_ns()
+<         )
+<         time.sleep(self._max_future_skew_ns / 1e9)
+---
+>         self._not_before_ns = self._last_known_time_ns()
+150a148
+>         print('READY verifier', time.perf_counter_ns(), flush=True)
+== B_nolog
+diff -r /orig_B/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py /ws_B_nolog/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py
+91a92
+>         print('READY signer', time.perf_counter_ns(), flush=True)
+114d114
+<         self.get_logger().info('Private key loaded.')
+diff -r /orig_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B_nolog/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+150a151
+>         print('READY verifier', time.perf_counter_ns(), flush=True)
+221d221
+<             self.get_logger().info('Trust store loaded.')
+== B_mix
+diff -r /orig_B/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py /ws_B_mix/src/ros2_pqc_signer/ros2_pqc_signer/signer_node.py
+91a92
+>         print('READY signer', time.perf_counter_ns(), flush=True)
+diff -r /orig_B/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py /ws_B_mix/src/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py
+149a150,158
+>         import importlib.util, random
+>         fns = []
+>         for name in ('A', 'C', 'B', 'B1'):
+>             spec = importlib.util.spec_from_file_location('alt_' + name, f'/ws_B_mix/alt/' + name + '.py')
+>             module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+>             fns.append(module.VerifierNode._on_signed_twist)
+>             if name == 'B1': VerifierNode._check_freshness_1 = module.VerifierNode._check_freshness_1
+>         pick = random.Random(20261224).choices(range(4), k=200000)
+>         self._subscription.callback = lambda msg: fns[pick[int(msg.command.linear.x)]](self, msg)
+150a160
+>         print('READY verifier', time.perf_counter_ns(), flush=True)
+== B1 對 B 的 callback
+247c247
+<     def _check_freshness(self, msg: SignedTwist, source_stamp_ns: int) -> tuple:
+---
+>     def _check_freshness_1(self, msg: SignedTwist, source_stamp_ns: int, now_ns: int) -> tuple:
+252,253d251
+<         now_ns = self.get_clock().now().nanoseconds
+<         self._check_clock_step(now_ns)
+280a279
+>         self._check_clock_step(now_ns)
+333c332
+<                         result_code, reason = self._check_freshness(msg, source_stamp_ns)
+---
+>                         result_code, reason = self._check_freshness_1(msg, source_stamp_ns, now_ns)

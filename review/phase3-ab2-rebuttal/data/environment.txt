@@ -1,0 +1,5 @@
+Linux 6.18.44-fc-v5705 x86_64
+4
+model name	: Intel(R) Xeon(R) Processor @ 2.10GHz
+MemTotal:       16473144 kB
+1.59 0.98 0.67 1/212 4462
