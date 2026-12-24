@@ -22,6 +22,8 @@ fi
 { uname -srm; nproc; grep -m1 -E 'model name|CPU implementer' /proc/cpuinfo || true
   python3 -c 'import numpy; print("numpy", numpy.__version__)'; git -C /opt/liboqs rev-parse HEAD
   dpkg-query -W ros-humble-fastrtps ros-humble-rmw-fastrtps-cpp ros-humble-rclpy; } | tee /out/environment.txt
+# 新版工作區預設讓 topic 留在本機；量測時固定為原本的設定，新舊版才能比較。
+export ROS2_PQC_LOCAL_TOPICS=0
 # 複製一份再執行，量測途中修改 repo 不會影響結果。
 [ -d /p3 ] || cp -r "$P3" /p3
 if [ -n "${POSTHOC:-}" ]; then python3 /p3/posthoc.py /out; exit; fi

@@ -6,6 +6,7 @@ source /opt/ros/humble/setup.bash
 colcon build --symlink-install >/tmp/build.log 2>&1 || { cat /tmp/build.log; exit 2; }
 source install/setup.bash
 export PYTHONDONTWRITEBYTECODE=1 PYTHONWARNINGS=ignore PQC_REPO=/src PQC_TEST_KEYS=/tmp/test-keys
+export ROS_LOCALHOST_ONLY=0   # 設為 1 時 ROS 會忽略下一行指定的傳輸方式，重新使用共享記憶體
 export FASTRTPS_DEFAULT_PROFILES_FILE=/tests/udp_only.xml   # 避開 kill -9 後共享記憶體傳輸卡住（P1-29）
 ros2 run ros2_pqc_crypto pqc_generate_demo_keys --keys-dir $PQC_TEST_KEYS --overwrite >/dev/null 2>&1 || exit 2
 python3 /tests/run_all.py "$@"

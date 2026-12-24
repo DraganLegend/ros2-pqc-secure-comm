@@ -36,8 +36,17 @@ python3 -m ros2_pqc_fast.evidence audit.jsonl commander-identity-1.pub
 2. 沒有有效 session，或備妥的一次性金鑰用完時，`publish()` 回傳 `false`，不排隊也不送出，也不會改送沒有簽章的命令。
    平時備有約 512 筆的量，用掉後在背景補充。
    回傳 `true` 只代表已交給有效的 session，**不代表機器人已收到**。接收端剛停止或重啟時，最長約 500 ms 內仍可能回傳 `true`。
-3. 載入工作區（`source install/setup.bash`）後，`ROS_LOCALHOST_ONLY` 預設為 1，所以一般 ROS 2 topic 不會離開本機。
-   **這會讓其他主機的 RViz 等工具看不到 topic。** 需要時在 `source` 之前設定 `ROS_LOCALHOST_ONLY=0`，並改用 SROS2 或 VPN 保護。
+3. 載入工作區（`source install/setup.bash`）會把 `ROS_LOCALHOST_ONLY` 設為 1，所以一般 ROS 2 topic 不會離開本機。
+   **這會讓其他主機的 RViz 等工具看不到 topic。** 要讓它們上網路時，請改用 SROS2 或 VPN 保護，並選一種設定方式：
+   - 載入前設定 `ROS2_PQC_LOCAL_TOPICS=0`，之後 `ROS_LOCALHOST_ONLY` 維持 ROS 的設定。
+   - 載入後設定 `ROS_LOCALHOST_ONLY=0`。
+
+   載入前設定 `ROS_LOCALHOST_ONLY=0` **沒有作用**：ROS 自己的設定檔在沒有人設定時也會設成 0，兩者無法分辨，所以一律採用較安全的 1。
+   已設定 `ROS_SECURITY_ENABLE=true` 且 `ROS_SECURITY_STRATEGY=Enforce` 時不做任何改變，因為 topic 已由 SROS2 加密。
+   沒有載入工作區就啟動的程式不受這項設定影響。
+
+   副作用：`ROS_LOCALHOST_ONLY=1` 時，`rmw_fastrtps_cpp` 會忽略 Fast DDS 設定檔指定的傳輸方式，改用本機 UDP 與共享記憶體。
+   若你用設定檔關閉共享記憶體，例如避開節點被 `kill -9` 後恢復緩慢的問題（P1-29），請選擇上面的方式放行，並自行限制網路介面。
 
 目前只有設定在 `channels` 裡的 topic 會走這條通道。其他 topic、service 與 action 不會自動加密。
 

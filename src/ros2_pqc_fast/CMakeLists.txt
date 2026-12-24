@@ -48,11 +48,11 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_channel test/test_channel.py TIMEOUT 400)
   ament_add_pytest_test(test_one_time test/test_one_time.py)
+  ament_add_pytest_test(test_environment test/test_environment.py)
 endif()
 
-ament_environment_hooks(
-  "${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/local_topics.dsv"
-  "${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/local_topics.sh")
+# A new name on purpose: colcon prefers an old local_topics.dsv that an earlier build left in the install directory.
+ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/plain_topics.sh")
 
 ament_export_targets(export_ros2_pqc_fast HAS_LIBRARY_TARGET)
 ament_export_dependencies(OpenSSL rclcpp geometry_msgs)

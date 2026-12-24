@@ -22,6 +22,8 @@ for _ in range(200):
     with open('/var/tmp/fsync-probe', 'w') as f:
         f.write('1' * 19); f.flush(); b = time.perf_counter(); os.fsync(f.fileno()); t.append(time.perf_counter() - b)
 t.sort(); print(f'fsync ms：中位 {t[100]*1e3:.3f} p99 {t[197]*1e3:.3f} 最大 {t[-1]*1e3:.3f}')"; } >> /out/environment.txt
+# 新版工作區預設讓 topic 留在本機；量測時固定為原本的設定，新舊版才能比較。
+export ROS2_PQC_LOCAL_TOPICS=0
 mkdir -p /p3
 cp /src/review/phase3-latency/*.py /p3/
 cp /src/review/phase3-latency/sros2_bench_policy.xml /p3/
