@@ -1,0 +1,5 @@
+preserve/remove OK -> [('A', 'k1'), ('B', 'k1')]
+modes OK -> priv 0600 pub 0644 store 0644
+store reload OK
+invalid-store refusal OK -> KeyStoreError
+PROBE PASS

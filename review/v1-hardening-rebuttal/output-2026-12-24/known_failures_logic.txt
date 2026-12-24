@@ -1,0 +1,52 @@
+$ ROS_DOMAIN_ID=15 EXAMPLES=1 python3 -m pytest -q -rx -s -p no:cacheprovider --hypothesis-show-statistics --runxfail --tb=short --hypothesis-seed=20261223 test_verifier_props.py -k strict
+[INFO] [1798073661.409386967] [ros2_pqc_verifier]: Trust store loaded.
+[WARN] [1798073661.410345590] [ros2_pqc_verifier]: /tmp/pqc_fuzz_g5_7tp5n/trust_store.yaml has mode 0666, which gives other users access; remove 022.
+[WARN] [1798073661.410782432] [ros2_pqc_verifier]: /tmp/pqc_fuzz_g5_7tp5n/0.pub has mode 0666, which gives other users access; remove 022.
+[WARN] [1798073661.411282806] [ros2_pqc_verifier]: /tmp/pqc_fuzz_g5_7tp5n/1.pub has mode 0666, which gives other users access; remove 022.
+[ERROR] [1798073661.658703833] [ros2_pqc_verifier]: Clock of signer A0000/k1 is ahead by 665.803 s, or the clock of this host is behind; check both. If the signer was ahead, restarting it after the correction needs a new key_id or has to wait that long.
+F
+result code 分布: {}
+
+=================================== FAILURES ===================================
+_____________ test_age_ns_reports_the_documented_difference_strict _____________
+test_verifier_props.py:228: in test_age_ns_reports_the_documented_difference_strict
+    ???
+test_verifier_props.py:234: in test_age_ns_reports_the_documented_difference_strict
+    assert event.age_ns != 0 or not event.ok
+E   AssertionError: assert (0 != 0 or not True)
+E    +  where 0 = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1800000000,...rame_id=''), ok=True, result_code=0, reason='', source_id='A0000', key_id='k1', sequence=0, verify_ns=131419, age_ns=0).age_ns
+E    +  and   True = ros2_pqc_interfaces.msg.VerificationEvent(header=std_msgs.msg.Header(stamp=builtin_interfaces.msg.Time(sec=1800000000,...rame_id=''), ok=True, result_code=0, reason='', source_id='A0000', key_id='k1', sequence=0, verify_ns=131419, age_ns=0).ok
+E   Failing test case: test_age_ns_reports_the_documented_difference_strict(
+E       bench=<harness.Bench object at 0x7f7dc390df60>,
+E       ahead=1,
+E   )
+E   Explanation:
+E       These lines were always and only run by failing test cases:
+E           /ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py:270
+E           /ros2_ws/build/ros2_pqc_verifier/ros2_pqc_verifier/verifier_node.py:274
+E           /src/review/phase2-fuzz/harness.py:19
+E           /src/review/phase2-fuzz/harness.py:33
+E   
+E   You can reproduce this test case by temporarily adding @reproduce_failure('6.168.5', b'AEEB') as a decorator on your test function
+============================ Hypothesis Statistics =============================
+test_verifier_props.py::test_age_ns_reports_the_documented_difference_strict:
+
+  - during generate phase (0.03 seconds):
+    - Typical runtimes: ~ 30ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Found 1 distinct error in this phase
+
+  - during shrink phase (0.01 seconds):
+    - Typical runtimes: ~ 8ms, of which < 1ms in data generation
+    - 0 passing, 1 failing, and 0 invalid test cases
+    - Tried 1 shrinks of which 0 were successful
+
+  - during explain phase (0.07 seconds):
+    - Typical runtimes: ~ 5-7 ms, of which < 1ms in data generation
+    - 1 passing, 9 failing, and 0 invalid test cases
+
+  - Stopped because nothing left to do
+
+
+1 failed, 15 deselected in 1.83s
+exit=1
