@@ -1,0 +1,21 @@
+# Starts the secure /cmd_vel gateway at boot: systemctl enable --now pqc-gateway@robot (or @commander).
+# Set WORKSPACE, and the user that owns /etc/ros2_pqc, for your installation.
+[Unit]
+Description=Post-quantum secure /cmd_vel gateway (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Environment=WORKSPACE=/ros2_ws
+Environment=ROS_LOCALHOST_ONLY=1
+# robot: where the base driver listens. commander: where the planner or joystick node publishes.
+Environment=PLAIN_TOPIC=/cmd_vel
+User=ros
+ExecStart=/bin/bash -c 'source "$${WORKSPACE}/install/setup.bash" && exec ros2 launch ros2_pqc_fast secure_cmd_vel.launch.py role:=%i plain_topic:=$${PLAIN_TOPIC}'
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

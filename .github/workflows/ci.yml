@@ -19,7 +19,20 @@ jobs:
             python3-colcon-common-extensions \
             python3-pip \
             python3-pytest \
-            python3-yaml
+            python3-yaml \
+            cmake \
+            git \
+            libssl-dev \
+            ninja-build
+
+      - name: Install liboqs
+        run: |
+          git clone --depth 1 --branch 0.14.0 https://github.com/open-quantum-safe/liboqs.git /opt/liboqs
+          cmake -S /opt/liboqs -B /opt/liboqs/build -GNinja -DBUILD_SHARED_LIBS=ON -DOQS_BUILD_ONLY_LIB=ON \
+            -DOQS_MINIMAL_BUILD="KEM_ml_kem_768;SIG_ml_dsa_44"
+          cmake --build /opt/liboqs/build
+          cmake --install /opt/liboqs/build
+          ldconfig
 
       - name: Build workspace
         run: |

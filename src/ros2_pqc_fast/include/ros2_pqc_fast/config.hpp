@@ -27,6 +27,7 @@ class TrustStore {
   std::string version_;
   std::string error_;
   std::map<PeerId, Bytes> keys_;
+  std::vector<std::string> key_files_;
 };
 
 // How a receiver waits for the next command.

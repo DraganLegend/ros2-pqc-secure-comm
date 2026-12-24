@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 #include <fcntl.h>
 #include <unistd.h>
@@ -35,8 +36,9 @@ struct Unlocked {
 template <typename T>
 struct Object {
   PyObject_HEAD
-  T* channel;
+  std::shared_ptr<T> channel;  // calls hold a copy, so close() cannot pull it away from under them
   uint8_t* buffer;
+  bool busy;
   pqcf::Received last;
 };
 
@@ -51,9 +53,8 @@ int init(PyObject* self, PyObject* args, PyObject* kwargs) {
     return -1;
   }
   try {
-    new (&object->last) pqcf::Received;
-    object->buffer = new uint8_t[pqcf::kMaxPayload];
-    object->channel = new T(pqcf::Config::load(config, topic), topic, type, to_stderr);
+    if (!object->buffer) object->buffer = new uint8_t[pqcf::kMaxPayload];
+    object->channel = std::make_shared<T>(pqcf::Config::load(config, topic), topic, type, to_stderr);
     return 0;
   } catch (const std::exception& exc) {
     raise(exc);
@@ -64,11 +65,11 @@ int init(PyObject* self, PyObject* args, PyObject* kwargs) {
 template <typename T>
 PyObject* close_channel(PyObject* self, PyObject*) {
   auto* object = reinterpret_cast<Object<T>*>(self);
-  T* channel = object->channel;
-  object->channel = nullptr;
+  auto channel = std::move(object->channel);
+  object->channel.reset();
   if (channel) {
     Unlocked unlocked;
-    delete channel;
+    channel.reset();
   }
   Py_RETURN_NONE;
 }
@@ -77,24 +78,34 @@ template <typename T>
 void dealloc(PyObject* self) {
   Py_XDECREF(close_channel<T>(self, nullptr));
   auto* object = reinterpret_cast<Object<T>*>(self);
-  if (object->buffer) {
-    delete[] object->buffer;
-    object->last.~Received();
-  }
+  delete[] object->buffer;
+  object->channel.~shared_ptr();
+  object->last.~Received();
   PyTypeObject* type = Py_TYPE(self);
   type->tp_free(self);
   Py_DECREF(type);
 }
 
 template <typename T>
-T* channel_of(PyObject* self) {
-  T* channel = reinterpret_cast<Object<T>*>(self)->channel;
+PyObject* allocate(PyTypeObject* type, PyObject*, PyObject*) {
+  PyObject* self = type->tp_alloc(type, 0);
+  if (self) {
+    auto* object = reinterpret_cast<Object<T>*>(self);
+    new (&object->channel) std::shared_ptr<T>;
+    new (&object->last) pqcf::Received;
+  }
+  return self;
+}
+
+template <typename T>
+std::shared_ptr<T> channel_of(PyObject* self) {
+  auto channel = reinterpret_cast<Object<T>*>(self)->channel;
   if (!channel) PyErr_SetString(PyExc_RuntimeError, "channel is closed");
   return channel;
 }
 
 PyObject* send(PyObject* self, PyObject* arg) {
-  auto* sender = channel_of<pqcf::Sender>(self);
+  auto sender = channel_of<pqcf::Sender>(self);
   char* data;
   Py_ssize_t len;
   if (!sender || PyBytes_AsStringAndSize(arg, &data, &len) != 0) return nullptr;
@@ -107,19 +118,20 @@ PyObject* send(PyObject* self, PyObject* arg) {
 }
 
 PyObject* wait_ready(PyObject* self, PyObject* arg) {
-  auto* sender = channel_of<pqcf::Sender>(self);
+  auto sender = channel_of<pqcf::Sender>(self);
   const double seconds = PyFloat_AsDouble(arg);
   if (!sender || PyErr_Occurred()) return nullptr;
   bool ready;
   {
     Unlocked unlocked;
     ready = sender->wait_ready(static_cast<int>(seconds * 1000));
+    sender.reset();  // may be the last reference; destroying it waits for threads
   }
   return PyBool_FromLong(ready);
 }
 
 PyObject* uses_shared_memory(PyObject* self, PyObject*) {
-  auto* sender = channel_of<pqcf::Sender>(self);
+  auto sender = channel_of<pqcf::Sender>(self);
   return sender ? PyBool_FromLong(sender->uses_shared_memory()) : nullptr;
 }
 
@@ -138,12 +150,17 @@ PyObject* to_python(PyObject* decode, const uint8_t* data, const pqcf::Received&
 }
 
 PyObject* receive(PyObject* self, PyObject* args) {
-  auto* receiver = channel_of<pqcf::Receiver>(self);
+  auto receiver = channel_of<pqcf::Receiver>(self);
   double seconds;
   PyObject* decode = nullptr;
   if (!receiver || !PyArg_ParseTuple(args, "d|O", &seconds, &decode)) return nullptr;
   if (decode == Py_None) decode = nullptr;
   auto* object = reinterpret_cast<Object<pqcf::Receiver>*>(self);
+  if (object->busy) {
+    PyErr_SetString(PyExc_RuntimeError, "receive() is already running in another thread");
+    return nullptr;
+  }
+  object->busy = true;
   uint8_t* buffer = object->buffer;
   pqcf::Received info;
   bool ok = false;
@@ -165,7 +182,9 @@ PyObject* receive(PyObject* self, PyObject* args) {
     } catch (const std::exception& exc) {
       error = exc.what();
     }
+    receiver.reset();
   }
+  object->busy = false;
   if (!error.empty()) {
     PyErr_SetString(PyExc_RuntimeError, error.c_str());
     return nullptr;
@@ -176,7 +195,7 @@ PyObject* receive(PyObject* self, PyObject* args) {
 }
 
 PyObject* stats(PyObject* self, PyObject*) {
-  auto* receiver = channel_of<pqcf::Receiver>(self);
+  auto receiver = channel_of<pqcf::Receiver>(self);
   if (!receiver) return nullptr;
   const auto s = receiver->stats();
   const auto n = [](uint64_t value) { return static_cast<unsigned long long>(value); };
@@ -245,7 +264,7 @@ template <typename T>
 bool add_type(PyObject* target, const char* name, const char* full_name, PyMethodDef* methods, const char* doc) {
   PyType_Slot slots[] = {{Py_tp_init, reinterpret_cast<void*>(init<T>)},
                          {Py_tp_dealloc, reinterpret_cast<void*>(dealloc<T>)},
-                         {Py_tp_new, reinterpret_cast<void*>(PyType_GenericNew)},
+                         {Py_tp_new, reinterpret_cast<void*>(allocate<T>)},
                          {Py_tp_methods, methods},
                          {Py_tp_doc, const_cast<char*>(doc)},
                          {0, nullptr}};

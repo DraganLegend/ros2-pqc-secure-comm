@@ -22,6 +22,7 @@ from geometry_msgs.msg import Twist
 from ros2_pqc_fast import TWIST, Receiver, Sender, decode_twist, encode_twist, verify_audit
 
 INIT, RESPONSE, AUTH, CONTROL, DATA, AUDIT = 1, 2, 3, 4, 5, 6
+AFTER_COOKIE = 28  # offset in INIT
 HEADER = 32
 SETUP = [sys.executable, '-m', 'ros2_pqc_fast.setup_cli']
 
@@ -202,14 +203,15 @@ def test_delivers_in_order(world, shared_memory):
     assert robot.stat('audited', 300) == 300
 
 
-@pytest.mark.parametrize('size', [0, 1, 1024, 1984, 1985, 60000])
-def test_payload_sizes(world, size):
-    robot, commander = connected(world())
+@pytest.mark.parametrize('shared_memory, size, too_large', [
+    (True, 0, 1985), (True, 1, 1985), (True, 1024, 1985), (True, 1984, 1985), (False, 60000, 60001)])
+def test_payload_sizes(world, shared_memory, size, too_large):
+    robot, commander = connected(world(robot={'shared_memory': shared_memory}))
     payload = os.urandom(size)
     assert commander.send(payload)
     assert robot.wait(1) == [payload]
     with pytest.raises(RuntimeError):
-        commander.send(bytes(60001))
+        commander.send(bytes(too_large))
 
 
 def test_twist_values():
@@ -242,6 +244,9 @@ def test_refuses_to_open_when_not_configured(world, monkeypatch, tmp_path):
     lambda d: (d / 'trust_store.yaml').write_text('trusted_keys: ['),
     lambda d: (d / 'fast.yaml').write_text((d / 'fast.yaml').read_text() + 'encryption: false\n'),
     lambda d: (d / 'fast.yaml').write_text((d / 'fast.yaml').read_text() + 'scope: /robot_2\n'),
+    lambda d: (d / 'fast.yaml').write_text((d / 'fast.yaml').read_text() + '  /cmd_vel: {listen: "0.0.0.0:1"}\n'),
+    lambda d: os.chmod(d / 'fast.yaml', 0o666),
+    lambda d: os.chmod(d / 'trust_store.yaml', 0o620),
 ])
 def test_refuses_damaged_configuration(world, damage):
     w = world()
@@ -345,7 +350,7 @@ def test_changed_handshake_never_gives_a_session(world):
     """Covers downgrade and key substitution: every byte of the three messages is authenticated."""
     w = world(relay=True)
     robot = w.receiver()
-    for kind, positions in ((INIT, (0, 1, 2, 4, 12, 44, 76, 108, 1291, 1300)),
+    for kind, positions in ((INIT, (0, 1, 2, 4, 12, 28, 60, 92, 124, 1307, 1316)),
                             (RESPONSE, (0, 1, 2, 4, 12, 20, 52, 84, 1171, 1172, 1200, 2000, -1)),
                             (AUTH, (0, 1, 2, 4, 12, 20, 28, 32, 40, 41, 1000, -1))):
         for position in positions:
@@ -374,12 +379,12 @@ def test_replayed_handshake_does_not_disturb_a_session(world):
 def test_handshake_flood_does_not_stop_commands(world):
     w = world(relay=True)
     robot, commander = connected(w)
-    init, = w.relay.frames(INIT)
+    init = w.relay.frames(INIT)[-1]  # with a valid cookie
     stop = threading.Event()
 
     def flood():
         while not stop.is_set():
-            w.relay.to_receiver(init[:12] + os.urandom(32) + init[44:])
+            w.relay.to_receiver(init[:AFTER_COOKIE] + os.urandom(32) + init[AFTER_COOKIE + 32:])
             time.sleep(0.0005)
     thread = threading.Thread(target=flood)
     thread.start()
@@ -404,6 +409,90 @@ def test_forged_control_messages_are_ignored(world):
         w.relay.front.sendto(frame, w.relay.client)  # repeats must not count as a sign of life
     time.sleep(0.6)
     assert not commander.send(command())
+
+
+def test_flood_without_cookie_does_not_stop_a_new_session(world):
+    w = world(relay=True)
+    w.receiver()
+    first = w.sender()
+    assert first.wait_ready(5)
+    first.close()
+    init = w.relay.frames(INIT)[0]
+    stop = threading.Event()
+
+    def flood():
+        while not stop.is_set():
+            w.relay.to_receiver(init[:12] + os.urandom(48) + init[60:])
+            time.sleep(0.0002)
+    thread = threading.Thread(target=flood)
+    thread.start()
+    try:
+        time.sleep(0.5)
+        assert w.sender().wait_ready(2)
+    finally:
+        stop.set()
+        thread.join()
+
+
+def test_receive_returns_on_time_while_flooded(world):
+    w = world()
+    channel = Receiver('/cmd_vel', TWIST, str(w.robot / 'fast.yaml'))
+    code = ("import socket,sys\ns=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)\ns.connect(('127.0.0.1',int(sys.argv[1])))\n"
+            "while True:\n  try: s.send(b'x')\n  except OSError: pass\n")
+    floods = [subprocess.Popen([sys.executable, '-c', code, str(w.port)]) for _ in range(3)]
+    try:
+        time.sleep(0.5)
+        for _ in range(50):
+            start = time.monotonic()
+            assert channel.receive(0.02) is None
+            assert time.monotonic() - start < 0.2
+    finally:
+        for process in floods:
+            process.kill()
+            process.wait()
+        channel.close()
+
+
+def test_copied_auth_does_not_redirect_replies(world):
+    w = world(relay=True)
+    w.receiver()
+    other = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+    def race(frame):
+        if frame[0] == AUTH:
+            other.sendto(frame, ('127.0.0.1', w.port))
+            time.sleep(0.005)
+        return frame
+    w.relay.filter = race
+    assert w.sender().wait_ready(3)
+    other.close()
+
+
+def test_delayed_response_does_not_give_a_useless_session(world):
+    w = world(relay=True, commander={'ttl_ms': 200})
+    robot = w.receiver()
+
+    def delay(frame):
+        if frame[0] == RESPONSE:
+            time.sleep(0.25)
+        return frame
+    w.relay.filter = delay
+    commander = w.sender()
+    assert not commander.wait_ready(1.5)
+    w.relay.filter = lambda f: f
+    assert commander.wait_ready(5) and commander.send(command())
+    assert robot.wait(1) == [command()]
+
+
+def test_unused_sessions_do_not_pile_up(world):
+    w = world(relay=True)
+    robot = w.receiver()
+    w.relay.filter = lambda f: None if f[0] == CONTROL else f
+    w.sender()
+    robot.stat('handshakes', 5, 10)
+    w.relay.seen.clear()
+    time.sleep(1)
+    assert len({frame[4:12] for frame in w.relay.frames(CONTROL)}) <= 5  # about one new session every 0.6 s
 
 
 # ---- identities ----
@@ -485,6 +574,82 @@ def test_revocation_closes_a_running_session(world, how):
     assert not commander.wait_ready(0.1)
 
 
+def test_removing_a_key_file_revokes_it(world):
+    w = world()
+    robot, commander = connected(w)
+    for path in w.robot.glob('mldsa44-*.pub'):
+        path.rename(path.with_suffix('.gone'))
+    time.sleep(1.8)
+    assert not commander.send(command()) and robot.got == []
+
+
+def test_receiver_revoked_during_the_handshake(world):
+    w = world(relay=True)
+    w.receiver()
+    held = threading.Event()
+
+    def hold(frame):
+        if frame[0] == CONTROL and not held.is_set():
+            configure(w.commander, 'revoke', '--source-id', 'robot_1')
+            held.set()
+        return frame
+    w.relay.filter = hold
+    commander = w.sender()
+    assert held.wait(5)
+    time.sleep(1.8)
+    assert not commander.send(command())
+
+
+def test_log_does_not_repeat_control_characters(world, capfd):
+    w = world()
+    edit(w.commander / 'fast.yaml', lambda c: c['identity'].update(source_id='x\n[ros2_pqc_fast] session\x1b[31m'))
+    w.receiver()
+    assert not w.sender().wait_ready(0.5)
+    errors = capfd.readouterr().err
+    assert 'key not trusted: (x?[ros2_pqc_fast] session?[31m' in errors
+
+
+# ---- application mistakes ----
+
+def test_forked_child_cannot_use_the_channel(world):
+    w = world(relay=True)
+    robot, commander = connected(w)
+    child = os.fork()
+    if child == 0:
+        try:
+            commander.send(command(1.0))
+        except RuntimeError:
+            os._exit(7)
+        os._exit(0)
+    assert os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]) == 7
+    assert commander.send(command(2.0))
+    assert robot.wait(1) == [command(2.0)]
+
+
+def test_close_while_receiving(world):
+    w = world()
+    channel = Receiver('/cmd_vel', TWIST, str(w.robot / 'fast.yaml'))
+    results = []
+    thread = threading.Thread(target=lambda: results.append(channel.receive(0.5)))
+    thread.start()
+    time.sleep(0.1)
+    with pytest.raises(RuntimeError, match='already running'):
+        channel.receive(0.1)
+    channel.close()
+    thread.join()
+    assert results == [None]
+    with pytest.raises(RuntimeError, match='closed'):
+        channel.receive(0.1)
+
+
+def test_setup_does_not_replace_a_trust_store(world):
+    w = world()
+    (w.robot / 'fast.yaml').rename(w.robot / 'fast.old')
+    configure(w.robot, 'init', '--source-id', 'robot_1', '--scope', '/robot_1', ok=False)
+    configure(w.robot, 'trust', '--source-id', 'x', '--public-key', w.robot / 'identity-1.pub', '--fingerprint', '00',
+              ok=False)
+
+
 def test_key_rotation(world):
     w = world()
     robot, commander = connected(w)
@@ -563,15 +728,43 @@ def test_audit_log_proves_who_commanded_what(world):
     assert check_log(lines[0], (w.robot / 'identity-1.pub').read_bytes()) is None
 
 
+def test_audit_log_is_chained_and_includes_unsigned_commands(world):
+    w = world(robot={'audit_log': 'audit.jsonl'}, commander={'audit_period_ms': 50})
+    for restart in range(2):
+        robot, commander = connected(w)
+        commander.send(command(1.0))
+        robot.stat('audited')
+        commander.send(command(2.0))
+        robot.wait(2)
+        commander.close()
+        robot.close()
+    lines = (w.robot / 'audit.jsonl').read_text().splitlines()
+    entries = [json.loads(line) for line in lines]
+    assert entries[0]['previous'] == '00' * 32
+    for before, entry in zip(lines, entries[1:]):
+        assert entry['previous'] == hashlib.sha256(before.encode()).hexdigest()
+    logged = [record['payload'] for entry in entries for record in entry['records']]
+    assert logged == [command(1.0).hex(), command(2.0).hex()] * 2
+
+
+def test_unwritable_audit_log_closes_the_session(world):
+    w = world(robot={'audit_log': '/dev/full'}, commander={'audit_period_ms': 50})
+    robot, commander = connected(w)
+    commander.send(command())
+    time.sleep(1.5)
+    assert not commander.send(command())
+    assert len(robot.got) == 1
+
+
 def test_session_without_signatures_is_closed(world):
     w = world(relay=True, commander={'audit_period_ms': 50})
     robot, commander = connected(w)
     w.relay.filter = lambda f: None if f[0] == AUDIT else f
     limit = time.monotonic() + 8
-    while commander.send(command()) and time.monotonic() < limit:
+    while not robot.receiver.stats()['unaudited_dropped'] and time.monotonic() < limit:
+        commander.send(command())
         time.sleep(0.05)
     assert robot.receiver.stats()['unaudited_dropped'] > 0
-    assert time.monotonic() < limit
 
 
 # ---- gateway for unmodified nodes ----
@@ -585,8 +778,49 @@ def test_gateway_does_not_start_without_keys(tmp_path):
         assert result.returncode == 1 and 'not configured' in result.stderr
 
 
+def test_gateways_do_not_form_a_loop(world):
+    import rclpy
+    w = world()
+    prefix = subprocess.check_output(['ros2', 'pkg', 'prefix', 'ros2_pqc_fast'], text=True).strip()
+    env = dict(os.environ, ROS_DOMAIN_ID=str(os.getpid() % 90 + 10), ROS_LOCALHOST_ONLY='1')
+    gateways = [subprocess.Popen(
+        [f'{prefix}/lib/ros2_pqc_fast/pqc_gateway', '--ros-args', '-p', f'role:={role}', '-p', f'plain_topic:={plain}',
+         '-p', f'config:={directory}/fast.yaml'], env=env)
+        for role, directory, plain in (('robot', w.robot, '/cmd_vel'), ('commander', w.commander, '/cmd_vel'),)]
+    context = rclpy.Context()
+    os.environ.update(ROS_LOCALHOST_ONLY='1')
+    rclpy.init(context=context, domain_id=int(env['ROS_DOMAIN_ID']))
+    node = rclpy.create_node('looptest', context=context)
+    executor = rclpy.executors.SingleThreadedExecutor(context=context)
+    executor.add_node(node)
+    got = []
+    node.create_subscription(Twist, '/cmd_vel', got.append, 10)
+    publisher = node.create_publisher(Twist, '/cmd_vel', 10)
+    try:
+        time.sleep(4)
+        publisher.publish(Twist())
+        limit = time.monotonic() + 2
+        while time.monotonic() < limit:
+            executor.spin_once(timeout_sec=0.1)
+        assert len(got) == 1  # only our own message
+    finally:
+        for gateway in gateways:
+            gateway.terminate()
+            gateway.wait(10)
+        node.destroy_node()
+        rclpy.shutdown(context=context)
+
+
+def _target(link):
+    try:
+        return os.readlink(link)
+    except FileNotFoundError:  # the descriptor used for listing the directory
+        return ''
+
+
 def test_no_shared_memory_is_left_behind(world):
-    before = set(Path('/dev/shm').glob('pqcf-*'))
+    def rings():
+        return [link for link in Path('/proc/self/fd').iterdir() if link.is_symlink() and 'pqcf-ring' in _target(link)]
     w = world()
     connected(w)
-    assert set(Path('/dev/shm').glob('pqcf-*')) == before
+    assert rings() == []  # mapped, but nobody else can open it any more

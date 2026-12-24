@@ -1,5 +1,8 @@
 #include "ros2_pqc_fast/crypto.hpp"
 
+#include <pthread.h>
+
+#include <atomic>
 #include <cstring>
 
 #include <openssl/core_names.h>
@@ -9,6 +12,8 @@
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 #include <oqs/oqs.h>
+
+#include "wire.hpp"
 
 namespace pqcf {
 namespace {
@@ -51,6 +56,13 @@ void nonce(uint64_t counter, uint8_t out[12]) {
 }
 
 }  // namespace
+
+unsigned fork_generation() {
+  static std::atomic<unsigned> generation{0};
+  static const int registered = pthread_atfork(nullptr, nullptr, [] { ++generation; });
+  if (registered != 0) throw Error("cannot watch for fork()");
+  return generation.load(std::memory_order_relaxed);
+}
 
 void random_bytes(uint8_t* out, size_t len) { check(RAND_bytes(out, static_cast<int>(len)) == 1, "random"); }
 void wipe(void* data, size_t len) { OPENSSL_cleanse(data, len); }

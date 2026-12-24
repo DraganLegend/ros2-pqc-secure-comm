@@ -43,6 +43,11 @@ def write_yaml(path: Path, content: dict) -> None:
         yaml.safe_dump(content, handle, sort_keys=False)
         handle.flush()
         os.fsync(handle.fileno())
+        if path.exists():  # the node may run as another user than the one running this tool
+            before = path.stat()
+            os.fchmod(handle.fileno(), before.st_mode & 0o755)
+            if (before.st_uid, before.st_gid) != (os.geteuid(), os.getegid()):
+                os.fchown(handle.fileno(), before.st_uid, before.st_gid)
     os.replace(temporary, path)
 
 
@@ -60,8 +65,9 @@ def new_identity(root: Path, source_id: str) -> dict:
 
 def init(root: Path, args) -> None:
     config = root / 'fast.yaml'
-    if config.exists():
-        raise SystemExit(f'{config} already exists; use "rotate" for a new key')
+    for path in (config, root / 'trust_store.yaml'):
+        if path.exists():
+            raise SystemExit(f'{path} already exists; use "rotate" for a new key')
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_yaml(root / 'trust_store.yaml', {'trusted_keys': []})
     write_yaml(config, {
@@ -93,6 +99,7 @@ def trust(root: Path, args) -> None:
         raise SystemExit('this key is already in the trust store')
     name = f'{key_id}.pub'
     (root / name).write_bytes(data)
+    os.chmod(root / name, 0o644)
     entries.append({
         'source_id': args.source_id, 'key_id': key_id, 'sig_scheme': 'ML_DSA_44',
         'public_key_path': name, 'enabled': True,

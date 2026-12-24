@@ -6,10 +6,13 @@
 #include <cstdio>
 #include <fcntl.h>
 #include <deque>
+#include <fstream>
 #include <map>
 #include <mutex>
 #include <set>
 #include <thread>
+
+#include <openssl/crypto.h>
 
 #include "ros2_pqc_fast/channel.hpp"
 #include "ros2_pqc_fast/ring.hpp"
@@ -54,7 +57,7 @@ struct Session {
   std::deque<Batch> batches;
 
   uint64_t last_counter = 0;  // reader thread
-  bool started = false;
+  std::atomic<bool> started{false};
   Predictor predictor;
   std::atomic<bool> closed{false};
   std::atomic<int64_t> superseded{0};
@@ -66,6 +69,7 @@ struct Pending {
   PeerId peer;
   Bytes peer_key;
   std::unique_ptr<Ring> ring;
+  sockaddr_in from{};
   int64_t replied = 0;
 };
 
@@ -110,6 +114,8 @@ struct Receiver::Impl {
     if (!config.audit_log.empty()) {
       const int fd = open(config.audit_log.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
       if (fd < 0 || !(evidence = fdopen(fd, "a"))) throw Error("cannot open " + config.audit_log);
+      std::ifstream existing(config.audit_log);
+      for (std::string line; std::getline(existing, line);) previous_line = sha256({{line.data(), line.size()}});
     }
     worker = std::thread([this] { run(); });
   }
@@ -120,12 +126,17 @@ struct Receiver::Impl {
     }
     changed.notify_all();
     worker.join();
+    // Keep a record of commands that were executed but not signed yet.
+    if (last_record.time) records.emplace_back(last_session, std::move(last_record));
+    for (auto& item : records) item.first->unaudited.push_back(std::move(item.second));
+    for (auto& item : addresses) write_unsigned(*item.first);
     if (evidence) fclose(evidence);
   }
 
   // ---- reader thread ----
 
   bool receive(uint8_t* out, size_t capacity, Received& info, int timeout_ms, const std::function<void()>& rehearse) {
+    if (fork_generation() != opened_in) throw Error("channel was opened before fork(); open it in the child");
     std::lock_guard<std::mutex> one_reader(reader_mutex);
     if (last_record.time) {
       // Hashing for the audit happens here, after the command was already delivered.
@@ -144,6 +155,7 @@ struct Receiver::Impl {
         if (!s->ring) continue;
         const size_t len = s->ring->read(frame.data());
         if (len && accept(len, s, polling, out, capacity, info)) return true;
+        if (s->ring->broken()) close(s, "shared memory was corrupted");
       }
       // With shared memory the socket only carries handshakes, so look at it less often.
       if (!polling || round % (udp_data ? 1 : 64) == 0) {
@@ -156,9 +168,11 @@ struct Receiver::Impl {
           } else {
             forward(static_cast<size_t>(len), from);
           }
+        }
+        if (len >= 0) {
+          if (now_ns() >= deadline) return false;  // also while a flood keeps the socket readable
           continue;
         }
-        if (len >= 0) continue;
       }
 
       const int64_t now = now_ns();
@@ -237,12 +251,14 @@ struct Receiver::Impl {
     }
     s->last_counter = header.counter;  // used up, even if the checks below fail
 
-    const int64_t age = now - (header.stamp + s->clock_offset);
+    // The peer chose the stamp and the clock reading; wrap around instead of overflowing.
+    const auto age = static_cast<int64_t>(static_cast<uint64_t>(now) - static_cast<uint64_t>(header.stamp) -
+                                          static_cast<uint64_t>(s->clock_offset));
     const int64_t ttl = static_cast<int64_t>(std::min(header.ttl_ms, config.ttl_ms)) * kMs;
     if (age > ttl || age < -kClockTolerance) return count(&Stats::expired);
     if (body > capacity) return count(&Stats::forged);
 
-    std::memcpy(out, plain.data(), body);
+    if (body) std::memcpy(out, plain.data(), body);
     s->predictor.arrived(now, polling, config.spin_budget);
     info.source = s->peer;
     info.counter = header.counter;
@@ -275,7 +291,8 @@ struct Receiver::Impl {
   void forward(size_t len, const sockaddr_in& from) {
     if (frame[0] != kInit && frame[0] != kAuth && frame[0] != kAudit) return;
     std::lock_guard<std::mutex> lock(mutex);
-    if (packets.size() >= 64) return;
+    // Unauthenticated requests must not push out messages of live sessions.
+    if (packets.size() >= (frame[0] == kInit ? 64 : 256)) return;
     packets.push_back({Bytes(frame.begin(), frame.begin() + static_cast<ptrdiff_t>(len)), from});
     changed.notify_one();
   }
@@ -350,6 +367,7 @@ struct Receiver::Impl {
     Reader r(packet.frame.data(), packet.frame.size());
     r.raw(4);
     const auto their_id = r.raw(8);
+    const auto* cookie = r.raw(kCookieBytes);
     r.raw(32);
     if (std::memcmp(r.raw(32), context.data(), 32) != 0) throw Error("different topic, type, scope or algorithms");
     const auto* peer_x = r.raw(32);
@@ -358,11 +376,25 @@ struct Receiver::Impl {
     if (r.text() != config.identity.first) throw Error("handshake is meant for another receiver");
     r.end();
     const auto peer_key = trust.find(peer);
-    if (peer_key.empty()) throw Error("key not trusted: (" + peer.first + ", " + peer.second + ")");
+    if (peer_key.empty()) throw Error("key not trusted: (" + printable(peer.first) + ", " + printable(peer.second) + ")");
+    if (evidence_failed) throw Error("cannot write the audit log; fix it and restart this node");
     // The sender is not authenticated yet: bound the work and memory it can cause.
+    // It must first show that it receives what is sent to its address, so that forged addresses cost nothing.
+    if (now - cookie_secret_time > 120 * kSecond) {
+      previous_cookie_secret = cookie_secret;
+      random_bytes(cookie_secret.data(), cookie_secret.size());
+      cookie_secret_time = now;
+    }
+    const auto expected = cookie_for(cookie_secret, packet.from);
+    if (CRYPTO_memcmp(cookie, expected.data(), kCookieBytes) != 0 &&
+        CRYPTO_memcmp(cookie, cookie_for(previous_cookie_secret, packet.from).data(), kCookieBytes) != 0) {
+      Writer w;
+      w.number<uint8_t>(kCookie).number(kVersion).number<uint16_t>(0).raw(their_id, 8).raw(expected.data(), kCookieBytes);
+      sendto(socket.fd, w.out.data(), w.out.size(), 0, reinterpret_cast<const sockaddr*>(&packet.from), sizeof packet.from);
+      return;
+    }
     if (buckets.size() > 1024) buckets.clear();
-    const uint64_t where = (static_cast<uint64_t>(packet.from.sin_addr.s_addr) << 16) | packet.from.sin_port;
-    if (!buckets[where].take(now, 4, 5) || !total.take(now, 40, 40) || pending.size() >= 32) {
+    if (!buckets[packet.from.sin_addr.s_addr].take(now, 10, 10) || !total.take(now, 100, 100) || pending.size() >= 100) {
       throw Error("too many handshakes");
     }
 
@@ -395,10 +427,15 @@ struct Receiver::Impl {
         exchange.secret, sha256({{first.transcript.data(), 32}, {reply.data(), reply.size()}}));
     wipe(exchange.secret.data(), exchange.secret.size());
     p.peer = peer;
+    p.from = packet.from;
     p.peer_key = peer_key;
     p.replied = now_ns();  // before sending, so the sender's clock reading is certainly later
     pending[session_id] = std::move(p);
     sendto(socket.fd, reply.data(), reply.size(), 0, reinterpret_cast<const sockaddr*>(&packet.from), sizeof packet.from);
+  }
+
+  static Hash cookie_for(const Hash& secret, const sockaddr_in& from) {
+    return sha256({{secret.data(), secret.size()}, {&from.sin_addr, sizeof from.sin_addr}, {&from.sin_port, sizeof from.sin_port}});
   }
 
   void on_auth(const Packet& packet) {
@@ -407,6 +444,8 @@ struct Receiver::Impl {
     const auto found = pending.find(header.session);
     if (found == pending.end()) return;  // a repeat of one already handled, or expired
     auto& p = found->second;
+    // Replies must keep going to the address that asked, not to whoever repeats this message first.
+    if (packet.from.sin_addr.s_addr != p.from.sin_addr.s_addr || packet.from.sin_port != p.from.sin_port) return;
     Bytes body;
     if (header.counter != 0 || !open_message(p.keys->auth, header, packet.frame, body)) {
       throw Error("handshake authentication failed");
@@ -425,12 +464,13 @@ struct Receiver::Impl {
     s->peer = p.peer;
     s->peer_key = p.peer_key;
     // `clock` was read after we replied, so ages computed with this offset are never too small.
-    s->clock_offset = p.replied - clock;
+    s->clock_offset = static_cast<int64_t>(static_cast<uint64_t>(p.replied) - static_cast<uint64_t>(clock));
     if (use_ring && p.ring) {
-      p.ring->unlink();
+      p.ring->detach_name();
       s->ring = std::move(p.ring);
     }
     pending.erase(found);
+    drop_unused(s->peer);
     addresses.emplace_back(s, packet.from);
     {
       std::lock_guard<std::mutex> lock(mutex);
@@ -441,6 +481,17 @@ struct Receiver::Impl {
     count(&Stats::handshakes);
     log(false, "session with " + s->peer.first + " established, " + (s->ring ? "shared memory" : "UDP"));
     control(*s, packet.from, 0);
+  }
+
+  // A sender that never sees our acceptance keeps opening sessions. Keep the latest unused one.
+  void drop_unused(const PeerId& peer) {
+    bool newest = true;
+    for (auto it = addresses.rbegin(); it != addresses.rend(); ++it) {
+      auto& s = *it->first;
+      if (s.peer != peer || s.started || s.closed) continue;
+      if (!newest) s.closed = true;
+      newest = false;
+    }
   }
 
   void wake_reader() {
@@ -506,12 +557,11 @@ struct Receiver::Impl {
         const uint64_t counter = record.header.counter;
         if (counter < batch.first || counter - batch.first >= batch.leaves.size()) break;
         if (batch.leaves[counter - batch.first] != record.leaf) {
-          return close(s, "sender did not sign command " + std::to_string(counter));
+          close(s, "sender did not sign command " + std::to_string(counter));
+          break;
         }
         if (evidence) {
-          entries += (entries.empty() ? "" : ",") + std::string("{\"header\":\"") +
-                     hex(reinterpret_cast<const uint8_t*>(&record.header), sizeof(Header)) + "\",\"payload\":\"" +
-                     hex(record.payload.data(), record.payload.size()) + "\"}";
+          entries += (entries.empty() ? "" : ",") + describe(record);
         }
       }
       if (!matched) continue;
@@ -519,22 +569,49 @@ struct Receiver::Impl {
         std::lock_guard<std::mutex> lock(stats_mutex);
         counters.audited += matched;
       }
-      if (evidence) write_evidence(*s, batch, entries);
+      if (evidence && !write_evidence(*s, &batch, entries)) return close(s, "cannot write the audit log");
+      if (s->closed) return;
     }
   }
 
-  void write_evidence(const Session& s, const Batch& batch, const std::string& entries) {
+  static std::string describe(const Record& record) {
+    return "{\"header\":\"" + hex(reinterpret_cast<const uint8_t*>(&record.header), sizeof(Header)) +
+           "\",\"payload\":\"" + hex(record.payload.data(), record.payload.size()) + "\"}";
+  }
+
+  void write_unsigned(Session& s) {
+    if (!evidence || s.unaudited.empty()) return;
+    std::string entries;
+    for (const auto& record : s.unaudited) entries += (entries.empty() ? "" : ",") + describe(record);
+    write_evidence(s, nullptr, entries);
+  }
+
+  // One JSON object per line. Each line contains the hash of the line before, so that removing or
+  // changing lines in the middle shows. Without a batch the commands were executed but never signed.
+  bool write_evidence(const Session& s, const Batch* batch, const std::string& entries) {
     const auto text = [](const std::string& value) {
       return hex(reinterpret_cast<const uint8_t*>(value.data()), value.size());
     };
-    std::fprintf(evidence,
-                 "{\"source_id_hex\":\"%s\",\"key_id_hex\":\"%s\",\"context\":\"%s\",\"transcript\":\"%s\","
-                 "\"first\":%llu,\"leaves\":\"%s\",\"signature\":\"%s\",\"records\":[%s]}\n",
-                 text(s.peer.first).c_str(), text(s.peer.second).c_str(), hex(context.data(), 32).c_str(),
-                 hex(s.transcript.data(), 32).c_str(), static_cast<unsigned long long>(batch.first),
-                 hex(batch.leaves[0].data(), batch.leaves.size() * sizeof(Hash)).c_str(),
-                 hex(batch.signature.data(), batch.signature.size()).c_str(), entries.c_str());
-    std::fflush(evidence);
+    timespec wall;
+    clock_gettime(CLOCK_REALTIME, &wall);
+    std::string line = "{\"previous\":\"" + hex(previous_line.data(), 32) + "\",\"time\":" + std::to_string(wall.tv_sec) +
+                       ",\"receiver_id_hex\":\"" + text(config.identity.first) + "\",\"source_id_hex\":\"" +
+                       text(s.peer.first) + "\",\"key_id_hex\":\"" + text(s.peer.second) + "\",\"context\":\"" +
+                       hex(context.data(), 32) + "\",\"transcript\":\"" + hex(s.transcript.data(), 32) + "\"";
+    if (batch) {
+      line += ",\"first\":" + std::to_string(batch->first) + ",\"leaves\":\"" +
+              hex(batch->leaves[0].data(), batch->leaves.size() * sizeof(Hash)) + "\",\"signature\":\"" +
+              hex(batch->signature.data(), batch->signature.size()) + "\"";
+    } else {
+      line += ",\"unsigned\":true";
+    }
+    line += ",\"records\":[" + entries + "]}";
+    if (std::fprintf(evidence, "%s\n", line.c_str()) < 0 || std::fflush(evidence) != 0) {
+      evidence_failed = true;
+      return false;
+    }
+    previous_line = sha256({{line.data(), line.size()}});
+    return true;
   }
 
   void expire(int64_t now) {
@@ -553,6 +630,7 @@ struct Receiver::Impl {
         continue;
       }
       if (!s->unaudited.empty()) {
+        write_unsigned(*s);
         std::lock_guard<std::mutex> lock(stats_mutex);
         counters.unaudited_dropped += s->unaudited.size();
       }
@@ -568,6 +646,7 @@ struct Receiver::Impl {
   const Log log;
   TrustStore trust;
   const Hash context;
+  const unsigned opened_in = fork_generation();
   Socket socket;
   std::FILE* evidence = nullptr;
 
@@ -597,13 +676,19 @@ struct Receiver::Impl {
   std::vector<std::pair<SessionPtr, sockaddr_in>> addresses;
   std::map<uint64_t, Bucket> buckets;
   Bucket total;
+  Hash cookie_secret{}, previous_cookie_secret{};
+  int64_t cookie_secret_time = -1000 * kSecond;
+  Hash previous_line{};
+  bool evidence_failed = false;
   int64_t last_report = 0;
   std::thread worker;
 };
 
 Receiver::Receiver(Config config, const std::string& topic, const std::string& type, Log log)
     : impl_(std::make_unique<Impl>(std::move(config), topic, type, std::move(log))) {}
-Receiver::~Receiver() = default;
+Receiver::~Receiver() {
+  if (fork_generation() != impl_->opened_in) (void)impl_.release();  // see ~Sender
+}
 bool Receiver::receive(uint8_t* out, size_t capacity, Received& info, int timeout_ms,
                        const std::function<void()>& rehearse) {
   return impl_->receive(out, capacity, info, timeout_ms, rehearse);

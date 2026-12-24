@@ -38,7 +38,7 @@ ament_target_dependencies(pqc_gateway rclcpp geometry_msgs)
 
 install(DIRECTORY include/ DESTINATION include)
 install(TARGETS ros2_pqc_fast EXPORT export_ros2_pqc_fast LIBRARY DESTINATION lib)
-install(DIRECTORY launch DESTINATION share/${PROJECT_NAME})
+install(DIRECTORY launch systemd DESTINATION share/${PROJECT_NAME})
 install(TARGETS pqcf_bench pqc_gateway DESTINATION lib/${PROJECT_NAME})
 ament_python_install_package(${PROJECT_NAME})
 install(TARGETS _native DESTINATION ${PYTHON_INSTALL_DIR}/${PROJECT_NAME})
@@ -46,8 +46,12 @@ install(PROGRAMS scripts/pqc_setup bench/pqcf_bench.py DESTINATION lib/${PROJECT
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
-  ament_add_pytest_test(test_channel test/test_channel.py TIMEOUT 120)
+  ament_add_pytest_test(test_channel test/test_channel.py TIMEOUT 400)
 endif()
+
+ament_environment_hooks(
+  "${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/local_topics.dsv"
+  "${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/local_topics.sh")
 
 ament_export_targets(export_ros2_pqc_fast HAS_LIBRARY_TARGET)
 ament_export_dependencies(OpenSSL rclcpp geometry_msgs)

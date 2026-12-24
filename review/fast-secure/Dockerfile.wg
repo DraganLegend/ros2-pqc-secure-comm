@@ -1,0 +1,4 @@
+# 跨機路徑測試用：兩個 network namespace 之間跑 wireguard-go。
+FROM ros2-pqc-fast:humble
+RUN apt-get update; apt-get install -y --no-install-recommends wireguard-tools iproute2 iputils-ping
+COPY wireguard-go /usr/local/bin/wireguard-go

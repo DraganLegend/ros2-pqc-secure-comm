@@ -22,6 +22,14 @@ Bytes read_file(const fs::path& path, size_t expected) {
   return data;
 }
 
+// Whoever can write these files decides which keys are trusted.
+void only_owner_writes(const fs::path& path) {
+  struct stat info {};
+  if (stat(path.c_str(), &info) == 0 && (info.st_mode & 022) != 0) {
+    throw Error(path.string() + " must not be writable by group or others");
+  }
+}
+
 fs::path resolve(const fs::path& base, const std::string& name) {
   if (name.empty()) throw Error("empty path in " + base.string());
   const fs::path path(name);
@@ -66,14 +74,19 @@ uint32_t number(const YAML::Node& node, uint32_t fallback, uint32_t low, uint32_
 TrustStore::TrustStore(std::string path) : path_(std::move(path)) { reload_if_changed(); }
 
 bool TrustStore::reload_if_changed() {
-  const auto version = version_of(path_);
+  auto version = version_of(path_);
+  // A key file that was replaced or removed counts as a change too.
+  for (const auto& file : key_files_) version += "|" + version_of(file);
   if (!version.empty() && version == version_) return false;
   const bool had_keys = !keys_.empty();
+  key_files_.clear();
   keys_.clear();
   version_.clear();
   error_.clear();
   try {
+    version = version_of(path_);
     parse();
+    for (const auto& file : key_files_) version += "|" + version_of(file);
     version_ = version;
   } catch (const std::exception& exc) {
     keys_.clear();
@@ -83,6 +96,7 @@ bool TrustStore::reload_if_changed() {
 }
 
 void TrustStore::parse() {
+  only_owner_writes(path_);
   const auto root = YAML::LoadFile(path_);
   only_fields(root, {"trusted_keys"}, "trust store");
   const auto entries = root["trusted_keys"];
@@ -98,7 +112,10 @@ void TrustStore::parse() {
     const auto enabled = entry["enabled"] ? entry["enabled"].Scalar() : "false";
     if (enabled != "true" && enabled != "false") throw Error(where + ": enabled must be true or false");
     if (enabled == "false") continue;
-    keys_[id] = read_file(resolve(fs::path(path_).parent_path(), text(entry, "public_key_path", where)), kSigPublic);
+    const auto file = resolve(fs::path(path_).parent_path(), text(entry, "public_key_path", where));
+    only_owner_writes(file);
+    key_files_.push_back(file.string());
+    keys_[id] = read_file(file, kSigPublic);
   }
 }
 
@@ -115,6 +132,7 @@ Config Config::load(const std::string& requested, const std::string& topic) {
   }
   try {
     if (!fs::is_regular_file(path)) throw Error("file does not exist");
+    only_owner_writes(path);
     const auto base = fs::absolute(path).parent_path();
     const auto root = YAML::LoadFile(path);
     only_fields(root, {"identity", "trust_store", "scope", "channels"}, "configuration");
@@ -135,6 +153,10 @@ Config Config::load(const std::string& requested, const std::string& topic) {
 
     const auto channels = root["channels"];
     if (!channels || !channels.IsMap() || !channels[topic]) throw Error("no channel is configured for " + topic);
+    std::set<std::string> topics;
+    for (const auto& item : channels) {
+      if (!topics.insert(item.first.as<std::string>()).second) throw Error("channels repeats " + item.first.Scalar());
+    }
     const auto ch = channels[topic];
     only_fields(ch,
                 {"receiver_id", "address", "listen", "ttl_ms", "wait", "spin_budget", "shared_memory", "rekey_s",

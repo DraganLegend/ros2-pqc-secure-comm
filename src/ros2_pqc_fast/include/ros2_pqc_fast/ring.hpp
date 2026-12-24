@@ -13,7 +13,7 @@ namespace pqcf {
 class Ring {
  public:
   static constexpr size_t kMaxFrame = 2032;
-  // The receiver creates the segment (mode 0600, random name); the sender opens it.
+  // The receiver creates the segment; the sender opens it by the name passed in the handshake.
   static std::unique_ptr<Ring> create();
   static std::unique_ptr<Ring> attach(const std::string& name);
   ~Ring();
@@ -21,8 +21,10 @@ class Ring {
   Ring& operator=(const Ring&) = delete;
 
   const std::string& name() const { return name_; }
-  // Remove the name once both sides have mapped it.
-  void unlink();
+  // Nobody else can open the segment after this. Call it once both sides have mapped it.
+  void detach_name();
+  // The peer wrote something no honest writer would; do not use the ring any more.
+  bool broken() const { return broken_; }
 
   // Overwrites the oldest frame when the reader is behind. Returns true if the reader must be woken.
   bool write(const uint8_t* head, size_t head_len, const uint8_t* body, size_t body_len);
@@ -33,10 +35,11 @@ class Ring {
 
  private:
   struct Shared;
-  Ring(std::string name, Shared* shared, bool owner) : name_(std::move(name)), shared_(shared), owner_(owner) {}
+  Ring(std::string name, Shared* shared, int fd) : name_(std::move(name)), shared_(shared), fd_(fd) {}
   std::string name_;
   Shared* shared_;
-  bool owner_;
+  int fd_;
+  bool broken_ = false;
   uint64_t position_ = 0;
 };
 

@@ -17,7 +17,7 @@ namespace pqcf {
 
 static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "big-endian hosts are not supported");
 
-enum Type : uint8_t { kInit = 1, kResponse = 2, kAuth = 3, kControl = 4, kData = 5, kAudit = 6, kWake = 7 };
+enum Type : uint8_t { kInit = 1, kResponse = 2, kAuth = 3, kControl = 4, kData = 5, kAudit = 6, kWake = 7, kCookie = 8 };
 constexpr uint8_t kVersion = 1;
 constexpr int64_t kMs = 1'000'000;
 constexpr int64_t kSecond = 1'000'000'000;
@@ -28,6 +28,8 @@ constexpr int64_t kPeerTimeout = 500 * kMs;
 constexpr int64_t kAuditTimeout = 5 * kSecond;    // records must be covered by a signature within this time
 constexpr int64_t kClockTolerance = 20 * kMs;     // drift between the two clocks within one session
 constexpr size_t kMaxBatch = 256;
+constexpr size_t kCookieBytes = 16;
+constexpr size_t kCookieOffset = 12;  // in INIT, after type, version, reserved and the sender's id
 
 // Sent in clear, authenticated as AEAD associated data.
 struct __attribute__((packed)) Header {
@@ -46,6 +48,16 @@ inline int64_t now_ns() {
   timespec t;
   clock_gettime(CLOCK_BOOTTIME, &t);
   return t.tv_sec * kSecond + t.tv_nsec;
+}
+
+// Changes in a child process after fork(). A copied channel would seal different commands with the same nonces.
+unsigned fork_generation();
+
+// For logging names that a peer sent.
+inline std::string printable(const std::string& text) {
+  std::string out;
+  for (const char c : text.substr(0, 64)) out += (c >= ' ' && c <= '~') ? c : '?';
+  return out;
 }
 
 class Writer {

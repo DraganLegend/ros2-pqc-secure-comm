@@ -71,6 +71,7 @@ struct Sender::Impl {
   }
 
   bool send(const uint8_t* data, size_t len) {
+    if (fork_generation() != opened_in) throw Error("channel was opened before fork(); open it in the child");
     if (len > kMaxPayload) throw Error("payload is too large");
     const int64_t stamp = now_ns();
     if (stamp >= live_until.load(std::memory_order_relaxed)) return false;
@@ -102,12 +103,16 @@ struct Sender::Impl {
 
   bool transmit(const uint8_t* data, size_t len, int64_t stamp, bool while_polling) {
     const auto s = live();
+    // One path per session keeps the order.
+    if (s && s->ring && sizeof(Header) + len + kTag > Ring::kMaxFrame) {
+      throw Error("payload does not fit shared memory; set shared_memory: false on the receiver");
+    }
     // Refuse rather than outrun the signatures over what was sent.
     if (!s || s->leaves.size() >= 64 * kMaxBatch) return false;
     Header header{kData, kVersion, 0, s->id, ++s->counter, stamp, config.ttl_ms};
     buffer.resize(len + kTag);
     s->data.seal(header.counter, reinterpret_cast<uint8_t*>(&header), sizeof header, data, len, buffer.data());
-    if (s->ring && sizeof header + buffer.size() <= Ring::kMaxFrame) {
+    if (s->ring) {
       if (s->ring->write(reinterpret_cast<uint8_t*>(&header), sizeof header, buffer.data(), buffer.size())) {
         const uint8_t wake = kWake;
         (void)!::send(socket.fd, &wake, 1, 0);
@@ -202,6 +207,9 @@ struct Sender::Impl {
   void check_trust() {
     if (!trust.reload_if_changed()) return;
     if (!trust.error().empty()) report(trust.error());
+    // A handshake in progress was checked against the previous contents.
+    ephemeral.reset();
+    pending.reset();
     if (session && trust.find(receiver) != receiver_key) {
       live_until = 0;
       std::lock_guard<std::mutex> lock(mutex);
@@ -231,14 +239,30 @@ struct Sender::Impl {
     random_bytes(nonce, sizeof nonce);
     random_bytes(reinterpret_cast<uint8_t*>(&local_id), sizeof local_id);
     Writer w;
-    w.number<uint8_t>(kInit).number(kVersion).number<uint16_t>(0).number(local_id).raw(nonce, sizeof nonce);
+    w.number<uint8_t>(kInit).number(kVersion).number<uint16_t>(0).number(local_id);
+    w.raw(cookie.data(), cookie.size()).raw(nonce, sizeof nonce);
     w.raw(context.data(), 32).raw(ephemeral->x_public.data(), 32).raw(ephemeral->kem_public.data(), kKemPublic);
     w.text(config.identity.first).text(config.identity.second).text(config.receiver_id);
     init_frame = std::move(w.out);
+    cookies_used = 0;
+    send_init();
+  }
+
+  void send_init() {
+    init_sent = now_ns();
     (void)!::send(socket.fd, init_frame.data(), init_frame.size(), 0);
   }
 
+  // The receiver wants proof that we can read what is sent to our address before it does any work.
+  void on_cookie(const Bytes& frame) {
+    if (frame.size() != 12 + kCookieBytes || std::memcmp(frame.data() + 4, &local_id, 8) != 0 || ++cookies_used > 3) return;
+    std::copy(frame.begin() + 12, frame.end(), cookie.begin());
+    std::copy(cookie.begin(), cookie.end(), init_frame.begin() + kCookieOffset);
+    send_init();
+  }
+
   void handle(const Bytes& frame) {
+    if (frame.size() >= 12 && frame[0] == kCookie && frame[1] == kVersion && ephemeral) return on_cookie(frame);
     if (frame.size() < sizeof(Header) || frame[1] != kVersion) return;
     if (frame[0] == kResponse && ephemeral) return on_response(frame);
     if (frame[0] == kControl) return on_control(frame);
@@ -273,6 +297,12 @@ struct Sender::Impl {
     signed_part.raw(first.transcript.data(), 32).text(id.first).text(id.second).text(ring_name);
     if (key.empty() || !verify(key, "ros2-pqc-fast responder", signed_part.out, signature, kSignature)) {
       throw Error("receiver (" + id.first + ", " + id.second + ") is not trusted or its signature is wrong");
+    }
+
+    // This delay counts towards the age of every command of the session, so start over if it was long.
+    if (now_ns() - init_sent > config.ttl_ms * kMs / 4) {
+      ephemeral.reset();
+      throw Error("handshake reply took too long for the configured ttl_ms");
     }
 
     // Session keys depend on the complete exchange so far.
@@ -396,6 +426,7 @@ struct Sender::Impl {
   const Log log;
   TrustStore trust;
   const Hash context;
+  const unsigned opened_in = fork_generation();
   Socket socket;
   sockaddr_in peer{};
 
@@ -421,6 +452,9 @@ struct Sender::Impl {
   PeerId receiver, pending_receiver;
   Bytes receiver_key, pending_key;
   uint64_t local_id = 0;
+  std::array<uint8_t, kCookieBytes> cookie{};
+  int cookies_used = 0;
+  int64_t init_sent = 0;
   Bytes init_frame, auth_frame;
   int64_t started = 0, last_auth = 0, last_batch = 0, last_report_time = 0;
   uint64_t batch_id = 0;
@@ -432,7 +466,10 @@ struct Sender::Impl {
 
 Sender::Sender(Config config, const std::string& topic, const std::string& type, Log log)
     : impl_(std::make_unique<Impl>(std::move(config), topic, type, std::move(log))) {}
-Sender::~Sender() = default;
+Sender::~Sender() {
+  // The threads do not exist in a forked child, so there is nothing to join or clean up there.
+  if (fork_generation() != impl_->opened_in) (void)impl_.release();
+}
 bool Sender::send(const uint8_t* data, size_t len) { return impl_->send(data, len); }
 bool Sender::ready() const {
   std::lock_guard<std::mutex> lock(impl_->mutex);

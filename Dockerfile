@@ -23,7 +23,7 @@ RUN git clone --depth 1 --branch "$LIBOQS_VERSION" https://github.com/open-quant
       -GNinja \
       -DBUILD_SHARED_LIBS=ON \
       -DOQS_BUILD_ONLY_LIB=ON \
-      -DOQS_MINIMAL_BUILD="SIG_ml_dsa_44" && \
+      -DOQS_MINIMAL_BUILD="KEM_ml_kem_768;SIG_ml_dsa_44" && \
     cmake --build liboqs/build && \
     cmake --install liboqs/build && \
     ldconfig

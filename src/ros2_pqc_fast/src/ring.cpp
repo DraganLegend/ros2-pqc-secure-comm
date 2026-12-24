@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <cstdio>
 #include <cstring>
 
 namespace pqcf {
@@ -13,6 +14,7 @@ constexpr size_t kSlots = 64;
 }
 
 struct Ring::Shared {
+  uint8_t id[16];
   alignas(64) std::atomic<uint32_t> sleeping;
   struct alignas(64) Slot {
     std::atomic<uint64_t> state;  // 2n+1 while frame n is written, 2n+2 when it is complete
@@ -23,48 +25,59 @@ struct Ring::Shared {
 };
 static_assert(std::atomic<uint64_t>::is_always_lock_free, "shared memory needs lock-free atomics");
 
+// The segment is an anonymous file whose size is sealed, so the peer cannot shrink it under us. The peer
+// reaches it through /proc, which works only for the same user in the same PID namespace.
 std::unique_ptr<Ring> Ring::create() {
-  uint8_t id[16];
-  random_bytes(id, sizeof id);
-  std::string name = "/pqcf-";
-  for (uint8_t byte : id) {
-    name += "0123456789abcdef"[byte >> 4];
-    name += "0123456789abcdef"[byte & 15];
-  }
-  const int fd = shm_open(name.c_str(), O_CREAT | O_EXCL | O_RDWR, 0600);
+  const int fd = memfd_create("pqcf-ring", MFD_CLOEXEC | MFD_ALLOW_SEALING);
   if (fd < 0) return nullptr;
   void* map = MAP_FAILED;
-  if (posix_fallocate(fd, 0, sizeof(Shared)) == 0) {
+  if (ftruncate(fd, sizeof(Shared)) == 0 && fcntl(fd, F_ADD_SEALS, F_SEAL_SHRINK | F_SEAL_GROW | F_SEAL_SEAL) == 0) {
     map = mmap(nullptr, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, fd, 0);
   }
-  close(fd);
   if (map == MAP_FAILED) {
-    shm_unlink(name.c_str());
+    close(fd);
     return nullptr;
   }
-  return std::unique_ptr<Ring>(new Ring(name, static_cast<Shared*>(map), true));
+  auto* shared = static_cast<Shared*>(map);
+  random_bytes(shared->id, sizeof shared->id);
+  std::string name = std::to_string(getpid()) + " " + std::to_string(fd) + " ";
+  name.append(reinterpret_cast<const char*>(shared->id), sizeof shared->id);
+  return std::unique_ptr<Ring>(new Ring(std::move(name), shared, fd));
 }
 
 std::unique_ptr<Ring> Ring::attach(const std::string& name) {
-  const int fd = shm_open(name.c_str(), O_RDWR, 0);
+  int pid = 0, number = 0, used = 0;
+  if (std::sscanf(name.c_str(), "%9d %9d %n", &pid, &number, &used) != 2 || pid <= 0 || number < 0 ||
+      name.size() != static_cast<size_t>(used) + 16) {
+    return nullptr;
+  }
+  const auto path = "/proc/" + std::to_string(pid) + "/fd/" + std::to_string(number);
+  const int fd = open(path.c_str(), O_RDWR | O_CLOEXEC | O_NONBLOCK);
   if (fd < 0) return nullptr;
   struct stat info {};
   void* map = MAP_FAILED;
-  if (fstat(fd, &info) == 0 && info.st_uid == geteuid() && info.st_size == static_cast<off_t>(sizeof(Shared))) {
+  const int seals = fcntl(fd, F_GET_SEALS);
+  if (seals >= 0 && (seals & F_SEAL_SHRINK) && fstat(fd, &info) == 0 && info.st_size == static_cast<off_t>(sizeof(Shared))) {
     map = mmap(nullptr, sizeof(Shared), PROT_READ | PROT_WRITE, MAP_SHARED | MAP_POPULATE, fd, 0);
   }
   close(fd);
   if (map == MAP_FAILED) return nullptr;
-  return std::unique_ptr<Ring>(new Ring(name, static_cast<Shared*>(map), false));
+  auto* shared = static_cast<Shared*>(map);
+  if (std::memcmp(shared->id, name.data() + used, 16) != 0) {
+    munmap(map, sizeof(Shared));
+    return nullptr;
+  }
+  return std::unique_ptr<Ring>(new Ring("", shared, -1));
 }
 
 Ring::~Ring() {
-  if (owner_) unlink();
+  detach_name();
   munmap(shared_, sizeof(Shared));
 }
 
-void Ring::unlink() {
-  if (!name_.empty()) shm_unlink(name_.c_str());
+void Ring::detach_name() {
+  if (fd_ >= 0) close(fd_);
+  fd_ = -1;
   name_.clear();
 }
 
@@ -89,6 +102,9 @@ size_t Ring::read(uint8_t* out) {
   const uint64_t complete = 2 * position_ + 2;
   if (state < complete) return 0;
   if (state > complete) {
+    // No honest writer gets this far ahead.
+    if (state - complete > (uint64_t{1} << 32)) broken_ = true;
+    if (broken_) return 0;
     // Overrun. Skip to the frame now in this slot; the frames before it are stale.
     position_ = (state - 1) / 2;
     return 0;
@@ -102,7 +118,7 @@ size_t Ring::read(uint8_t* out) {
 }
 
 bool Ring::readable() const {
-  return shared_->slots[position_ % kSlots].state.load(std::memory_order_acquire) >= 2 * position_ + 2;
+  return !broken_ && shared_->slots[position_ % kSlots].state.load(std::memory_order_acquire) >= 2 * position_ + 2;
 }
 
 void Ring::set_sleeping(bool sleeping) {
