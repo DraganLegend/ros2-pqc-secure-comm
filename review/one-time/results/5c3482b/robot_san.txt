@@ -1,0 +1,43 @@
+接收端以 thread 建置
+惡意操作端送出 600 筆
+U3 惡意操作端先送錯誤稽核簽章再送命令，共享記憶體=0
+接收端執行 104 筆；統計 accepted 104 replayed 0 expired 0 forged 0 unknown 496 unsigned 0 握手 30 拒絕 0
+執行 104 筆，證據檔有 104 筆，缺少 0 筆；有紀錄但沒有任何操作端簽章的 0 筆
+惡意操作端送出 600 筆
+U3 惡意操作端先送錯誤稽核簽章再送命令，共享記憶體=1
+接收端執行 525 筆；統計 accepted 525 replayed 0 expired 0 forged 0 unknown 3 unsigned 0 握手 30 拒絕 0
+執行 525 筆，證據檔有 525 筆，缺少 0 筆；有紀錄但沒有任何操作端簽章的 0 筆
+     11 SUMMARY: ThreadSanitizer: data race (/lib/x86_64-linux-gnu/libcrypto.so.3+0x1b7fa7) 
+      5 SUMMARY: ThreadSanitizer: data race ../../../../src/libsanitizer/tsan/tsan_new_delete.cpp:150 in operator delete(void*, unsigned long)
+      6 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/char_traits.h:437 in std::char_traits<char>::copy(char*, char const*, unsigned long)
+      2 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/deque.tcc:168 in emplace_back<pqcf::(anonymous namespace)::Packet>
+      2 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/shared_ptr_base.h:1152 in __shared_ptr
+      7 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/shared_ptr_base.h:1296 in get
+      4 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_algobase.h:431 in unsigned char* std::__copy_move<false, true, std::random_access_iterator_tag>::__copy_m<unsigned char>(unsign
+      4 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_deque.h:356 in operator-
+      4 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_deque.h:357 in operator-
+      4 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_deque.h:358 in operator-
+     26 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_vector.h:103 in std::_Vector_base<unsigned char, std::allocator<unsigned char> >::_Vector_impl_data::_Vector_impl_data(std::_Ve
+     13 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_vector.h:104 in std::_Vector_base<unsigned char, std::allocator<unsigned char> >::_Vector_impl_data::_Vector_impl_data(std::_Ve
+      2 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_vector.h:111 in _M_copy_data
+      2 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_vector.h:112 in _M_copy_data
+      2 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_vector.h:113 in _M_copy_data
+      6 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_vector.h:1173 in std::vector<unsigned char, std::allocator<unsigned char> >::data() const
+      2 SUMMARY: ThreadSanitizer: data race /usr/include/c++/11/bits/stl_vector.h:1194 in push_back
+      2 SUMMARY: ThreadSanitizer: data race src/receiver.cpp:100 in Packet
+      2 SUMMARY: ThreadSanitizer: data race src/receiver.cpp:151 in pqcf::Receiver::Impl::~Impl()
+      7 SUMMARY: ThreadSanitizer: data race src/receiver.cpp:365 in pqcf::Receiver::Impl::run()
+      3 SUMMARY: ThreadSanitizer: data race src/receiver.cpp:371 in pqcf::Receiver::Impl::run()
+     33 SUMMARY: ThreadSanitizer: data race src/receiver.cpp:40 in Record
+      4 SUMMARY: ThreadSanitizer: data race src/receiver.cpp:494 in on_auth
+      4 SUMMARY: ThreadSanitizer: data race src/wire.hpp:92 in pqcf::Reader::raw(unsigned long)
+      2 SUMMARY: ThreadSanitizer: double lock of a mutex /usr/include/x86_64-linux-gnu/c++/11/bits/gthr-default.h:749 in __gthread_mutex_lock
+接收端以 address,undefined 建置
+惡意操作端送出 600 筆
+U3 惡意操作端先送錯誤稽核簽章再送命令，共享記憶體=0
+接收端執行 69 筆；統計 accepted 69 replayed 0 expired 0 forged 0 unknown 531 unsigned 0 握手 30 拒絕 0
+執行 69 筆，證據檔有 69 筆，缺少 0 筆；有紀錄但沒有任何操作端簽章的 0 筆
+惡意操作端送出 600 筆
+U3 惡意操作端先送錯誤稽核簽章再送命令，共享記憶體=1
+接收端執行 377 筆；統計 accepted 377 replayed 0 expired 0 forged 0 unknown 10 unsigned 0 握手 30 拒絕 0
+執行 377 筆，證據檔有 377 筆，缺少 0 筆；有紀錄但沒有任何操作端簽章的 0 筆

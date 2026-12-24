@@ -4,6 +4,31 @@
 - 範圍：`one_time.*`、`sender.cpp`，以及 `receiver.cpp` 的 `accept`、`on_keys`、`write_one_time`、`expire`。IPsec、延遲量測與證據格式不在範圍內。
 - 環境：雲端 amd64 容器，單機 loopback。除特別註明外，每個情境執行一次。產品既有測試 67 項通過。
 
+## 複驗：`5c3482b`（2026-12-24）
+
+**F1 至 F5 都已修好，沒有發現必須再改 `src/` 的問題。** 以下各節是對 `0977b86` 的原始結果，保留不改。
+
+| 項目 | 複驗結果（PROVEN 限於列出的情境） |
+|---|---|
+| F1 | 惡意操作端情境 5 次，UDP 執行 580 筆、共享記憶體 954 筆，證據缺 0。處理命令途中撤銷金鑰、應用程式停 2.5 秒與 9 秒各一次，也缺 0 |
+| F2 | 起點不對齊的重疊批次、同起點的假批次都被拒收；真批次的命令可執行也可驗證。對齊的 1,100 批灌送在 1024 批停下，證據可驗證 |
+| F3 | `spin` 在 20 kHz 與不限速時，回報成功但沒送出為 0（原為 773 與 766,596） |
+| F4 | 驗章停 800 ms 的命令改記為 `expired`，沒有交出 |
+| F5 | 接收端重複使用同一 id 時，兩筆簽章用的是不同金鑰 |
+| 重用 | 595,553 筆簽章沒有重複使用金鑰 |
+
+- F1 的競爭條件：`accept()` 先加 `delivered` 再讀 `closed`，`expire()` 先設 `closed` 再比對，兩者都是循序一致的 atomic，所以至少有一方會看到對方。由程式碼判斷成立。
+- Sanitizer：接收端在 F1 情境下，ASan/UBSan 執行 446 筆、TSan 執行 578 筆，都沒有報告，證據也沒有缺。操作端 TSan 48,173 筆簽章，沒有報告。
+- TSan 必須連結 `clockwait.c`。GCC 11 的 TSan 沒有攔截 `pthread_cond_clockwait`；不加時接收端會出現一百多件 `data race`，加上後為 0，屬於誤報。
+
+剩餘事項（都不擋量測）：
+- 程式被強制終止或斷電時，最後數秒的證據會遺失。作者已寫入文件，未修；本次沒有實測遺失多少。
+- F3 只剩很窄的窗口：命令放進 mailbox 後、送出前，session 剛好失效或換成沒有金鑰的新 session，仍會回報成功。只由程式碼判斷，沒有重現。
+- `table_owner` 會讓舊 session 的金鑰多留在記憶體，直到下一次準備預備表。只由程式碼看出，資訊項。
+- 偽造 KEYS 灌送沒有對 `5c3482b` 重跑。
+
+重現：`./build.sh 5c3482b`，再執行 `./run.sh 5c3482b drop_evidence revoke revoke_long overlap key_flood rate stall sameid reuse vector robot_tsan tsan`。輸出在 `results/5c3482b/`。
+
 ## 對作者四點主張的裁決
 
 | 主張 | 裁決 |

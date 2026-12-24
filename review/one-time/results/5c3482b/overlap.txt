@@ -1,0 +1,12 @@
+送出 1 筆命令：1
+U8 重疊的金鑰批次，同起點=0
+  [接收端] refused: bad range of one-time keys
+接收端執行 1 筆；統計 accepted 1 replayed 0 expired 0 forged 0 unknown 0 unsigned 0 握手 1 拒絕 1
+執行 1 筆，證據檔有 1 筆，缺少 0 筆；有紀錄但沒有任何操作端簽章的 0 筆
+產品的證據檢查： 1 筆可驗證
+送出 1 筆命令：1
+U8 重疊的金鑰批次，同起點=1
+  [接收端] refused: bad range of one-time keys
+接收端執行 1 筆；統計 accepted 1 replayed 0 expired 0 forged 0 unknown 0 unsigned 0 握手 1 拒絕 1
+執行 1 筆，證據檔有 1 筆，缺少 0 筆；有紀錄但沒有任何操作端簽章的 0 筆
+產品的證據檢查： 1 筆可驗證

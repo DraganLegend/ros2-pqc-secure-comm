@@ -42,6 +42,10 @@ static void stop_threads(Sender& s) {  // 讓惡意 sender 自己控制送什麼
   if (s.impl_->helper.joinable()) s.impl_->helper.join();
 }
 
+// 5c3482b 起預備表改以 session 指標辨認；兩種版本都要能編譯。
+template <class I> auto own_table(I& im, int) -> decltype((void)im.table_owner) { im.table_owner = im.session; }
+template <class I> auto own_table(I& im, long) -> decltype((void)im.table_session) { im.table_session = im.session->id; }
+
 int main(int argc, char** argv) {
   const std::string mode = argv[1], path = argv[2];
   const int arg = argc > 3 ? atoi(argv[3]) : 0;
@@ -72,7 +76,7 @@ int main(int argc, char** argv) {
     stop_threads(*s);
     auto& im = *s->impl_;
     uint8_t a[48]{1}, b[48]{2};
-    { std::lock_guard<std::mutex> l(im.mutex); im.session->counter = 0; im.session->keys->make(1, &im.table); im.table_session = im.session->id; }
+    { std::lock_guard<std::mutex> l(im.mutex); im.session->counter = 0; im.session->keys->make(1, &im.table); own_table(im, 0); }
     im.send(a, 48);
     auto old = im.session;  // 舊 session 因信任變更結束，新 session 的編號由接收端決定
     SessionKeys keys(Bytes(64, 7), Hash{9});
@@ -121,19 +125,20 @@ int main(int argc, char** argv) {
       Writer w; w.number(first).raw(k.data(), sizeof k).raw(sig.data(), sig.size());
       im.post(im.session, kKeys, first, w.out);
     };
-    for (int i = 0; i < 1100; ++i) { announce(100000 + 64 * i); nap(.0015); }
+    for (int i = 0; i < 1100; ++i) { announce(100033 + 64 * i); nap(.0015); }
     if (arg) announce(1);
     nap(7);
     _exit(0);
-  } else if (mode == "overlap") {  // 惡意操作端：先公布真的 1033 起，再公布重疊的假 1001 起，然後用 1040 簽命令
+  } else if (mode == "overlap") {  // 惡意操作端：先公布真的 1025 起（對齊），再公布重疊的假 1001 起（arg=0）或同起點的假 1025 起（arg=1），然後用 1040 簽命令
     Sender* s = open_sender(path, [](Config& c) { c.wait = Wait::kBlock; });
     s->wait_ready(3000);
     nap(.5);
     stop_threads(*s);
     auto& im = *s->impl_;
-    for (const uint64_t first : {uint64_t{1033}, uint64_t{1001}}) {
+    int made = 0;
+    for (const uint64_t first : {uint64_t{1025}, uint64_t{arg ? 1025u : 1001u}}) {
       std::array<OneTimePublic, kKeyBatch> k{};
-      if (first == 1033) for (size_t i = 0; i < k.size(); ++i) k[i] = im.session->keys->make((uint32_t)(first + i));
+      if (!made++) for (size_t i = 0; i < k.size(); ++i) k[i] = im.session->keys->make((uint32_t)(first + i));
       const auto sig = sign(im.config.private_key, "ros2-pqc-fast one-time keys",
                             keys_message(im.context, im.session->transcript, one_time_parameters(im.session->ring != nullptr).w, first, k.data(), k.size()));
       Writer w; w.number(first).raw(k.data(), sizeof k).raw(sig.data(), sig.size());
@@ -141,7 +146,7 @@ int main(int argc, char** argv) {
       nap(.1);
     }
     im.session->counter = 1039;
-    im.session->keys_ready = 1096;
+    im.session->keys_ready = 1088;
     uint8_t data[48]{42};
     std::printf("送出 1 筆命令：%d\n", im.send(data, 48));
     nap(7);
