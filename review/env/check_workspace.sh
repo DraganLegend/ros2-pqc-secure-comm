@@ -7,6 +7,7 @@ step() { echo; echo "===== $* ====="; }
 check() { if [ "$1" -eq 0 ]; then echo "RESULT PASS: $2"; else echo "RESULT FAIL($1): $2"; FAIL=1; fi; }
 
 mkdir -p /ros2_ws/src && cp -r /src/src/. /ros2_ws/src/ && cd /ros2_ws || exit 1
+export ROS_SECURITY_ENABLE=false  # 工作區預設要求保護；這裡的測試自行決定
 source /opt/ros/humble/setup.bash
 
 step 'liboqs + liboqs-python'

@@ -1,0 +1,4 @@
+#!/usr/bin/env python3
+from ros2_pqc_tool.cli import main
+
+main()

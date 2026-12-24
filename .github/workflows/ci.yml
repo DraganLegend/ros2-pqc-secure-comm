@@ -35,6 +35,12 @@ jobs:
           cmake --install /opt/liboqs/build
           ldconfig
 
+      - name: Install liboqs-python
+        run: |
+          git clone https://github.com/open-quantum-safe/liboqs-python.git /opt/liboqs-python
+          git -C /opt/liboqs-python checkout 7a788e3
+          pip3 install /opt/liboqs-python
+
       - name: Build workspace
         run: |
           . /opt/ros/humble/setup.sh
@@ -42,6 +48,7 @@ jobs:
 
       - name: Run tests
         run: |
+          export ROS_SECURITY_ENABLE=false  # the workspace is secure by default; these tests set up what they need
           . /opt/ros/humble/setup.sh
           . install/setup.sh
           colcon test --event-handlers console_direct+

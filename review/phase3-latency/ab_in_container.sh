@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 由 run_ab.sh 呼叫。建置 A、B 兩份工作區，各用自己的工具產生暫時金鑰，再交替量測。金鑰不寫入 /out。
 set -eo pipefail
+export ROS_SECURITY_ENABLE=false  # 工作區預設要求保護；這裡的測試自行決定
 source /opt/ros/humble/setup.bash
 # SROS2 比較的兩版是同一份安裝，只建置一次。
 for v in A ${SROS2:-B}; do

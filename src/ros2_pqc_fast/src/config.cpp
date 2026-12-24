@@ -159,11 +159,12 @@ Config Config::load(const std::string& requested, const std::string& topic) {
     }
     const auto ch = channels[topic];
     only_fields(ch,
-                {"receiver_id", "address", "listen", "ttl_ms", "wait", "spin_budget", "shared_memory", "rekey_s",
+                {"receiver_id", "address", "interface", "listen", "ttl_ms", "wait", "spin_budget", "shared_memory", "rekey_s",
                  "audit_period_ms", "audit_log"},
                 "channel " + topic);
     if (ch["receiver_id"]) out.receiver_id = text(ch, "receiver_id", topic);
     if (ch["address"]) out.address = text(ch, "address", topic);
+    if (ch["interface"]) out.interface = text(ch, "interface", topic);
     if (ch["listen"]) out.listen = text(ch, "listen", topic);
     out.ttl_ms = number(ch["ttl_ms"], out.ttl_ms, 1, 60000, "ttl_ms");
     out.rekey_s = number(ch["rekey_s"], out.rekey_s, 1, 120, "rekey_s");

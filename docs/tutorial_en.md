@@ -99,6 +99,10 @@ that pointed to the replaced file are removed. If the store is invalid, the tool
 
 ## 5. Run Plain Mode
 
+Once the workspace is sourced, nodes require DDS Security and refuse to start on a host that is not set up. Run
+`pqc_fleet secure --name robot_1` and source the environment file it prints first ([guide, in Chinese](one_command_zh.md)). For a
+demonstration only, set `export ROS_SECURITY_ENABLE=false` **before sourcing the workspace**.
+
 Plain mode does not sign, verify, reject replays, or check TTL. It is the benchmark baseline.
 
 ```bash
