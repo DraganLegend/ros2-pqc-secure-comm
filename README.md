@@ -126,3 +126,4 @@ python3 scripts/run_and_plot_benchmark.py \
 - [SROS2 設定](docs/sros2_zh.md) / [SROS2 setup](docs/sros2_en.md)
 - [訊息格式](docs/message_spec_zh.md) / [Message spec](docs/message_spec_en.md)
 - [Benchmark 說明](docs/benchmark_plan_zh.md) / [Benchmark plan](docs/benchmark_plan_en.md)
+- [安全審查與修復總覽 (security review, Traditional Chinese)](review/README.md)

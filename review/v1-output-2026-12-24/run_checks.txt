@@ -1,0 +1,102 @@
+
+===== liboqs + liboqs-python =====
+liboqs-python faulthandler is disabled
+/usr/local/lib/python3.10/dist-packages/oqs/__init__.py:1: UserWarning: liboqs version (major, minor) 0.14.0 differs from liboqs-python version 0.17.1-dev
+  from oqs.oqs import (
+liboqs 0.14.0 | liboqs-python 0.17.1-dev
+enabled sigs: ('ML-DSA-44',)
+sizes pub/sec/sig: 1312 2560 2420
+{'valid': True, 'tampered message': False, 'tampered signature': False, 'wrong public key': False}
+sign   n=1000 p50=43us p99=152us max=204us
+verify n=1000 p50=20us p99=39us max=53us
+OQS CHECK PASSED
+RESULT PASS: ML-DSA-44 sign/verify
+
+===== colcon build =====
+Starting >>> ros2_pqc_crypto
+Starting >>> ros2_pqc_interfaces
+Starting >>> ros2_pqc_demo
+Finished <<< ros2_pqc_demo [0.95s]
+Finished <<< ros2_pqc_crypto [0.96s]
+Finished <<< ros2_pqc_interfaces [4.30s]
+Starting >>> ros2_pqc_bench
+Starting >>> ros2_pqc_signer
+Starting >>> ros2_pqc_verifier
+Finished <<< ros2_pqc_signer [0.97s]
+Finished <<< ros2_pqc_bench [1.16s]
+Finished <<< ros2_pqc_verifier [1.16s]
+Starting >>> ros2_pqc_bringup
+Finished <<< ros2_pqc_bringup [0.73s]
+
+Summary: 7 packages finished [6.33s]
+RESULT PASS: colcon build
+ros2_pqc_bench
+ros2_pqc_bringup
+ros2_pqc_crypto
+ros2_pqc_demo
+ros2_pqc_interfaces
+ros2_pqc_signer
+ros2_pqc_verifier
+
+===== colcon test =====
+RESULT PASS: colcon test
+============================ no tests ran in 0.01s =============================
+============================== 54 passed in 0.46s ==============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+============================ no tests ran in 0.01s =============================
+Summary: 54 tests, 0 errors, 0 failures, 0 skipped
+RESULT PASS: colcon test-result
+
+===== demo keys (container only) =====
+liboqs-python faulthandler is disabled
+/usr/local/lib/python3.10/dist-packages/oqs/__init__.py:1: UserWarning: liboqs version (major, minor) 0.14.0 differs from liboqs-python version 0.17.1-dev
+  from oqs.oqs import (
+wrote private key: /ros2_ws/src/keys/signer/mldsa44_private.key
+wrote public key: /ros2_ws/src/keys/trust/demo_source_mldsa44_pub.key
+wrote trust store: /ros2_ws/src/keys/trust/trust_store.yaml
+RESULT PASS: key generation
+
+===== plain.launch.py + app_sig.launch.py（不同 ROS_DOMAIN_ID，同時跑） =====
+/raw_cmd_pub
+/ros2_pqc_signer
+/ros2_pqc_verifier
+/verified_cmd_echo
+/cmd_vel/verified
+/parameter_events
+/rosout
+header:
+  stamp:
+    sec: 1798071509
+    nanosec: 566460234
+  frame_id: ''
+ok: true
+result_code: 0
+reason: ''
+source_id: demo_source
+key_id: demo_mldsa44_key_1
+sequence: 1798071509564706538
+verify_ns: 424609
+age_ns: 1305620
+---
+[verified_cmd_echo-2] [INFO] [1798071504.271409181] [plain_cmd_echo]: verified[1] linear=(0.200, 0.000, 0.000) angular=(0.000, 0.000, 0.000)
+[verified_cmd_echo-2] [INFO] [1798071504.471492283] [plain_cmd_echo]: verified[2] linear=(0.200, 0.000, 0.000) angular=(0.000, 0.000, 0.030)
+plain echo count: 68
+RESULT PASS: plain: raw_cmd_pub -> plain_cmd_echo
+RESULT PASS: app_sig: verify_event ok=true
+[verified_cmd_echo-4] [INFO] [1798071504.368151503] [verified_cmd_echo]: verified[1] linear=(0.200, 0.000, 0.000) angular=(0.000, 0.000, 0.000)
+[verified_cmd_echo-4] [INFO] [1798071504.567949030] [verified_cmd_echo]: verified[2] linear=(0.200, 0.000, 0.000) angular=(0.000, 0.000, 0.030)
+app_sig echo count: 67
+RESULT PASS: app_sig: signer -> verifier -> verified_cmd_echo
+
+===== benchmark launch files（count=100, 20 Hz，依序跑以免互相干擾） =====
+plain: exited by itself; rows=100/100; missing sequence=[]
+  e2e ms p50=0.401 p95=0.767 max=0.963; result_codes=['0']
+  first rows: [('0', 0.398), ('1', 0.45), ('2', 0.354)]
+RESULT PASS: bench_plain produced readable CSV
+app_sig: exited by itself; rows=100/100; missing sequence=[]
+  e2e ms p50=2.677 p95=3.315 max=3.690; result_codes=['0']
+  first rows: [('0', 2.759), ('1', 2.892), ('2', 2.683)]
+RESULT PASS: bench_app_sig produced readable CSV
+
+ALL CHECKS PASSED（benchmark 是否自行結束請看上方輸出，不列入判定）

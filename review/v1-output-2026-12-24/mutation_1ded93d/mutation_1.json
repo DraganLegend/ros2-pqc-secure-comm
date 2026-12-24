@@ -1,0 +1,1 @@
+{"mode": "sequence", "argv": ["-seed=7", "-runs=4000", "-max_len=3000", "-artifact_prefix=/tmp/mut41_r92y11m6/sequence-"], "execs": 4000, "messages": 3685, "OK": 1271, "KEY_NOT_TRUSTED": 399, "SCHEMA_ERROR": 606, "ALG_UNSUPPORTED": 300, "DIGEST_MISMATCH": 876, "SIG_INVALID": 154, "OK 且為 100 ms 內的未來時間戳": 6, "EXPIRED": 79}

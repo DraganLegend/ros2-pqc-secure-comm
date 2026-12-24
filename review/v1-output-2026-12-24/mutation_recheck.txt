@@ -1,0 +1,5 @@
+正常 | 控制組：不改 | property=否 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 驗證：過期訊息也推進視窗 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
+args = (b'\xb5-\xb3=\x8a\x9f\xef\x88\xda{\xcf*\x1dK\x8e|?\x19_l\x1en-2g\xf0\xe6\xc7\\\xca\x9a ,~\xab#m-\xf0@}\xf9[\xf9\x99\xd...d\xc7\xe0\xe5\xe9\xfa\x03\x13\x16\x1f"/8@x\x90\x94\x97\xb3\xc0\xe5\xfa\xfe\x00\x00\x00\x00\x00\x00\x00\x00\x00\x0f$6G')
+問題 | 驗證：例外不攔截 | property=錯誤rc=1 | fuzz=否 | 節點property=否 | 節點CDR=否
+抓到 | 驗證：例外不攔截 | property=是 | fuzz=否 | 節點property=否 | 節點CDR=否
