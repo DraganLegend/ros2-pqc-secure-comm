@@ -149,6 +149,8 @@ ros2 run ros2_pqc_fast pqc_setup channel /robot_2/cmd_vel --to robot_2 --address
 - `fork()` 之後的子行程不能使用原本的 `Sender`、`Receiver`，會丟出例外，避免重複使用 nonce。請在 `fork()` 之後再開啟。
 - 設定檔、trust store 與公鑰檔不可讓群組或其他人寫入，否則拒絕載入。
 - 同一個 `Receiver` 不能在兩個執行緒同時 `receive()`。
+- 另一個執行緒呼叫 `close()` 不會中斷進行中的 `receive()`，它會等到逾時或收到命令。請用較短的逾時（例如 0.1 秒）迴圈呼叫。
+- Ctrl-C 會中止 `receive()`。但自訂的訊號處理函式若丟出 `Exception` 的子類別，在傳入解碼函式時可能被忽略；請改用旗標，或丟出 `BaseException` 的子類別。
 
 ## 不在防護範圍
 
