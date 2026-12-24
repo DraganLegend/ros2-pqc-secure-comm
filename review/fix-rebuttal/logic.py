@@ -56,6 +56,12 @@ def build(cls, module, host):
     return n
 
 
+def save(v):
+    v.n._save_clock_state()
+    if getattr(v.n, '_clock_writer', None):               # 91b753e 起在背景執行緒寫檔
+        v.n._clock_writer.join()
+
+
 class Signer:
     def __init__(self, host):
         self.h, self.n = host, build(sn.SignerNode, sn, host)
@@ -275,7 +281,7 @@ def main():
         h = Host()
         s, v = Signer(h), Verifier(h)
         adv(1)
-        v.n._save_clock_state()
+        save(v)
         adv(.9)
         m = s.sign(7)
         a = v.feed(m)
@@ -290,7 +296,7 @@ def main():
         adv(1)
         h.offset = 3600 * S
         v.tick()
-        v.n._save_clock_state()
+        save(v)
         h.offset = 0
         v = Verifier(h)
         adv(.2)
