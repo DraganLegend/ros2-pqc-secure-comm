@@ -46,6 +46,7 @@ struct Config {
   std::string scope;            // for example the robot's namespace
   std::string receiver_id;      // source_id of the only receiver a sender will talk to
   std::string address;          // sender: where the receiver listens
+  std::string interface;        // sender: use only this network device, for example the one of a VPN
   std::string listen;           // receiver
   uint32_t ttl_ms = 500;        // sender: stamped on records. receiver: upper limit
   Wait wait = Wait::kPredict;

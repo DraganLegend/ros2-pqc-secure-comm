@@ -60,6 +60,11 @@ struct Sender::Impl {
     if (config.receiver_id.empty() || config.address.empty()) throw Error("a sender needs receiver_id and address");
     if (!trust.error().empty()) throw Error(trust.error());
     peer = parse_address(config.address);
+    // Routing alone would send to the ordinary network while a VPN is down.
+    if (!config.interface.empty() && setsockopt(socket.fd, SOL_SOCKET, SO_BINDTODEVICE, config.interface.c_str(),
+                                                static_cast<socklen_t>(config.interface.size() + 1)) != 0) {
+      throw Error("cannot use only the network device " + config.interface + "; start the VPN before this node");
+    }
     if (connect(socket.fd, reinterpret_cast<sockaddr*>(&peer), sizeof peer) != 0) throw Error("cannot use address");
     worker = std::thread([this] { run(); });
     if (config.wait != Wait::kBlock) helper = std::thread([this] { help(); });

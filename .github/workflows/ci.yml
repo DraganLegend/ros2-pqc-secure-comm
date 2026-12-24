@@ -41,6 +41,7 @@ jobs:
 
       - name: Run tests
         run: |
+          export ROS_SECURITY_ENABLE=false  # the workspace is secure by default; these tests set up what they need
           . /opt/ros/humble/setup.sh
           . install/setup.sh
           colcon test --event-handlers console_direct+

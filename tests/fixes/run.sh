@@ -10,6 +10,7 @@ docker run --rm --init --network "$NET" --shm-size 512m -v "$REPO:/src:ro" -v "$
   "${IMAGE:-ros2-pqc-review:humble}" bash -c '
 set -e
 mkdir -p /ros2_ws/src && cp -r /src/src/. /ros2_ws/src/ && cd /ros2_ws
+export ROS_SECURITY_ENABLE=false  # 工作區預設要求保護；這裡的測試自行決定
 source /opt/ros/humble/setup.bash
 colcon build --symlink-install >/tmp/build.log 2>&1 || { cat /tmp/build.log; exit 2; }
 source install/setup.bash

@@ -3,6 +3,7 @@
 # /src 唯讀；/out 放結果。金鑰只存在容器內，不寫入 /out。
 set -eo pipefail
 P3=/src/review/phase3-latency
+export ROS_SECURITY_ENABLE=false  # 工作區預設要求保護；這裡的測試自行決定
 source /opt/ros/humble/setup.bash
 build() {
   [ -f "$1/install/setup.bash" ] && return
