@@ -195,3 +195,227 @@ exit=0
 [x8] X8：verifier 停機期間時鐘倒退 20 s（預設無狀態檔），攻擊者依原節奏重送舊錄音。
     錄到 20，重啟前執行 20，重放後再次執行 2
 exit=0
+
+########## 複驗 309e8cb
+
+##### state
+-- 停機期間時鐘倒退
+C1   運作 20 s 後停止，時鐘倒退 25 s，依原節奏重放：8/200
+C2   最後一次存檔後又運作約 0.9 s 才斷電：重放 8/200
+C2   最後一次存檔後又運作約 5.9 s 才斷電：重放 58/250
+C2   最後一次存檔後又運作約 30.9 s 才斷電：重放 308/500
+-- 檔案內容異常（重放的是倒退 5 s 前錄下的命令）
+C3   空檔：重放 50/50
+C3   NUL：重放 50/50
+C3   文字：重放 50/50
+C3   被截斷的數字：重放 50/50
+C3   負數：重放 50/50
+C3   400 位數：重放 50/50
+C3   5000 位數：重放 50/50
+C3   遺失：重放 50/50
+C3   18 位數：重放 50/50
+C3   20 位數：重放 50/50
+C3   19 位數最大值：重放 0/50
+C3   結尾多換行：重放 50/50
+-- 時鐘曾超前
+C4   同機時鐘快 1 小時（2 s）後校正，整機重開：3600 s 後恢復
+C4   同機時鐘快 73 年（2 s）後校正，整機重開：7200 s 內未恢復（最後為 EXPIRED）
+C5   同上（1 小時），未刪檔、未換 key_id：超前期間的錄音重放 0/20
+C5   同上，刪檔、未換 key_id：正常命令 OK；錄音重放 20/20
+-- 沒有時鐘電池、也沒有網路對時的機器人
+C6   每次開機時鐘都回到同一時刻，各次運作時間與命令通過率：600s=100% 600s=0% 600s=0% 1300s=53% 600s=0%
+C7   開機時鐘落後約 700 s，30 s 後完成網路對時：對時前 {'EXPIRED'}；對時後 0 s 後恢復
+-- 版本升級與接近 1970 年的時鐘
+C8   91b753e 寫的檔案（19 位數），升級後倒退 8 s：重放 0/50
+C8   時鐘在 1970 年，91b753e 寫的檔案（13 位數），倒退 8 s：重放 50/50
+C8   時鐘在 1970 年，本版寫的檔案（19 位數），倒退 8 s：重放 8/50
+exit=0
+
+##### state_e2e
+-- 預設路徑與權限
+umask 0022: 755 .ros/ros2_pqc 644 .ros/ros2_pqc/clock_state.0.cmd_vel.verified 
+umask 0002: 775 .ros/ros2_pqc 664 .ros/ros2_pqc/clock_state.0.cmd_vel.verified 
+umask 0000: 777 .ros/ros2_pqc 666 .ros/ros2_pqc/clock_state.0.cmd_vel.verified 
+-- 不同設定的檔名
+clock_state.0.cmd_vel.verified
+clock_state.0.r1.cmd_vel.verified
+clock_state.0.r2.cmd_vel.verified
+clock_state.7.cmd_vel.verified
+-- 無法寫入
+~/.ros 是檔案:
+      1  Cannot save clock state: [Errno 20] Not a directory: '/tmp/tmp.yw0OAgaaPb/.ros/ros2_pqc'
+      1  Ignoring clock state, a clock that went back is not noticed: [Errno 20] Not a directory: '/tmp/tmp.yw0OAgaaPb/.ros/ros2_pqc/clock_state.0.cmd_vel.verified'
+目錄屬於 root，以一般使用者執行:
+      1  Cannot save clock state: [Errno 13] Permission denied: '/tmp/rootown/.ros/ros2_pqc/clock_state.0.cmd_vel.verified.tmp'
+400 位數的檔案:
+[ERROR] [1798087808.308221303] [ros2_pqc_verifier]: Ignoring clock state, a clock that went back is not noticed: /tmp/tmp.eKwiDi9w3m/.ros/ros2_pqc/clock_state.0.cmd_vel.verified is damaged
+-- SIGKILL 60 次，每次在 1.46 至 2.3 s 之間（每次啟動後的第一次寫檔附近）
+可讀 14 次，異常或變小 0
+可讀 15 次，異常或變小 0
+可讀 15 次，異常或變小 0
+可讀 15 次，異常或變小 0
+exit=0
+
+##### state_fsync
+fsync 等待 0 s
+  事件 743，非 OK 0，簽章到收到 p50 1.15 ms，p99 3.97 ms，最大 7.8 ms
+  此刻檔案比時鐘落後 0.7 s
+  SIGTERM 結束碼 0，182 ms
+fsync 等待 4 s
+  事件 900，非 OK 0，簽章到收到 p50 1.02 ms，p99 1.58 ms，最大 2.1 ms
+  此刻檔案比時鐘落後 9.9 s
+  SIGTERM 結束碼 0，157 ms
+      1  Saving the clock state takes over 1 s.
+fsync 等待 100 s
+  事件 901，非 OK 0，簽章到收到 p50 1.03 ms，p99 3.64 ms，最大 5.9 ms
+  此刻檔案比時鐘落後 （從未存成） s
+  SIGTERM 結束碼 0，146 ms
+      1  Saving the clock state takes over 1 s.
+存檔一直失敗時的 SIGTERM（20 次）
+     20   結束碼 0 錯誤行 0
+exit=0
+
+##### state_race
+1 個寫入者：寫入 (次數, 失敗, 例) [(12730, 0, [])]；讀取 641833 次，內容不完整 0
+2 個寫入者：寫入 (次數, 失敗, 例) [(9237, 3841, ['Cannot save clock state: [Errno 2] No such file or directory']), (9160, 3815, ['Cannot save clock state: [Errno 2] No such file or directory'])]；讀取 648130 次，內容不完整 1071
+exit=0
+
+##### pc
+ext4 落後 0.42 s 
+ext4 落後 0.57 s 
+ext4 落後 0.71 s 
+ext4 落後 0.84 s 
+ext4 落後 -0.05 s 
+ext4 落後 0.08 s 
+ext4 落後 0.22 s 
+ext4 落後 0.33 s 
+xfs 落後 0.27 s 
+xfs 落後 0.41 s 
+xfs 落後 0.69 s 
+xfs 落後 0.82 s 
+xfs 落後 0.9 s 
+xfs 落後 0.05 s 
+xfs 落後 0.22 s 
+xfs 落後 0.28 s 
+btrfs 落後 0.24 s (複製映像 7 ms)
+btrfs 落後 0.54 s (複製映像 8 ms)
+btrfs 落後 0.63 s (複製映像 8 ms)
+btrfs 落後 0.65 s (複製映像 8 ms)
+btrfs 落後 0.87 s (複製映像 10 ms)
+btrfs 落後 0.06 s (複製映像 7 ms)
+btrfs 落後 0.06 s (複製映像 7 ms)
+btrfs 落後 0.15 s (複製映像 7 ms)
+首次啟動後不久斷電（START=1.5）
+ext4 檔案遺失或損毀 '' 
+ext4 檔案遺失或損毀 '' 
+ext4 落後 0.14 s 
+ext4 落後 0.12 s 
+ext4 落後 0.4 s 
+ext4 落後 0.59 s 
+ext4 落後 0.7 s 
+ext4 落後 0.77 s 
+xfs 檔案遺失或損毀 '' 
+xfs 檔案遺失或損毀 '' 
+xfs 落後 -0.03 s 
+xfs 落後 0.12 s 
+xfs 落後 0.29 s 
+xfs 落後 0.42 s 
+xfs 落後 0.58 s 
+xfs 落後 0.82 s 
+btrfs 檔案遺失或損毀 '' (複製映像 7 ms)
+btrfs 檔案遺失或損毀 '' (複製映像 6 ms)
+btrfs 落後 -0.02 s (複製映像 6 ms)
+btrfs 落後 0.09 s (複製映像 6 ms)
+btrfs 落後 0.26 s (複製映像 7 ms)
+btrfs 落後 0.38 s (複製映像 7 ms)
+btrfs 落後 0.52 s (複製映像 7 ms)
+btrfs 落後 0.63 s (複製映像 7 ms)
+
+##### all
+########## 309e8cb
+-- 原問題是否修好
+G1   P1-02 只重啟 signer：0 s 後恢復
+G2   P1-07/08 兩端重啟後重放舊命令：EXPIRED；新命令 OK
+G3   P1-05 STOP 後放行舊 GO：OK, REPLAY；輸出 [1.0, 0.0]
+G4   P1-03 過期後倒退 5 s 再送：EXPIRED -> EXPIRED
+G5   P1-22 NaN/Inf 拒簽：[True, True, True]
+G5   verifier 對六個欄位的 NaN：['SCHEMA', 'SCHEMA', 'SCHEMA', 'SCHEMA', 'SCHEMA', 'SCHEMA']
+-- 嘗試繞過或造成停擺
+X1   signer 快 1 小時：立即送達 EXPIRED；1 小時後重送同一筆 REPLAY；輸出 []
+X2   signer 快 80 ms，verifier 倒退 60 s，扣留的命令：立即 EXPIRED；60 s 後 EXPIRED；輸出 [0.0]
+X3   signer 時鐘曾快 1 小時後校正：期間 EXPIRED，校正後 OK；之後只重啟 signer：3600 s 後恢復
+X4   同機時鐘曾快 1 小時後校正：期間 OK，校正後 EXPIRED；依文件重啟 verifier OK；之後重啟 signer：3600 s 後恢復
+X5   只有 verifier 時鐘曾快 1 小時（1 秒），現已正確：3610 s 後恢復
+X6   commander 主機時鐘 -400 ms，命令無延遲：OK
+X6   commander 主機時鐘 -600 ms，命令無延遲：NOT_SIGNED
+X6   commander 主機時鐘 -3000 ms，命令無延遲：NOT_SIGNED
+X7   commander 快 60 s，raw 已延遲 50 s：OK
+X8   verifier 停機期間倒退：一次全部重放 0/20 通過；依原節奏重放 20/20 通過
+X9   signer 快 99 ms、verifier 倒退 99 ms（未達門檻），延遲 690 ms：OK
+X10  signer 停頓 600 ms 後處理的最後一筆 STOP：NOT_SIGNED；輸出 []
+X11  狀態檔：存檔後 0.9 s 執行的命令 OK，停機期間倒退 0.95 s，重啟後重放 EXPIRED
+X12  狀態檔：時鐘曾快 1 小時並存檔，校正後重啟 verifier：3600 s 後恢復
+exit=0
+[g1] P1-02：連續三次只重啟 signer（SIGKILL、SIGINT、SIGTERM）。
+    [('SIGKILL', ['OK', 'OK', 'OK', 'OK']), ('SIGINT', ['OK', 'OK', 'OK', 'OK']), ('SIGTERM', ['OK', 'OK', 'OK', 'OK'])]
+exit=0
+[g4] P1-04：兩種參數服務、兩個節點，設定後讀回 use_sim_time。
+    [('signer', 'set_parameters', False), ('signer', 'set_parameters_atomically', False), ('signer', 'use_sim_time', False), ('signer', '訂閱 /clock', 0), ('verifier', 'set_parameters', False), ('verifier', 'set_parameters_atomically', False), ('verifier', 'use_sim_time', False), ('verifier', '訂閱 /clock', 0)]
+exit=0
+[g16] P1-16：signer 停頓 2 s。
+    OK 停頓期間的命令是否轉送 False 其後 OK ['Dropping raw command that waited 2003 ms before signing (ttl_ms=500), or the clock of its publisher is slow.']
+exit=0
+[stop] 自訂 executor 下，signer 閒置與有流量時能否正常結束（各 4 次）。
+    [(False, 'SIGINT', 0, 0.16), (False, 'SIGTERM', 0, 0.16), (False, 'SIGINT', 0, 0.16), (False, 'SIGTERM', 0, 0.16), (True, 'SIGINT', 0, 0.16), (True, 'SIGTERM', 0, 0.16), (True, 'SIGINT', 0, 0.16), (True, 'SIGTERM', 0, 0.16)]
+exit=0
+[x1] X1：signer 主機快 6 s。攻擊者只旁聽，6 s 後重送。
+    送出時 EXPIRED 6.0 s 後重送 REPLAY verified []
+exit=0
+[x2] X2：signer 快 80 ms，verifier 倒退 5 s，扣留最後一筆。
+    正常 OK 倒退後立即 EXPIRED 5.1 s 後放行 EXPIRED verified [0.0]
+exit=0
+[x3] X3：signer 主機曾快 15 s（約 1 s）後校正；之後只重啟 signer。verifier 時鐘一直正確。
+    ['OK', 'EXPIRED', 'OK'] 重啟耗時 2.5 s，之後 12.0 s 後恢復；期間 {'OK': 1, 'REPLAY': 47}
+exit=0
+[x5] X5：只有 verifier 主機時鐘曾快 15 s（約 1.5 s），隨即校正。
+    OK 15.5 s 後恢復；期間 {'OK': 1, 'EXPIRED': 61} ['System clock stepped back by 15.000 s; rejecting commands signed before the step.']
+exit=0
+[x6] X6：commander 主機慢 700 ms，signer 與 verifier 時鐘正確，沒有延遲。
+    ['NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT', 'NO_EVENT'] raw 來源時間落後(ms，約) [700, 700, 700, 700, 700, 700, 700, 700, 700, 700] commander Python 時鐘偏移(ms) [-700] ['Dropping raw command that waited 701 ms before signing (ttl_ms=500), or the clock of its publisher is slow.', 'Dropping raw command that waited 701 ms before signing (ttl_ms=500), or the clock of its publisher is slow.']
+exit=0
+[x8] X8：verifier 停機期間時鐘倒退 20 s（預設無狀態檔），攻擊者依原節奏重送舊錄音。
+    錄到 20，重啟前執行 20，重放後再次執行 2
+exit=0
+
+##### state 91b753e（探針加入 C8 與更多 C3 後重跑）
+-- 停機期間時鐘倒退
+C1   運作 20 s 後停止，時鐘倒退 25 s，依原節奏重放：8/200
+C2   最後一次存檔後又運作約 0.9 s 才斷電：重放 8/200
+C2   最後一次存檔後又運作約 5.9 s 才斷電：重放 58/250
+C2   最後一次存檔後又運作約 30.9 s 才斷電：重放 308/500
+-- 檔案內容異常（重放的是倒退 5 s 前錄下的命令）
+C3   空檔：重放 50/50
+C3   NUL：重放 50/50
+C3   文字：重放 50/50
+C3   被截斷的數字：重放 50/50
+C3   負數：重放 50/50
+C3   400 位數：verifier 無法啟動，OverflowError: int too large to convert to float
+C3   5000 位數：重放 50/50
+C3   遺失：重放 50/50
+C3   18 位數：重放 50/50
+C3   20 位數：重放 0/50
+C3   19 位數最大值：重放 0/50
+C3   結尾多換行：重放 50/50
+-- 時鐘曾超前
+C4   同機時鐘快 1 小時（2 s）後校正，整機重開：3600 s 後恢復
+C4   同機時鐘快 73 年（2 s）後校正，整機重開：7200 s 內未恢復（最後為 EXPIRED）
+C5   同上（1 小時），未刪檔、未換 key_id：超前期間的錄音重放 0/20
+C5   同上，刪檔、未換 key_id：正常命令 OK；錄音重放 20/20
+-- 沒有時鐘電池、也沒有網路對時的機器人
+C6   每次開機時鐘都回到同一時刻，各次運作時間與命令通過率：600s=100% 600s=0% 600s=0% 1300s=53% 600s=0%
+C7   開機時鐘落後約 700 s，30 s 後完成網路對時：對時前 {'EXPIRED'}；對時後 0 s 後恢復
+-- 版本升級與接近 1970 年的時鐘
+C8   91b753e 寫的檔案（19 位數），升級後倒退 8 s：重放 0/50
+C8   時鐘在 1970 年，91b753e 寫的檔案（13 位數），倒退 8 s：重放 0/50
+C8   時鐘在 1970 年，本版寫的檔案（13 位數），倒退 8 s：重放 8/50
+exit=0

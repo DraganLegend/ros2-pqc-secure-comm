@@ -70,7 +70,8 @@ for extra in (0, 5, 30):
 print('-- 檔案內容異常（重放的是倒退 5 s 前錄下的命令）')
 NOW = str(T[0])
 for name, text in (('空檔', ''), ('NUL', '\0' * 19), ('文字', 'garbage'), ('被截斷的數字', NOW[:7]), ('負數', '-5'),
-                   ('400 位數', '9' * 400), ('5000 位數', '9' * 5000), ('遺失', None)):
+                   ('400 位數', '9' * 400), ('5000 位數', '9' * 5000), ('遺失', None),
+                   ('18 位數', NOW[:18]), ('20 位數', NOW + '0'), ('19 位數最大值', '9' * 19), ('結尾多換行', NOW + '\n')):
     fresh()
     h = Host()
     s, v = Signer(h), Verifier(h)
@@ -146,3 +147,27 @@ adv(.2)
 a = {c for _, _, c in run(h, s, v, 30, hz=2)}
 h.offset = 0
 case('C7', f'開機時鐘落後約 700 s，30 s 後完成網路對時：對時前 {a}；對時後 {recover(s, v, 7200, 1)}')
+
+print('-- 版本升級與接近 1970 年的時鐘')
+fresh()
+h = Host()
+s, v = Signer(h), Verifier(h)
+adv(.2)
+rec = run(h, s, v, 5)
+if path(v) is not None:
+    path(v).write_text(str(T[0] + h.offset + S // 10))            # 91b753e 的寫法：不補零
+    h.offset -= 8 * S
+    v = Verifier(h)
+    case('C8', f'91b753e 寫的檔案（{len(path(v).read_text())} 位數），升級後倒退 8 s：重放 {replay(h, v, rec)}')
+    for zero in (False, True):
+        fresh()
+        h = Host(-T[0] + 3600 * S)                             # 時鐘為 1970-01-01 01:00
+        s, v = Signer(h), Verifier(h)
+        adv(.2)
+        rec = run(h, s, v, 5)
+        if not zero:
+            path(v).write_text(str(T[0] + h.offset + S // 10))
+        n = len(path(v).read_text())
+        h.offset -= 8 * S
+        v = Verifier(h)
+        case('C8', f'時鐘在 1970 年，{"本版寫的" if zero else "91b753e 寫的"}檔案（{n} 位數），倒退 8 s：重放 {replay(h, v, rec)}')
