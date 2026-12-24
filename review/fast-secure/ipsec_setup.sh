@@ -56,7 +56,9 @@ EOF
   # charon 自己的 IKE socket 會要求核心不套用規則，所以仍可握手。
   dev="$(ip netns exec "$who" ip -o -4 addr show to "$own" | awk '{print $2; exit}')"
   for dir in out in; do
-    ip netns exec "$who" ip xfrm policy add src 0.0.0.0/0 dst 0.0.0.0/0 dev "$dev" dir $dir action block priority 4000000000
+    for all in 0.0.0.0/0 ::/0; do
+      ip netns exec "$who" ip xfrm policy add src $all dst $all dev "$dev" dir $dir action block priority 4000000000
+    done
   done
   STRONGSWAN_CONF="$DIR/$who/strongswan.conf" ip netns exec "$who" unshare -m bash -c \
     "mount --bind '$DIR/$who/run' /run && mount --make-private /run 2>/dev/null; exec /usr/libexec/ipsec/charon" \

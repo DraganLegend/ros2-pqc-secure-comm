@@ -829,6 +829,41 @@ def test_long_burst_is_refused_not_sent_unsigned(world):
     assert accepted['unsigned'] == 0 and accepted['forged'] == 0
 
 
+def test_command_executed_just_before_the_session_closes_is_provable(world):
+    w = world(robot={'audit_log': 'audit.jsonl'})
+    commander = w.sender()
+    receiver = Receiver('/cmd_vel', TWIST, str(w.robot / 'fast.yaml'))
+    item, limit = None, time.monotonic() + 5
+    while not item and time.monotonic() < limit:
+        commander.send(command(3.0))
+        item = receiver.receive(0.05)
+    assert item
+    # The application is busy with the command while the key is revoked and the session goes away.
+    configure(w.robot, 'revoke', '--source-id', 'commander_1')
+    time.sleep(2)
+    receiver.close()
+    log = (w.robot / 'audit.jsonl').read_text()
+    assert [payload for _, payload in check_log(log, (w.commander / 'identity-1.pub').read_bytes())] == [item[0]]
+
+
+def test_send_reports_success_only_for_commands_it_sends(world):
+    """Also when commands are handed to the polling helper thread while the one-time keys run out."""
+    w = world(commander={'wait': 'spin'})
+    robot, commander = connected(w)
+    reported = 0
+    for i in range(30000):
+        reported += commander.send(command(float(i)))
+        pause = time.perf_counter() + 20e-6
+        while time.perf_counter() < pause:
+            pass
+    assert reported < 30000  # the keys did run out
+    time.sleep(1)
+    before = len(robot.got)
+    assert commander.send(command())
+    robot.wait(before + 1)
+    assert robot.got[-1][3] == reported + 1  # the counter
+
+
 # ---- gateway for unmodified nodes ----
 
 def test_gateway_does_not_start_without_keys(tmp_path):

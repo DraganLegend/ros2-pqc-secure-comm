@@ -81,6 +81,10 @@ struct Session {
   Predictor predictor;
   std::atomic<bool> closed{false};
   std::atomic<int64_t> superseded{0};
+  // Commands given to the application, and those of them the worker knows about. The session is kept until
+  // they are equal, so that evidence is written for every one of them.
+  std::atomic<uint64_t> delivered{0};
+  uint64_t filed = 0;  // worker thread
 };
 using SessionPtr = std::shared_ptr<Session>;
 
@@ -273,8 +277,8 @@ struct Receiver::Impl {
     s->last_counter = header.counter;  // used up, even if the checks below fail
 
     // The peer chose the stamp and the clock reading; wrap around instead of overflowing.
-    const auto age = static_cast<int64_t>(static_cast<uint64_t>(now) - static_cast<uint64_t>(header.stamp) -
-                                          static_cast<uint64_t>(s->clock_offset));
+    auto age = static_cast<int64_t>(static_cast<uint64_t>(now) - static_cast<uint64_t>(header.stamp) -
+                                    static_cast<uint64_t>(s->clock_offset));
     const int64_t ttl = static_cast<int64_t>(std::min(header.ttl_ms, config.ttl_ms)) * kMs;
     if (age > ttl || age < -kClockTolerance) return count(&Stats::expired);
     // The sender's own signature. Whoever holds only the session keys, such as this host, cannot make it.
@@ -291,6 +295,16 @@ struct Receiver::Impl {
         one_time_recover(parameters, s->one_time_id, static_cast<uint32_t>(header.counter),
                          {&header, sizeof header, plain.data(), body}, plain.data() + body) != expected.second) {
       return count(&Stats::unsigned_commands);
+    }
+
+    // The checks took time, and this thread may have been held up.
+    age += now_ns() - now;
+    if (age > ttl) return count(&Stats::expired);
+    // Either the worker sees this command before it drops the session, or we see that the session is closed.
+    ++s->delivered;
+    if (s->closed) {
+      --s->delivered;
+      return count(&Stats::unknown_session);
     }
 
     if (body) std::memcpy(out, plain.data(), body);
@@ -349,6 +363,7 @@ struct Receiver::Impl {
       }
       for (auto& item : hashed) {
         item.second.time = now_ns();
+        ++item.first->filed;
         item.first->unaudited.push_back(std::move(item.second));
       }
       for (const auto& packet : work) {
@@ -601,6 +616,11 @@ struct Receiver::Impl {
       return false;
     }
     batch.signature.assign(signature, signature + kSignature);
+    // Fixed, separate ranges: exactly one batch can vouch for a command.
+    if (batch.first % kKeyBatch != 1 || std::any_of(s.key_batches.begin(), s.key_batches.end(),
+                                                    [&](const KeyBatch& k) { return k.first == batch.first; })) {
+      throw Error("bad range of one-time keys");
+    }
     // Forgetting an old batch could leave a command without proof, so refuse new ones instead.
     if (s.key_batches.size() >= 1024) throw Error("too many one-time keys");
     {
@@ -726,8 +746,12 @@ struct Receiver::Impl {
         ++i;
         continue;
       }
-      write_one_time(*s);
       s->closed = true;
+      if (s->delivered != s->filed) {  // handed over by the next receive() or by the destructor
+        ++i;
+        continue;
+      }
+      write_one_time(*s);
       addresses.erase(addresses.begin() + static_cast<ptrdiff_t>(i));
       std::lock_guard<std::mutex> lock(mutex);
       sessions.erase(std::find(sessions.begin(), sessions.end(), s));

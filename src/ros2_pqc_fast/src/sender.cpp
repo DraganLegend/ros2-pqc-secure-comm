@@ -15,6 +15,8 @@
 namespace pqcf {
 namespace {
 
+constexpr size_t kMaxLeaves = 64 * kMaxBatch;
+
 struct Session {
   Session(const SessionKeys& secrets, uint64_t session_id)
       : id(session_id), data(secrets.data, true), control(secrets.control, false), audit(secrets.audit, true),
@@ -83,7 +85,7 @@ struct Sender::Impl {
     if (stamp >= live_until.load(std::memory_order_relaxed)) return false;
     std::lock_guard<std::mutex> one_caller(caller_mutex);
     if (len <= sizeof mailbox.data && mailbox.watched.load(std::memory_order_relaxed) &&
-        !mailbox.full.load(std::memory_order_acquire)) {
+        budget.load(std::memory_order_acquire) > 0 && !mailbox.full.load(std::memory_order_acquire)) {
       // The helper is polling with warm caches; handing over is quicker than sealing here.
       std::memcpy(mailbox.data, data, len);
       mailbox.len = len;
@@ -115,12 +117,12 @@ struct Sender::Impl {
       throw Error("payload does not fit shared memory; set shared_memory: false on the receiver");
     }
     // Refuse rather than outrun the signatures over what was sent.
-    if (!s || s->leaves.size() >= 64 * kMaxBatch || s->counter >= s->keys_ready) return false;
+    if (!s || s->leaves.size() >= kMaxLeaves || s->counter >= s->keys_ready) return false;
     Header header{kData, kVersion, 0, s->id, ++s->counter, stamp, config.ttl_ms};
     const auto q = static_cast<uint32_t>(header.counter);
     signed_command.resize(len + signature_size);
     std::copy(data, data + len, signed_command.begin());
-    s->keys->sign(q, {&header, sizeof header, data, len}, table_session == s->id ? &table : nullptr,
+    s->keys->sign(q, {&header, sizeof header, data, len}, table_owner == s ? &table : nullptr,
                   signed_command.data() + len);
     buffer.resize(signed_command.size() + kTag);
     s->data.seal(header.counter, reinterpret_cast<uint8_t*>(&header), sizeof header, signed_command.data(),
@@ -139,7 +141,16 @@ struct Sender::Impl {
     }
     s->leaves.push_back(sha256({{&header, sizeof header}, {data, len}}));
     predictor.arrived(stamp, while_polling, config.spin_budget);
+    refresh_budget();
     return true;
+  }
+
+  // How many commands transmit() will take. Only then may send() leave one in the mailbox and report success.
+  void refresh_budget() {
+    const auto& s = session;
+    budget = !s || s->leaves.size() >= kMaxLeaves || s->counter >= s->keys_ready
+                 ? 0
+                 : std::min<uint64_t>(s->keys_ready - s->counter, kMaxLeaves - s->leaves.size());
   }
 
   // Helper thread: polls the mailbox while the next command of a periodic stream is due.
@@ -192,13 +203,13 @@ struct Sender::Impl {
     {
       std::lock_guard<std::mutex> lock(mutex);
       s = session;
-      if (!s || (table_session == s->id && table.q == s->counter + 1)) return;
+      if (!s || (table_owner == s && table.q == s->counter + 1)) return;
       q = static_cast<uint32_t>(s->counter + 1);
     }
     s->keys->make(q, &spare);
     std::lock_guard<std::mutex> lock(mutex);
     std::swap(table, spare);
-    table_session = s->id;
+    table_owner = s;
   }
 
   // Everything below runs on the worker thread.
@@ -251,6 +262,7 @@ struct Sender::Impl {
       live_until = 0;
       std::lock_guard<std::mutex> lock(mutex);
       session.reset();
+      refresh_budget();
       log(true, "receiver key is no longer trusted; session closed");
     }
   }
@@ -403,6 +415,7 @@ struct Sender::Impl {
     {
       std::lock_guard<std::mutex> lock(mutex);
       s->keys_ready = ready;
+      refresh_budget();
     }
     if (!ready) return;  // cannot sign commands yet
     live_until = std::min(s->created + config.rekey_limit(), s->last_control + kPeerTimeout);
@@ -410,6 +423,7 @@ struct Sender::Impl {
       {
         std::lock_guard<std::mutex> lock(mutex);
         std::swap(session, pending);
+        refresh_budget();
       }
       if (pending) flush_audit(pending, true);
       pending.reset();
@@ -517,8 +531,9 @@ struct Sender::Impl {
   mutable std::mutex mutex;  // session pointer, record counter and leaves
   std::shared_ptr<Session> session;
   Bytes buffer, signed_command;
-  OneTimeKeys::Table table;  // for the next command of the session table_session
-  uint64_t table_session = 0;
+  OneTimeKeys::Table table;  // for the next command of the session table_owner
+  std::shared_ptr<Session> table_owner;
+  std::atomic<uint64_t> budget{0};
   struct Mailbox {
     std::atomic<bool> watched{false};
     std::atomic<bool> full{false};
