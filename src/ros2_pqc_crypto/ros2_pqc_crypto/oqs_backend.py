@@ -10,6 +10,7 @@ except ImportError:  # pragma: no cover - depends on local environment
 
 
 ML_DSA_44_PUBLIC_KEY_BYTES = 1312  # FIPS 204
+ML_DSA_44_PRIVATE_KEY_BYTES = 2560
 
 
 class OqsMlDsa44Backend(SignatureBackend):

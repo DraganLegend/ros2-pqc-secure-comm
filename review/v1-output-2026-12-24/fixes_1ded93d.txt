@@ -1,0 +1,76 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 26 items
+
+test_rules.py::test_commands_resume_after_clock_catches_up PASSED        [  3%]
+test_rules.py::test_small_clock_correction_is_tolerated PASSED           [  7%]
+test_rules.py::test_clock_step_is_noticed_without_traffic PASSED         [ 11%]
+test_rules.py::test_command_from_fast_signer_is_not_revived_by_clock_step PASSED [ 15%]
+test_rules.py::test_verifier_clock_excursion_stops_until_caught_up_or_restarted PASSED [ 19%]
+test_rules.py::test_future_command_cannot_be_replayed_when_its_time_comes PASSED [ 23%]
+test_rules.py::test_future_command_cannot_be_replayed_without_newer_traffic PASSED [ 26%]
+test_rules.py::test_signer_restart_after_excursion_needs_a_new_key_id PASSED [ 30%]
+test_rules.py::test_raw_command_older_than_ttl_is_not_signed PASSED      [ 34%]
+test_rules.py::test_ttl_is_capped_by_the_verifier PASSED                 [ 38%]
+test_rules.py::test_command_that_expired_during_verification_does_not_use_its_sequence PASSED [ 42%]
+test_rules.py::test_missing_store_trusts_nothing_until_it_appears PASSED [ 46%]
+test_rules.py::test_signer_ignores_a_truncated_key_and_retries PASSED    [ 50%]
+test_rules.py::test_trusted_identity_is_reported_unchanged PASSED        [ 53%]
+test_rules.py::test_shortened_identity_cannot_pass_for_a_trusted_one PASSED [ 57%]
+test_rules.py::test_new_key_id_removes_only_entries_whose_key_file_was_replaced PASSED [ 61%]
+test_rules.py::test_invalid_store_is_not_overwritten PASSED              [ 65%]
+test_rules.py::test_signer_sequence_increases_when_its_clock_goes_back PASSED [ 69%]
+test_rules.py::test_explicit_scope_connects_different_namespaces PASSED  [ 73%]
+test_rules.py::test_scope_mismatch_is_rejected PASSED                    [ 76%]
+test_rules.py::test_root_namespace_keeps_the_documented_encoding PASSED  [ 80%]
+test_rules.py::test_broken_trust_store_fails_closed_and_recovers PASSED  [ 84%]
+test_rules.py::test_reload_does_not_reset_replay_protection PASSED       [ 88%]
+test_rules.py::test_clock_state_rejects_commands_until_the_previous_time PASSED [ 92%]
+test_rules.py::test_clock_state_covers_a_signer_that_runs_ahead PASSED   [ 96%]
+test_rules.py::test_clock_state_garbage_does_not_stop_the_node PASSED    [100%]
+
+============================== 26 passed in 4.18s ==============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 6 items
+
+test_nodes.py::test_parameters_are_fixed_on_both_nodes PASSED            [ 16%]
+test_nodes.py::test_second_publisher_on_verified_is_reported PASSED      [ 33%]
+test_nodes.py::test_stopping_the_launch_does_not_respawn_the_signer FAILED [ 50%]
+test_nodes.py::test_idle_node_stops_on_a_single_sigterm[signer] PASSED   [ 66%]
+test_nodes.py::test_idle_node_stops_on_a_single_sigterm[verifier] PASSED [ 83%]
+test_nodes.py::test_control_plain_rclpy_node_misses_the_sigterm PASSED   [100%]
+
+=================================== FAILURES ===================================
+_____________ test_stopping_the_launch_does_not_respawn_the_signer _____________
+test_nodes.py:37: in test_stopping_the_launch_does_not_respawn_the_signer
+    assert rig.until(lambda: not rig.n.count_publishers('/cmd_vel/signed') - 1, 10)
+E   assert False
+E    +  where False = <bound method Rig.until of <lib.Rig object at 0x7fc89d10c910>>(<function test_stopping_the_launch_does_not_respawn_the_signer.<locals>.<lambda> at 0x7fc898400280>, 10)
+E    +    where <bound method Rig.until of <lib.Rig object at 0x7fc89d10c910>> = <lib.Rig object at 0x7fc89d10c910>.until
+=========================== short test summary info ============================
+FAILED test_nodes.py::test_stopping_the_launch_does_not_respawn_the_signer - ...
+========================= 1 failed, 5 passed in 27.68s =========================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 8 items
+
+test_sros2.py::test_p1_01_attack[outsider-raw-77.000] PASSED             [ 12%]
+test_sros2.py::test_p1_01_attack[outsider-verified-88.000] PASSED        [ 25%]
+test_sros2.py::test_p1_01_attack[consumer-raw-77.000] PASSED             [ 37%]
+test_sros2.py::test_p1_01_attack[consumer-verified-88.000] PASSED        [ 50%]
+test_sros2.py::test_p1_15_flood[outsider] PASSED                         [ 62%]
+test_sros2.py::test_p1_15_flood[consumer] PASSED                         [ 75%]
+test_sros2.py::test_p1_04_parameter_service[outsider] PASSED             [ 87%]
+test_sros2.py::test_p1_04_parameter_service[consumer] PASSED             [100%]
+
+======================== 8 passed in 130.05s (0:02:10) =========================

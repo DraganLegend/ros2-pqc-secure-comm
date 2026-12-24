@@ -31,6 +31,8 @@ def generate_launch_description() -> LaunchDescription:
                     },
                 ],
                 output='screen',
+                respawn=True,
+                respawn_delay=1.0,
             ),
             Node(
                 package='ros2_pqc_verifier',

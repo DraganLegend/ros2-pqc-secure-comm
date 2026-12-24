@@ -98,7 +98,7 @@ Verifier 對每筆 `SignedTwist` 執行：
 
 1. payload version 檢查
 2. payload schema 檢查
-3. 速度值是否有限
+3. `source_stamp` 格式與速度值是否有限
 4. signature / hash algorithm 檢查
 5. trust store 查詢
 6. canonical bytes 重建

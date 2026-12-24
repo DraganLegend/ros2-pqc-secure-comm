@@ -91,6 +91,9 @@ src/keys/trust/trust_store.yaml
 
 `mldsa44_private.key` is a private key. It is for demos only and must not be committed.
 
+`--overwrite` replaces the private and public key files. Trust store entries that use another public key file are kept; entries
+that pointed to the replaced file are removed. If the store is invalid, the tool stops and leaves it as it is.
+
 ## 5. Run Plain Mode
 
 Plain mode does not sign, verify, reject replays, or check TTL. It is the benchmark baseline.

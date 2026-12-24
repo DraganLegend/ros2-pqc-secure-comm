@@ -6,3 +6,4 @@ ros2_pqc_verifier:
     replay_window_size: 1
     topic_name: "/cmd_vel/raw"
     max_future_skew_ms: 100
+    max_ttl_ms: 1000

@@ -1,0 +1,1 @@
+{"mode": "cdr", "argv": ["-seed=7", "-runs=6000", "-max_len=3000", "-artifact_prefix=/tmp/mut40_alknob60/cdr-", "/tmp/mut40_alknob60/corpus"], "execs": 6000, "ALG_UNSUPPORTED": 252, "無法解碼": 3809, "DIGEST_MISMATCH": 473, "OK": 111, "P1-32:nul": 46, "SIG_INVALID": 257, "OK：受保護欄位與原訊息相同": 65, "SCHEMA_ERROR": 942, "KEY_NOT_TRUSTED": 152}

@@ -6,10 +6,10 @@ import time
 import rclpy
 from geometry_msgs.msg import Twist
 from rcl_interfaces.msg import SetParametersResult
-from rclpy.executors import SingleThreadedExecutor
+from rclpy.clock import Clock, ClockType
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
-from rclpy.time import Time
 
 from ros2_pqc_crypto.constants import (
     HASH_SCHEME_SHA256,
@@ -17,8 +17,9 @@ from ros2_pqc_crypto.constants import (
     PAYLOAD_VERSION_V1,
     SIG_SCHEME_ML_DSA_44,
 )
-from ros2_pqc_crypto.key_store import load_key_bytes
-from ros2_pqc_crypto.oqs_backend import OqsMlDsa44Backend
+from ros2_pqc_crypto.errors import KeyStoreError
+from ros2_pqc_crypto.key_store import load_key_bytes, loose_permissions
+from ros2_pqc_crypto.oqs_backend import ML_DSA_44_PRIVATE_KEY_BYTES, OqsMlDsa44Backend
 from ros2_pqc_crypto.adapters import TwistAdapter, is_finite_twist, scoped_topic_name
 from ros2_pqc_crypto.timing import attach_signer_timing
 from ros2_pqc_interfaces.msg import SignedTwist
@@ -60,11 +61,12 @@ class SignerNode(Node):
             payload_version=PAYLOAD_VERSION_V1,
         )
 
+        self._private_key = None
+        self._private_key_error = ''
+        self._load_private_key()
         try:
-            self._private_key = load_key_bytes(self._private_key_path)
             self._backend = OqsMlDsa44Backend()
         except Exception as exc:
-            self._private_key = None
             self._backend = None
             self.get_logger().error(f'Failed to initialize signer backend: {exc}')
 
@@ -80,6 +82,11 @@ class SignerNode(Node):
             qos,
         )
         self._publisher = self.create_publisher(SignedTwist, '/cmd_vel/signed', qos)
+        # Besides retrying a missing key, this wakes an idle executor. rclpy may miss the
+        # wake-up of a SIGTERM and would then wait for the next event before it exits.
+        self._housekeeping_timer = self.create_timer(
+            1.0, self._load_private_key, clock=Clock(clock_type=ClockType.STEADY_TIME)
+        )
         self.add_on_set_parameters_callback(self._reject_parameter_changes)
         attach_signer_timing(self)
 
@@ -87,6 +94,27 @@ class SignerNode(Node):
     def _reject_parameter_changes(_parameters) -> SetParametersResult:
         """Parameters are read once at startup; use_sim_time would also bypass the TTL."""
         return SetParametersResult(successful=False, reason='Parameters are fixed at startup; restart the node.')
+
+    def _load_private_key(self) -> None:
+        """Load the key once; until that works, nothing is signed and the next call retries."""
+        if self._private_key is not None:
+            return
+        try:
+            private_key = load_key_bytes(self._private_key_path)
+            if len(private_key) != ML_DSA_44_PRIVATE_KEY_BYTES:
+                raise KeyStoreError(
+                    f'ML-DSA-44 private key must be {ML_DSA_44_PRIVATE_KEY_BYTES} bytes, got {len(private_key)}.'
+                )
+        except (OSError, KeyStoreError) as exc:
+            if str(exc) != self._private_key_error:
+                self._private_key_error = str(exc)
+                self.get_logger().error(f'Failed to initialize signer key, not signing: {exc}')
+            return
+        self._private_key = private_key
+        self.get_logger().info('Private key loaded.')
+        warning = loose_permissions(self._private_key_path, 0o077)
+        if warning:
+            self.get_logger().warning(warning)
 
     def _on_raw_twist(self, msg: Twist) -> None:
         if self._backend is None or self._private_key is None:
@@ -181,7 +209,7 @@ def main(args=None) -> None:
     node = SignerNode()
     try:
         rclpy.spin(node, executor=RawStampExecutor(node))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

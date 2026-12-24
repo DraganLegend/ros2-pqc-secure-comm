@@ -36,7 +36,7 @@ if [ "$MODE" = tests ]; then
   job fuzz_canonical 3 $(fz canonical 1 400000) &
   job live_props_1 11 "${pt[@]}" --hypothesis-seed="$SEED" test_live_props.py &
   job live_cdr_1 12 python3 live_cdr_fuzz.py 1 6000 /tmp/cdr1 & wait
-  # 已知失敗的實際樣貌：關閉 xfail，預期 exit=1，且恰好 2 與 4 筆失敗
+  # 已知失敗的實際樣貌：關閉 xfail，預期 exit=1，且恰好 1 與 4 筆失敗
   { job known_failures_logic 15 "${pt[@]}" --runxfail --tb=short --hypothesis-seed="$SEED" test_verifier_props.py -k strict
     job known_failures_live 15 "${pt[@]}" --runxfail --tb=short --hypothesis-seed="$SEED" test_live_props.py -k strict; } &
   EXAMPLES=0.2 job coverage 16 bash -c 'cd /tmp && export PYTHONPATH="$PYTHONPATH:$0" COVERAGE_FILE=/tmp/cov && python3 -m coverage run --branch --source=ros2_pqc_crypto,ros2_pqc_verifier -m pytest -q -p no:cacheprovider --hypothesis-seed=1 "$0"/test_canonical_props.py "$0"/test_verifier_props.py && python3 -m coverage report -m' /src/review/phase2-fuzz &
@@ -46,7 +46,7 @@ else
   for i in 0 1 2 3; do job "mutation_$i" 1 python3 mutation_check.py $i/4 & done; wait
 fi
 docker cp -q "$ID:/tmp/out/." "$OUT/"
-if [ "$MODE" = tests ] && ! { grep -q '^2 failed, [0-9]* deselected in' "$OUT/known_failures_logic.txt" \
+if [ "$MODE" = tests ] && ! { grep -q '^1 failed, [0-9]* deselected in' "$OUT/known_failures_logic.txt" \
   && grep -q '^4 failed, [0-9]* deselected in' "$OUT/known_failures_live.txt"; }; then echo '已知失敗的數量改變，請看 known_failures_*.txt'; FAIL=1; fi
 if grep -LE '^exit=0$' "$OUT"/{props,fuzz,live,mutation}_*.txt 2>/dev/null | grep .; then echo '以上工作失敗'; FAIL=1; fi
 echo "輸出：$OUT"; exit $FAIL

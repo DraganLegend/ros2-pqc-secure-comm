@@ -5,10 +5,11 @@
   sequence 與 ttl_ms 取自 SignedTwist.msg 的型別（uint64、uint32），payload_version 為 uint8，
   source_stamp_ns 文件未定義寬度，這裡取 uint64（現行實作的寬度）。
 - 判定：docs/architecture_zh.md「驗證順序」、docs/threat_model_zh.md「TTL / Age」「Replay Protection」。
-  修復 P1-03、P1-05、P1-07、P1-22 時，文件加了四條規則，模型同步改嚴（README「修復後的模型改動」）。
+  修復 P1-03、P1-05、P1-07、P1-22、P1-25、P1-32、P1-34、P1-35 時，文件加了規則，模型同步改嚴（README「修復後的模型改動」）。
 """
 from dataclasses import dataclass, replace
 import hashlib
+import unicodedata
 
 SCHEMA, TOPIC = 'ros2_pqc.twist.v1', '/cmd_vel/raw'
 OK, SCHEMA_ERROR, ALG_UNSUPPORTED, DIGEST_MISMATCH, SIG_INVALID, REPLAY, EXPIRED, KEY_NOT_TRUSTED, INTERNAL = range(9)
@@ -16,6 +17,17 @@ NAMES = ['OK', 'SCHEMA_ERROR', 'ALG_UNSUPPORTED', 'DIGEST_MISMATCH', 'SIG_INVALI
          'KEY_NOT_TRUSTED', 'INTERNAL_ERROR']
 U32, U64 = 2**32 - 1, 2**64 - 1
 SKEW_NS = 100 * 10**6   # 文件：未來時間戳與時鐘倒退的容許值
+
+
+MAX_TTL = 1000          # 文件：max_ttl_ms 的預設值
+SHOWN = 256             # 文件：事件中 source_id 與 key_id 的長度上限
+
+
+def shown(text, limit=SHOWN):
+    """事件中的名稱：過長時保留前 limit-1 個字元加 …，控制、格式、未指派與空格以外的空白字元換成 U+FFFD。"""
+    if len(text) > limit:
+        text = text[:limit - 1] + '…'
+    return ''.join(c if c == ' ' or unicodedata.category(c)[0] not in 'CZ' else '\ufffd' for c in text)
 
 
 def is_finite(bits):
@@ -102,13 +114,15 @@ class RefVerifier:
     signed(金鑰編號, digest, signature) 查測試端的簽章帳本，不呼叫 liboqs 驗章。
     ready=(最早, 最晚)：verifier 就緒時刻所在的範圍。最早以前簽的一律過期，最晚以後簽的不受影響。"""
 
-    def __init__(self, trust, signed, window=1, topic=TOPIC, ready=(0, 0)):
+    def __init__(self, trust, signed, window=1, topic=TOPIC, ready=(0, 0), max_ttl=MAX_TTL):
         self.trust, self.signed, self.size, self.topic, self.windows = trust, signed, window, topic, {}
-        self.ready = ready
+        self.ready, self.max_ttl = ready, max_ttl
 
     def step(self, m, now_ns):
         """回傳允許的 result code 集合；只有文件沒有定義時才會多於一個。"""
         if m.version != 1 or m.schema != SCHEMA:
+            return {SCHEMA_ERROR}
+        if m.sec < 0 or m.nsec >= 10**9:      # 文件：source_stamp 必須非負且已正規化
             return {SCHEMA_ERROR}
         if not all(map(is_finite, m.cmd)):
             return {SCHEMA_ERROR}
@@ -117,15 +131,13 @@ class RefVerifier:
         enabled, kid = self.trust.get((m.source, m.key), (False, None))
         if not enabled:
             return {KEY_NOT_TRUSTED}
-        if m.stamp_ns < 0:   # P1-34：文件沒有規定代碼，只要求拒絕
-            return {DIGEST_MISMATCH, INTERNAL, SCHEMA_ERROR}
         digest = msg_digest(m, self.topic)
         if digest != m.digest:
             return {DIGEST_MISMATCH}
         if not self.signed(kid, digest, m.signature):
             return {SIG_INVALID}
         window = self.windows.setdefault((m.source, m.key), RefWindow(self.size))
-        if now_ns - m.stamp_ns > m.ttl * 1_000_000 or m.stamp_ns <= self.ready[0]:
+        if now_ns - m.stamp_ns > min(m.ttl, self.max_ttl) * 1_000_000 or m.stamp_ns <= self.ready[0]:
             return {EXPIRED}
         if m.stamp_ns > now_ns + SKEW_NS:
             window.accept(m.seq)      # 文件：序號仍視為用過，時間到了也不能重送

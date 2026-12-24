@@ -54,7 +54,8 @@ Verifier 計算：
 age_ns = verifier_receive_time_ns - source_stamp_ns
 ```
 
-若 `age_ns > ttl_ms * 1_000_000`，結果為 `RESULT_EXPIRED`。時間戳領先 verifier 超過 `max_future_skew_ms` 也是
+若 `age_ns > min(ttl_ms, max_ttl_ms) * 1_000_000`，結果為 `RESULT_EXPIRED`。`max_ttl_ms`（預設 1000）是 verifier 的參數，限制 signer 誤設
+或設定遭竄改時的影響；signer 需要更長的 TTL 時，兩端都要調整。這項檢查在驗章後重新讀取時間，處理中的停頓也計入。時間戳領先 verifier 超過 `max_future_skew_ms` 也是
 `RESULT_EXPIRED`，所以 signer 與 verifier 的時鐘必須同步在 100 ms 內。
 因領先而被拒的命令仍會用掉它的 sequence，時間到了也不能重送。
 
@@ -78,8 +79,8 @@ Signer 會丟棄在 DDS 與佇列中停留超過 `ttl_ms` 的 raw 命令，依�
 重啟 verifier 也能解除最後一種停擺，但它會忘記用過的 sequence。若有人錄下超前期間簽的命令，時間到了就能執行，
 所以有這種疑慮時請換 `key_id`。signer 與 verifier 同機、時鐘曾短暫超前時也一樣：兩端都重啟，超前期間錄下的命令就可能執行。
 
-verifier 的時鐘落後 D 秒時，正常命令看起來都像來自未來。此時日誌會寫 signer 超前，但也可能是 verifier 自己的時鐘落後，
-請兩邊都檢查。開機後尚未對時的主機若收到重送的舊錄音，正常命令會停擺到對時為止。
+verifier 的時鐘落後 D 秒時，正常命令看起來都像來自未來。日誌會提示兩種可能，請兩邊都檢查。
+開機後尚未對時的主機若收到重送的舊錄音，正常命令會停擺到對時為止。
 
 ### Namespace
 
@@ -94,6 +95,14 @@ verifier 的時鐘落後 D 秒時，正常命令看起來都像來自未來。�
 
 Verifier 每秒檢查一次檔案，停用或移除金鑰約 1 秒內生效。檔案無法讀取或內容有誤時不信任任何金鑰，直到修好為止。
 重複的 `(source_id, key_id)`、未知欄位、非布林的 `enabled` 都視為錯誤。換鑰時請使用新的 `key_id`。
+啟動時檔案不存在也一樣，檔案出現後約 1 秒內開始接受命令。signer 缺少私鑰時同樣每秒重試，期間不簽章。
+
+store、已啟用的公鑰或它們所在的目錄若可被其他使用者寫入，或私鑰可被其他使用者讀取，節點會在日誌警告，但仍會繼續執行。
+
+### 節點異常結束
+
+`app_sig.launch.py` 會在 signer 結束約 1 秒後重新啟動它；verifier 不會自動重啟，因為重啟會忘記用過的 sequence。
+沒有新命令時，verifier 不會代為送出停止命令，馬達端仍必須自己設定逾時停止。
 
 ## 已知限制
 
@@ -106,6 +115,8 @@ Verifier 每秒檢查一次檔案，停用或移除金鑰約 1 秒內生效。�
 - `use_sim_time: true` 時，時間由 `/clock` 決定，能發佈 `/clock` 的人就能控制 TTL。只用於模擬。
 - 兩個 verifier 同時執行時，每筆命令會發佈兩次。verifier 只會在日誌警告。
 - `header` 不在簽章範圍內，不可用於判斷。
+- 能改寫封包的人可以在字串欄位後附加 NUL 與任意 bytes，ROS 2 解碼時會截掉，簽章仍有效。命令、時間與 sequence 不受影響。
+- 簽章沒有加上用途標記（domain separation），所以這把私鑰不可用於其他協定。
 
 ## 非目標
 

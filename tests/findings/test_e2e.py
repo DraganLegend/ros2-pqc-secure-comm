@@ -146,12 +146,12 @@ def test_control_p1_04_clock_topic_alone_has_no_effect(rig):
 # ---------- P1-07 verifier 重啟後重放 ----------
 
 def accept_then_restart(rig):
-    v = rig.verifier()
+    v = rig.verifier(max_ttl_ms=20000)
     rig.verifier_up()
-    m = LocalSigner(ttl_ms=20000).sign(5)    # 放寬 TTL，排除「就緒前已過期」的時序影響
+    m = LocalSigner(ttl_ms=20000).sign(5)    # 放寬 TTL 與上限（P1-25），排除「就緒前已過期」的時序影響
     need(rig.deliver(m) == ('OK', True), '前置：第一次應被接受')
     v.kill()
-    rig.verifier()
+    rig.verifier(max_ttl_ms=20000)
     rig.verifier_up()
     return m
 

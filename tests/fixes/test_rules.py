@@ -2,7 +2,11 @@
 import os
 import time
 
-from lib import MS, S, LocalSigner, LocalVerifier, need, tmpdir, write_store
+import pytest
+import yaml
+from lib import MS, PRIV, SRC, S, LocalSigner, LocalVerifier, need, tmpdir, write_store
+from ros2_pqc_crypto.errors import KeyStoreError
+from ros2_pqc_crypto.generate_demo_keys import generate_demo_keys
 
 
 def tick(verifier):
@@ -99,6 +103,106 @@ def test_raw_command_older_than_ttl_is_not_signed():
     assert s.sign(1) is None
     s.node._raw_stamp_ns = time.time_ns() - 100 * MS
     assert s.sign(2) is not None
+
+
+# ---------- P1-25、P1-26 TTL 上限與發佈前檢查 ----------
+
+def test_ttl_is_capped_by_the_verifier():
+    """上限取代較長的 ttl_ms，不會拒絕整筆命令；較短的 ttl_ms 仍以自己的值為準。"""
+    for params, ttl_ms, limit_ms in (({}, 60000, 1000), ({}, 500, 500), (dict(max_ttl_ms=3000), 60000, 3000)):
+        for late_ms, want in ((limit_ms - 100, 'OK'), (limit_ms + 100, 'EXPIRED')):
+            v, s = LocalVerifier(**params), LocalSigner(ttl_ms=ttl_ms)
+            assert v.feed(s.sign(1), offset_ns=late_ms * MS).code == want, (params, ttl_ms, late_ms)
+
+
+def test_command_that_expired_during_verification_does_not_use_its_sequence():
+    v, s = LocalVerifier(), LocalSigner()
+    m, verify = s.sign(1), v.node._backend.verify
+
+    def slow(*args):
+        v.node.clk.offset += 2 * S
+        return verify(*args)
+    v.node._backend.verify = slow
+    r = v.feed(m)
+    assert r.code == 'EXPIRED' and not r.forwarded
+    assert int(r.event.reason.split()[2]) >= 2 * S > r.event.age_ns      # age_ns 仍是收到時的值
+    v.node._backend.verify = verify
+    v.node._clock_offset_ns = v.node._not_before_ns = 0          # 清除模擬停頓留下的時鐘紀錄
+    assert v.feed(m).code == 'OK'
+
+
+# ---------- P1-30 啟動時缺檔 ----------
+
+def test_missing_store_trusts_nothing_until_it_appears():
+    path = tmpdir() / 'store.yaml'
+    v, s = LocalVerifier(trust_store_path=path), LocalSigner()
+    assert v.feed(s.sign(1)).code == 'KEY_NOT_TRUSTED'
+    write_store(path, {})
+    tick(v)
+    assert v.feed(s.sign(2)).code == 'OK'
+
+
+def test_signer_ignores_a_truncated_key_and_retries():
+    path = tmpdir() / 'priv.key'
+    path.write_bytes(PRIV.read_bytes()[:100])
+    s = LocalSigner(private_key_path=path)
+    assert s.sign(1) is None
+    path.write_bytes(PRIV.read_bytes())
+    s.node._load_private_key()
+    assert LocalVerifier().feed(s.sign(2)).code == 'OK'
+
+
+# ---------- P1-34、P1-35 事件內容 ----------
+
+def test_trusted_identity_is_reported_unchanged():
+    path = write_store(tmpdir() / 'store.yaml', dict(source_id='robot é 1', key_id='k' * 256))
+    r = LocalVerifier(trust_store_path=path).feed(LocalSigner(source_id='robot é 1', key_id='k' * 256).sign(1))
+    assert (r.code, r.event.source_id, r.event.key_id) == ('OK', 'robot é 1', 'k' * 256)
+
+
+def test_shortened_identity_cannot_pass_for_a_trusted_one():
+    """被截短的名稱以 … 結尾，不會和 256 字元的合法名稱相同。"""
+    m = LocalSigner().sign(1)
+    m.source_id = 'k' * 257
+    r = LocalVerifier().feed(m)
+    assert r.code == 'KEY_NOT_TRUSTED' and r.event.source_id == 'k' * 255 + '…'
+
+
+# ---------- P1-37 金鑰工具 ----------
+
+def keygen(d, key_id):
+    generate_demo_keys(keys_dir=d, source_id=SRC, key_id=key_id, overwrite=True)
+
+
+def trusted(d):
+    return [(e['source_id'], e['key_id']) for e in yaml.safe_load((d / 'trust/trust_store.yaml').read_text())['trusted_keys']]
+
+
+def test_new_key_id_removes_only_entries_whose_key_file_was_replaced():
+    """公鑰檔名固定。若留下指向同一檔案的舊項目，新私鑰就能以舊身分簽章。"""
+    d = tmpdir()
+    keygen(d, 'k1')
+    other = d / 'trust/other.key'
+    other.write_bytes((d / 'trust/demo_source_mldsa44_pub.key').read_bytes())
+    store = d / 'trust/trust_store.yaml'
+    payload = yaml.safe_load(store.read_text())
+    payload['trusted_keys'].append(dict(source_id='robot_b', key_id='b1', sig_scheme='ML_DSA_44',
+                                        public_key_path='other.key', enabled=False))
+    store.write_text(yaml.safe_dump(payload))
+    keygen(d, 'k2')
+    assert trusted(d) == [('robot_b', 'b1'), (SRC, 'k2')]
+    assert not yaml.safe_load(store.read_text())['trusted_keys'][0]['enabled']
+
+
+def test_invalid_store_is_not_overwritten():
+    d = tmpdir()
+    keygen(d, 'k1')
+    store, private = d / 'trust/trust_store.yaml', d / 'signer/mldsa44_private.key'
+    store.write_text('trusted_keys: [')
+    before = private.read_bytes()
+    with pytest.raises(KeyStoreError):
+        keygen(d, 'k2')
+    assert store.read_text() == 'trusted_keys: [' and private.read_bytes() == before
 
 
 # ---------- P1-02、P1-08 signer 序號 ----------

@@ -9,6 +9,7 @@ import rclpy
 from geometry_msgs.msg import Twist
 from rcl_interfaces.msg import SetParametersResult
 from rclpy.clock import Clock, ClockType
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 
@@ -35,6 +36,23 @@ from ros2_pqc_crypto.timing import attach_verifier_timing
 from ros2_pqc_interfaces.msg import SignedTwist, VerificationEvent
 
 
+EVENT_ID_LIMIT = 256
+EVENT_REASON_LIMIT = 1024
+
+
+def printable(text: str, limit: int) -> str:
+    """Untrusted text made safe for events, terminals and logs."""
+    if len(text) <= limit and text.isprintable():
+        return text
+    clipped = text if len(text) <= limit else text[:limit - 1] + '\u2026'
+    return ''.join(char if char.isprintable() else '\ufffd' for char in clipped)
+
+
+def stamp_is_valid(stamp) -> bool:
+    """One instant has one representation; Time also allows nanosec >= 10**9 on the wire."""
+    return stamp.sec >= 0 and stamp.nanosec < 1_000_000_000
+
+
 class VerifierNode(Node):
     def __init__(self) -> None:
         super().__init__('ros2_pqc_verifier')
@@ -47,6 +65,7 @@ class VerifierNode(Node):
         self.declare_parameter('command_scope', '')
         self.declare_parameter('max_future_skew_ms', 100)
         self.declare_parameter('clock_state_path', '')
+        self.declare_parameter('max_ttl_ms', 1000)
 
         self._trust_store_path = self.get_parameter('trust_store_path').value
         self._expected_payload_schema = self.get_parameter('expected_payload_schema').value
@@ -60,6 +79,9 @@ class VerifierNode(Node):
         self._max_future_skew_ns = int(self.get_parameter('max_future_skew_ms').value) * 1_000_000
         if self._max_future_skew_ns < 0:
             raise ValueError('max_future_skew_ms must not be negative.')
+        self._max_ttl_ms = int(self.get_parameter('max_ttl_ms').value)
+        if self._max_ttl_ms <= 0:
+            raise ValueError('max_ttl_ms must be positive.')
         # Commands stamped at or before this time are never accepted.
         self._not_before_ns = 0
         self._simulated_time = bool(self.get_parameter('use_sim_time').value)
@@ -78,11 +100,13 @@ class VerifierNode(Node):
                 'use 1 for velocity commands.'
             )
 
+        # A store that is missing now is picked up by the periodic check once it exists.
+        self._trust_store = TrustStore.unloaded(self._trust_store_path)
+        self._trust_store_error = ''
+        self._reload_trust_store()
         try:
-            self._trust_store = TrustStore.from_file(self._trust_store_path)
             self._backend = OqsMlDsa44Backend()
         except Exception as exc:
-            self._trust_store = None
             self._backend = None
             self.get_logger().error(f'Failed to initialize verifier backend: {exc}')
 
@@ -117,7 +141,6 @@ class VerifierNode(Node):
             '/pqc/verify_event',
             event_qos,
         )
-        self._trust_store_error = ''
         self._verified_publishers = 1
         # Wall and simulated time may stop or jump; the check must keep running.
         self._housekeeping_timer = self.create_timer(
@@ -186,8 +209,6 @@ class VerifierNode(Node):
         self._verified_publishers = count
 
     def _reload_trust_store(self) -> None:
-        if self._trust_store is None:
-            return
         try:
             reloaded = self._trust_store.reload_if_changed()
         except Exception as exc:
@@ -197,7 +218,9 @@ class VerifierNode(Node):
             return
         self._trust_store_error = ''
         if reloaded:
-            self.get_logger().info('Trust store reloaded.')
+            self.get_logger().info('Trust store loaded.')
+            for warning in self._trust_store.permission_warnings():
+                self.get_logger().warning(warning)
 
     def _check_clock_step(self, now_ns: int) -> None:
         """After a backward clock step, refuse everything signed before the step.
@@ -221,17 +244,43 @@ class VerifierNode(Node):
         else:
             self._clock_offset_ns = max(self._clock_offset_ns, offset_ns)
 
+    def _check_freshness(self, msg: SignedTwist, source_stamp_ns: int) -> tuple:
+        """Time and replay rules for a correctly signed command. Returns (result_code, reason).
+
+        Runs last, with its own clock reading, so time spent verifying counts as well.
+        """
+        now_ns = self.get_clock().now().nanoseconds
+        self._check_clock_step(now_ns)
+        age_ns = now_ns - source_stamp_ns
+        ttl_ms = min(int(msg.ttl_ms), self._max_ttl_ms)
+        if age_ns > ttl_ms * 1_000_000:
+            return RESULT_EXPIRED, (
+                f'Message age {age_ns} ns exceeds {ttl_ms} ms (ttl_ms={msg.ttl_ms}, max_ttl_ms={self._max_ttl_ms})'
+            )
+        if -age_ns > self._max_future_skew_ns:
+            # Whoever recorded this command must not succeed once its time comes.
+            self._replay_window.check_and_update(msg.source_id, msg.key_id, msg.sequence)
+            self.get_logger().error(
+                f'Clock of signer {msg.source_id}/{msg.key_id} is ahead by {-age_ns / 1e9:.3f} s, or the clock of '
+                'this host is behind; check both. If the signer was ahead, restarting it after the correction '
+                'needs a new key_id or has to wait that long.',
+                throttle_duration_sec=10.0,
+            )
+            return RESULT_EXPIRED, f'source_stamp is {-age_ns} ns in the future'
+        if source_stamp_ns <= self._not_before_ns:
+            return RESULT_EXPIRED, 'Signed before this verifier was ready or before a backward clock step.'
+        if not self._replay_window.check_and_update(msg.source_id, msg.key_id, msg.sequence):
+            return RESULT_REPLAY, f'Replayed or stale sequence detected: {msg.sequence}'
+        return RESULT_OK, ''
+
     def _on_signed_twist(self, msg: SignedTwist) -> None:
         start_ns = time.perf_counter_ns()
         now_ns = self.get_clock().now().nanoseconds
         source_stamp_ns = (int(msg.source_stamp.sec) * 1_000_000_000) + int(msg.source_stamp.nanosec)
         age_ns = max(0, now_ns - source_stamp_ns)
-        self._check_clock_step(now_ns)
 
         result_code = RESULT_INTERNAL_ERROR
         reason = ''
-        ok = False
-
         try:
             if msg.payload_version != PAYLOAD_VERSION_V1 or msg.payload_version != self._expected_payload_version:
                 result_code = RESULT_SCHEMA_ERROR
@@ -239,6 +288,9 @@ class VerifierNode(Node):
             elif msg.payload_schema != self._expected_payload_schema:
                 result_code = RESULT_SCHEMA_ERROR
                 reason = f'Unexpected payload_schema: {msg.payload_schema}'
+            elif not stamp_is_valid(msg.source_stamp):
+                result_code = RESULT_SCHEMA_ERROR
+                reason = f'Invalid source_stamp: sec={msg.source_stamp.sec} nanosec={msg.source_stamp.nanosec}'
             elif not is_finite_twist(msg.command):
                 result_code = RESULT_SCHEMA_ERROR
                 reason = 'Command contains NaN or infinity.'
@@ -248,7 +300,7 @@ class VerifierNode(Node):
                     f'Unsupported algorithms sig_scheme={msg.sig_scheme} '
                     f'hash_scheme={msg.hash_scheme}'
                 )
-            elif self._trust_store is None or self._backend is None:
+            elif self._backend is None:
                 result_code = RESULT_INTERNAL_ERROR
                 reason = 'Verifier backend is not initialized.'
             else:
@@ -277,30 +329,10 @@ class VerifierNode(Node):
                     elif not self._backend.verify(public_key, expected_digest, bytes(msg.signature)):
                         result_code = RESULT_SIG_INVALID
                         reason = 'ML-DSA-44 signature verification failed.'
-                    elif age_ns > int(msg.ttl_ms) * 1_000_000:
-                        result_code = RESULT_EXPIRED
-                        reason = f'Message age {age_ns} ns exceeds ttl_ms={msg.ttl_ms}'
-                    elif source_stamp_ns - now_ns > self._max_future_skew_ns:
-                        result_code = RESULT_EXPIRED
-                        reason = f'source_stamp is {source_stamp_ns - now_ns} ns in the future'
-                        # Whoever recorded this command must not succeed once its time comes.
-                        self._replay_window.check_and_update(msg.source_id, msg.key_id, msg.sequence)
-                        self.get_logger().error(
-                            f'Clock of signer {msg.source_id}/{msg.key_id} is ahead by '
-                            f'{(source_stamp_ns - now_ns) / 1e9:.3f} s. After correcting it, a signer restart '
-                            'needs a new key_id or has to wait that long.',
-                            throttle_duration_sec=10.0,
-                        )
-                    elif source_stamp_ns <= self._not_before_ns:
-                        result_code = RESULT_EXPIRED
-                        reason = 'Signed before this verifier was ready or before a backward clock step.'
-                    elif not self._replay_window.check_and_update(msg.source_id, msg.key_id, msg.sequence):
-                        result_code = RESULT_REPLAY
-                        reason = f'Replayed or stale sequence detected: {msg.sequence}'
                     else:
-                        result_code = RESULT_OK
-                        ok = True
-                        self._verified_publisher.publish(msg.command)
+                        result_code, reason = self._check_freshness(msg, source_stamp_ns)
+                        if result_code == RESULT_OK:
+                            self._verified_publisher.publish(msg.command)
         except Exception as exc:
             result_code = RESULT_INTERNAL_ERROR
             reason = f'Internal verification error: {exc}'
@@ -311,9 +343,9 @@ class VerifierNode(Node):
         event.header.stamp = self.get_clock().now().to_msg()
         event.ok = (result_code == RESULT_OK)
         event.result_code = result_code
-        event.reason = reason
-        event.source_id = msg.source_id
-        event.key_id = msg.key_id
+        event.reason = printable(reason, EVENT_REASON_LIMIT)
+        event.source_id = printable(msg.source_id, EVENT_ID_LIMIT)
+        event.key_id = printable(msg.key_id, EVENT_ID_LIMIT)
         event.sequence = msg.sequence
         event.verify_ns = verify_ns
         event.age_ns = age_ns
@@ -325,7 +357,7 @@ def main(args=None) -> None:
     node = VerifierNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()

@@ -64,9 +64,9 @@ def test_arbitrary_unsigned_message_never_published(bench, m, right_digest):
 @n(1500)
 @given(ttl=u32, delta=st.one_of(st.integers(-2, 2), st.integers(-10**12, 10**12)))
 def test_ttl_boundary(bench, ttl, delta):
-    """V4 age == ttl 接受、多 1 ns 拒絕（文件：age_ns > ttl_ms * 1_000_000 才過期）。"""
+    """V4 age 等於 ttl_ms 與 max_ttl_ms 中較小者時接受，多 1 ns 拒絕（P1-25）。"""
     bench.reset()
-    age = ttl * 10**6 + delta
+    age = min(ttl, spec.MAX_TTL) * 10**6 + delta
     assume(0 <= age <= T0)
     event, _ = bench.feed(to_ros(build(Op(ttl=ttl, age=age), bench.keys, T0, [])), T0)
     assert event.result_code == (spec.EXPIRED if delta > 0 else spec.OK)
@@ -153,18 +153,76 @@ def test_replay_window_matches_reference(size, base, steps):
         assert window.check_and_update(*ident, base + d) == model.setdefault(ident, spec.RefWindow(size)).accept(base + d)
 
 
-# ---- 以下性質依文件應成立，目前已知不成立。strict=True：一旦修好，測試會以 XPASS 失敗提醒更新。
-
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason='P1-32')
 @n(200)
 @given(k=st.integers(1, 3))
-def test_source_stamp_field_change_is_rejected_strict(bench, k):
-    """V6 改寫 source_stamp 欄位（sec-k, nanosec+k*10^9）應被拒絕。V2 只改單一子欄位，不涵蓋這種寫法。"""
+def test_source_stamp_field_change_is_rejected(bench, k):
+    """V6 改寫 source_stamp 欄位（sec-k, nanosec+k*10^9）會被拒絕（P1-32）。V2 只改單一子欄位，不涵蓋這種寫法。"""
     bench.reset()
     m = build(Op(), bench.keys, T0, [])
     event, _ = bench.feed(to_ros(replace(m, sec=m.sec - k, nsec=m.nsec + k * 10**9)), T0)
-    assert not event.ok
+    assert event.result_code == spec.SCHEMA_ERROR
 
+
+@n(400)
+@given(ttl=u32, age=st.integers(0, 1200 * 10**6), stall=st.integers(0, 1200 * 10**6))
+def test_time_spent_verifying_counts(bench, ttl, age, stall):
+    """V13 驗章期間經過的時間也計入 age：發佈當下已過期就不發佈（P1-26）。"""
+    bench.reset()
+    m, verify = build(Op(ttl=ttl, age=age), bench.keys, T0, []), bench.node._backend.verify
+
+    def slow(*args):
+        bench.clock.ns += stall
+        bench.mono_ns += stall
+        return verify(*args)
+    bench.node._backend.verify = slow
+    try:
+        event, verified = bench.feed(to_ros(m), T0)
+    finally:
+        bench.node._backend.verify = verify
+    assert event.ok == bool(verified) == (age + stall <= min(ttl, spec.MAX_TTL) * 10**6)
+
+
+@n(400)
+@given(ttl=u32, over=st.integers(1, 10**12), seq=st.integers(1, U64), lower=st.integers(1, U64))
+def test_expired_command_does_not_use_its_sequence(bench, ttl, over, seq, lower):
+    """V15 過期的合法簽章不會用掉序號：之後序號較小的新命令仍被接受。"""
+    bench.reset()
+    late = build(Op(seq=seq, ttl=ttl, age=min(ttl, spec.MAX_TTL) * 10**6 + over), bench.keys, T0, [])
+    assert bench.feed(to_ros(late), T0)[0].result_code == spec.EXPIRED
+    assert bench.feed(to_ros(build(Op(seq=seq - min(seq, lower)), bench.keys, T0, [])), T0)[0].ok
+
+
+def test_unexpected_error_is_reported_and_blocks_the_command(bench):
+    """V16 驗證過程發生未預期的例外時，回報 INTERNAL_ERROR、不發佈，之後仍能處理命令。"""
+    bench.reset()
+    m, verify = to_ros(build(Op(), bench.keys, T0, [])), bench.node._backend.verify
+
+    def broken(*args):
+        raise RuntimeError('injected')
+    bench.node._backend.verify = broken
+    try:
+        event, verified = bench.feed(m, T0)
+    except RuntimeError as exc:
+        raise AssertionError('例外傳出 callback，節點會結束') from exc
+    finally:
+        bench.node._backend.verify = verify
+    assert event.result_code == spec.INTERNAL and not event.ok and not verified
+    assert bench.feed(m, T0)[0].ok
+
+
+@n(400)
+@given(source=text, key=text, extra=st.sampled_from([0, 0, 250, 300]))
+def test_event_names_are_bounded_and_printable(bench, source, key, extra):
+    """V14 未受信任的名稱在事件中有長度上限，且沒有控制字元（P1-35）。"""
+    bench.reset()
+    m = replace(build(Op(), bench.keys, T0, []), source='x' * extra + source, key=key, schema=spec.SCHEMA)
+    event, _ = bench.feed(to_ros(m), T0)
+    assert (event.source_id, event.key_id) == (spec.shown(m.source), spec.shown(m.key))
+    assert len(event.source_id) <= 256 and len(event.reason) <= 1024
+    assert (event.source_id + event.key_id + event.reason).isprintable()
+
+
+# ---- 以下性質依文件應成立，目前已知不成立。strict=True：一旦修好，測試會以 XPASS 失敗提醒更新。
 
 @pytest.mark.xfail(strict=True, raises=AssertionError, reason='P1-03')
 @n(200)

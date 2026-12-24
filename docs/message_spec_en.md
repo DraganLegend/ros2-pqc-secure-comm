@@ -81,8 +81,10 @@ Rules:
 - `result_code == RESULT_OK` means `ok=true`
 - `result_code != RESULT_OK` means `ok=false`
 - `reason` is a debug string only
+- `source_id` and `key_id` hold at most 256 characters and `reason` 1024; longer text is cut and ends in `…`. Control and other invisible characters become `U+FFFD`
+- a packet that cannot be decoded as `SignedTwist` is dropped by ROS 2 before the node sees it, so it has no event
 - benchmark and statistics should depend on `result_code`
-- `age_ns` is `0` for a timestamp in the future
+- `age_ns` is the age when the message was received, and `0` for a timestamp in the future
 
 ## Canonical Payload
 
@@ -123,8 +125,9 @@ A message with a valid signature is `RESULT_OK` only if all of these hold:
 
 | Rule | Otherwise |
 |---|---|
+| `source_stamp.sec` is not negative and `source_stamp.nanosec` is below 1,000,000,000. Checked before the key lookup | `RESULT_SCHEMA_ERROR` |
 | All six velocity values are finite. Checked before the key lookup; the signer refuses them too | `RESULT_SCHEMA_ERROR` |
-| `now - source_stamp <= ttl_ms` | `RESULT_EXPIRED` |
+| `now - source_stamp <= min(ttl_ms, max_ttl_ms)`, where `now` is read after the signature check and `max_ttl_ms` is a verifier parameter (default 1000) | `RESULT_EXPIRED` |
 | `source_stamp - now <= max_future_skew_ms` (default 100) | `RESULT_EXPIRED` |
 | `source_stamp` is later than the moment the verifier became ready, and later than the time reached before the last backward clock step plus `max_future_skew_ms` | `RESULT_EXPIRED` |
 | `sequence` is greater than every accepted one for the same `(source_id, key_id)` (`replay_window_size: 1`) | `RESULT_REPLAY` |

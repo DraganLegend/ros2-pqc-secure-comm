@@ -1,0 +1,34 @@
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 26 items / 26 deselected
+
+============================ 26 deselected in 0.17s ============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 6 items
+
+test_nodes.py::test_parameters_are_fixed_on_both_nodes PASSED            [ 16%]
+test_nodes.py::test_second_publisher_on_verified_is_reported PASSED      [ 33%]
+test_nodes.py::test_stopping_the_launch_does_not_respawn_the_signer PASSED [ 50%]
+test_nodes.py::test_idle_node_stops_on_a_single_sigterm[signer] PASSED   [ 66%]
+test_nodes.py::test_idle_node_stops_on_a_single_sigterm[verifier] PASSED [ 83%]
+test_nodes.py::test_control_plain_rclpy_node_misses_the_sigterm PASSED   [100%]
+
+============================== 6 passed in 18.97s ==============================
+============================= test session starts ==============================
+platform linux -- Python 3.10.12, pytest-6.2.5, py-1.10.0, pluggy-0.13.0 -- /usr/bin/python3
+rootdir: /tests/fixes
+plugins: ament-flake8-0.12.15, ament-lint-0.12.15, ament-pep257-0.12.15, ament-copyright-0.12.15, ament-xmllint-0.12.15, launch-testing-ros-0.19.14, launch-testing-1.0.16, colcon-core-0.21.3
+collecting ... liboqs-python faulthandler is disabled
+collected 8 items / 8 deselected
+
+============================ 8 deselected in 0.22s =============================
+============================== 6 passed in 22.09s ==============================
+============================== 6 passed in 19.04s ==============================
+============================== 6 passed in 19.07s ==============================

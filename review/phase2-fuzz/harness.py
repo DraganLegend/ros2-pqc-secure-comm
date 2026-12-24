@@ -142,6 +142,6 @@ def check(m, allowed, event, verified, now_ns=None):
     assert event.result_code in allowed, f'model={names} product={spec.NAMES[event.result_code]} {event.reason[:200]!r}'
     assert event.ok == (event.result_code == spec.OK)
     assert verified == ([m.cmd] if event.ok else []), 'verified 內容或筆數與判定不符'
-    assert (event.source_id, event.key_id, event.sequence) == (m.source, m.key, m.seq)
+    assert (event.source_id, event.key_id, event.sequence) == (spec.shown(m.source), spec.shown(m.key), m.seq)
     if now_ns is not None and now_ns >= m.stamp_ns:
         assert event.age_ns == now_ns - m.stamp_ns

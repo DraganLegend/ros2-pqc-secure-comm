@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- 介入實驗：只改 Fast DDS DataReader 的 initialAcknackDelay（預設 70 ms） -->
+<profiles xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
+  <data_reader profile_name="ack" is_default_profile="true">
+    <times><initialAcknackDelay><nanosec>10000000</nanosec></initialAcknackDelay></times>
+  </data_reader>
+</profiles>

@@ -55,7 +55,9 @@ The verifier computes:
 age_ns = verifier_receive_time_ns - source_stamp_ns
 ```
 
-If `age_ns > ttl_ms * 1_000_000`, the result is `RESULT_EXPIRED`. A timestamp more than `max_future_skew_ms` ahead of the
+If `age_ns > min(ttl_ms, max_ttl_ms) * 1_000_000`, the result is `RESULT_EXPIRED`. `max_ttl_ms` (default 1000) is a verifier
+parameter that limits the damage of a misconfigured signer; raise it too if the signer needs a longer TTL. The clock is read
+again after the signature check, so a stall during processing counts. A timestamp more than `max_future_skew_ms` ahead of the
 verifier is also `RESULT_EXPIRED`, so signer and verifier clocks must agree within 100 ms.
 A command refused for being ahead still uses up its sequence, so it cannot be replayed once its time comes.
 
@@ -81,8 +83,8 @@ Restarting the verifier also ends the last kind of stop, but it forgets used seq
 ahead could then run once their time comes, so change the `key_id` if that is a concern. The same applies when signer and verifier share a host whose clock ran ahead for a
 while: if both restart, commands recorded during that time may run.
 
-When the verifier clock is D seconds behind, normal commands look like they come from the future. The log then says the signer
-is ahead, but the verifier clock may be the slow one, so check both. If a host that has not synchronized after boot receives a
+When the verifier clock is D seconds behind, normal commands look like they come from the future. The log names
+both possible causes, so check both. If a host that has not synchronized after boot receives a
 replayed old recording, normal commands stop until it synchronizes.
 
 ### Namespace
@@ -99,6 +101,17 @@ Both nodes refuse every parameter change after startup, including `use_sim_time`
 The verifier checks the file once per second, so disabling or removing a key takes effect in about one second. If the file is
 unreadable or invalid, no key is trusted until it is fixed. A duplicate `(source_id, key_id)`, an unknown field, or an `enabled`
 value that is not a boolean is an error. Use a new `key_id` when you replace a key.
+The same holds if the file is missing at startup; commands are accepted about one second after it appears. A signer without its
+private key also retries every second and signs nothing meanwhile.
+
+The nodes log a warning, but keep running, if other users can write the store, an enabled public key or their directories, or
+can read the private key.
+
+### Node Crashes
+
+`app_sig.launch.py` restarts the signer about one second after it exits. It does not restart the verifier, because a restart
+forgets used sequences. The verifier never sends a stop command on its own when commands cease, so the motor side still needs
+its own timeout.
 
 ## Known Limits
 
@@ -116,6 +129,9 @@ value that is not a boolean is an error. Use a new `key_id` when you replace a k
 - With `use_sim_time: true`, whoever publishes `/clock` controls the TTL. Use it for simulation only.
 - Two running verifiers publish every command twice. The verifier only logs a warning.
 - `header` is not signed; do not base decisions on it.
+- Whoever can rewrite packets can append a NUL and arbitrary bytes to string fields. ROS 2 cuts them off while decoding and the
+  signature stays valid. The command, time and sequence are unaffected.
+- Signatures carry no purpose label (domain separation), so never use this private key in another protocol.
 
 ## Non-Goals
 

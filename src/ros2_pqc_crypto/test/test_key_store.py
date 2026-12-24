@@ -1,7 +1,7 @@
 import pytest
 
 from ros2_pqc_crypto.errors import KeyStoreError
-from ros2_pqc_crypto.key_store import TrustStore
+from ros2_pqc_crypto.key_store import TrustStore, loose_permissions
 
 ENTRY = """- source_id: demo_source
   key_id: k1
@@ -66,3 +66,36 @@ def test_reload_applies_edits_and_fails_closed(tmp_path) -> None:
 
     path.write_text(enabled, encoding='utf-8')
     assert store.reload_if_changed() and _key(store) == b'public-key'
+
+
+def test_unloaded_store_trusts_nothing_until_the_file_appears(tmp_path) -> None:
+    store = TrustStore.unloaded(tmp_path / 'trust_store.yaml')
+    assert _key(store) is None
+    with pytest.raises(KeyStoreError):
+        store.reload_if_changed()
+    _write(tmp_path, 'trusted_keys:\n' + ENTRY + '  enabled: true\n')
+    assert store.reload_if_changed() and _key(store) == b'public-key'
+
+
+def test_permission_warnings_cover_every_way_to_change_trust(tmp_path) -> None:
+    tmp_path.chmod(0o755)
+    path = _write(tmp_path, 'trusted_keys:\n' + ENTRY + '  enabled: true\n')
+    for file in (path, tmp_path / 'pub.key'):
+        file.chmod(0o644)
+    store = TrustStore.from_file(path)
+    assert store.permission_warnings() == []
+    for target, normal in ((path, 0o644), (tmp_path / 'pub.key', 0o644), (tmp_path, 0o755)):
+        for mode in (normal | 0o020, normal | 0o002):
+            target.chmod(mode)
+            warnings = store.permission_warnings()
+            assert len(warnings) == 1 and f'{target} has mode {mode:04o}' in warnings[0]
+        target.chmod(normal)
+
+
+def test_private_file_must_not_be_readable_by_others(tmp_path) -> None:
+    path = tmp_path / 'private.key'
+    path.write_bytes(b'x')
+    for mode, warned in ((0o600, False), (0o400, False), (0o640, True), (0o604, True)):
+        path.chmod(mode)
+        assert bool(loose_permissions(path, 0o077)) is warned
+    assert loose_permissions(tmp_path / 'missing', 0o077) is None
