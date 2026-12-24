@@ -1,6 +1,6 @@
 # 低延遲後量子安全通道：實作與量測報告
 
-- 日期：2026-12-24。套件 `src/ros2_pqc_fast`。架構見 [docs/architecture_zh.md](../../docs/architecture_zh.md)，使用說明見 [docs/fast_channel_zh.md](../../docs/fast_channel_zh.md)。
+- 日期：2026-12-24。套件 `src/ros2_pqc_fast`。架構見 [docs/architecture_fast_zh.md](../../docs/architecture_fast_zh.md)，使用說明見 [docs/fast_channel_zh.md](../../docs/fast_channel_zh.md)。
 - 目前的設計（第二版）：每筆命令**執行前**驗證簽章，跨主機再加一層核心 IPsec。量測的產品程式碼是 `5c3482b`（量測時的 commit `9d15cb7` 只多改了量測參數檔）。
 - 對照的現有版：signer/verifier 產品程式碼 `309e8cb`（已由 PR 2 合併到 main），預設參數，SROS2 未啟用。
 - 第一版（執行後才補簽章）的結果保留在附錄 A，**已被取代**。
@@ -114,7 +114,7 @@
 | 既有節點改寫成 C++/Rust，仍逐筆簽章 | 不選 | 沒有加密的單一 topic 傳輸，單輪 p50 已是 325 µs，約 7 倍；再加兩個節點只會更慢 |
 | 共享記憶體 DDS | 不選為主要手段 | 上面的 325 µs 就是同機預設傳輸，瓶頸是喚醒 |
 | DDS Security / SROS2 | 可並用，不當主要方案 | 保護所有 topic，但[規格 1.2](https://www.omg.org/spec/DDS-SECURITY/1.2/About-DDS-SECURITY) 頁面未見後量子演算法；Fast DDS 等廠商的非標準支援未查證 |
-| 核心 IPsec + strongSwan 6.2.0 | 採用為第 2 層 | 延遲見第 1 節；與其他隧道的比較見[架構文件](../../docs/architecture_zh.md#隧道的選擇) |
+| 核心 IPsec + strongSwan 6.2.0 | 採用為第 2 層 | 延遲見第 1 節；與其他隧道的比較見[架構文件](../../docs/architecture_fast_zh.md#隧道的選擇) |
 | 只靠 wireguard-go hybrid PQC | 不足以單獨使用 | 只保護主機之間，不分辨同機程式、topic 或命令時效；隧道本身約 0.3–0.35 ms |
 | 自訂 RMW | 下一步候選 | 能讓所有 topic 預設受保護，但工程量大。未執行 |
 | **應用層 session 通道（本次實作）** | 採用 | 保護到程式與 topic，同機、跨機相同，可疊加隧道 |
