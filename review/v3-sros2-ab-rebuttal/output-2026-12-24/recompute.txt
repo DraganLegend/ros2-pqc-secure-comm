@@ -1,0 +1,4 @@
+stable off p50: B-A=+0.4497 [+0.3602,+0.5391] sd=0.0852 gate=0.0894 PROVEN larger  (A problems {'lost': 0, 'bad': 0, 'dup': 0, 'notready': 0} B problems {'lost': 0, 'bad': 0, 'dup': 0, 'notready': 0})
+stable off p99: B-A=+0.5996 [+0.4727,+0.7265] sd=0.1209 gate=0.1269 PROVEN larger  (A problems {'lost': 0, 'bad': 0, 'dup': 0, 'notready': 0} B problems {'lost': 0, 'bad': 0, 'dup': 0, 'notready': 0})
+cold loss/start: A=14.55 B=21.77 B-A=+7.220 [+6.741,+7.699] PROVEN larger
+e2e timing-on mean: A=2.406 B=2.840 B-A=+0.4342 [+0.3686,+0.4998]
