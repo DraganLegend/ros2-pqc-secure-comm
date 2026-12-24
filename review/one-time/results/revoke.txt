@@ -1,0 +1,7 @@
+100 Hz 正常操作端：true 292，false 108
+U4 誠實操作端，撤銷金鑰時應用程式正在處理一筆命令
+  應用程式暫停
+  [接收端] session of commander_1 closed: key is no longer trusted
+  [接收端] refused: key not trusted: (commander_1, mldsa44-0634213379fc9e26e537f39da787de07)
+接收端執行 200 筆；統計 accepted 200 replayed 0 expired 0 forged 0 unknown 0 unsigned 0 握手 1 拒絕 2
+執行 200 筆，證據檔有 199 筆，缺少 1 筆；有紀錄但沒有任何操作端簽章的 0 筆

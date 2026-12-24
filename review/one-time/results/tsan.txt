@@ -1,0 +1,6 @@
+  等待方式 0：publish 成功 9666、拒絕 3812
+  等待方式 1：publish 成功 8407、拒絕 5495
+  等待方式 2：publish 成功 7098、拒絕 86
+U1：簽章 25091 次（用預備表 429），不同金鑰 25091 把，簽過兩筆不同內容的金鑰 0 把，表與金鑰不符 0 次
+ThreadSanitizer 報告 3 件
+      3 WARNING: ThreadSanitizer: double lock of a mutex (pid=95)
