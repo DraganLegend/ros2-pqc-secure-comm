@@ -158,7 +158,7 @@
 
 - 未能推翻：沒有有效簽章的命令不會執行；595,553 筆簽章沒有重複使用金鑰；IPsec 設定與證據工具（分支 `claude/project-thread-xh905u`）。證據檔的限制是尾端被截斷或整筆重複時看不出來。
 - 沒有對 `5c3482b` 重跑：偽造 KEYS 灌送。在 `e107d39` 上 4 次有 2 次使 1 kHz 下約 60 筆命令送出失敗，方向安全，原因 NOT PROVEN。
-- **沒有指定非作者逐行審查的改動**（都在 `5c3482b` 以前）：`ring.cpp` 的 `Ring::attach` 解析修正（`7f6d705`）、`predictor.hpp` 的輪詢參數與演練（`58f9364`、`2e4cb13`）、`python.cpp` 新增的統計欄位與驗證函式（`2e4cb13`）。審查者的測試有執行到這些路徑，但不等於審查過。
+- 合併前補審 `ring.cpp`、`predictor.hpp`、`python.cpp`，紀錄與複驗結果在 `claude/project-thread-rdzm67` 的 `review/pre-merge/REPORT.md`。找到一項中度問題：Python 接收端在命令持續到達時，輪詢中的預熱解碼會把 `KeyboardInterrupt` 清掉（`5c3482b` 的 `python.cpp:172-178`），12 次測試有 11 次連按 8 次 Ctrl-C 仍不停止。`395b2d2` 修正，同時修正過大的逾時會立刻返回，並讓長時間等待也能用 Ctrl-C 中止。
 - 作者自查：IPsec 服務停止時原本會送出明文，正常執行中也有 26 個非 ESP 封包；加上固定的核心丟棄規則後都是 0。`audit_log` 指到裝置檔時會一直讀取，已修。
 - 早期測試執行的公開日誌曾印出測試用 SA 的部分工作階段金鑰。環境是一次性的，已結束；工作流程已改為不印出。
 
@@ -194,12 +194,13 @@
 
 ### 測試
 
-共 69 項：`test_channel.py` 68 項，`test_one_time.py` 1 項（RFC 9858 測試向量）。`5c3482b` 上：
+現有 74 項：`test_channel.py` 73 項，`test_one_time.py` 1 項（RFC 9858 測試向量）。量測版本 `5c3482b`（當時 69 項）的結果：
 
 - 一般建置：`test_channel.py` 68 項通過。
 - ASan/UBSan：69 項通過，沒有報告。
 - TSan：剩 2 件 `_dl_deallocate_tls` 報告，來自 ld.so，判斷為誤報。GCC 11 需另外連結 `pthread_cond_clockwait` 的攔截程式，否則會出現大量誤報。
-- GitHub CI：併入 main 後的 `84fa5ca` 通過，全部套件 125 項，失敗 0、略過 0，其中含上述 69 項。之後只改本報告。
+- `395b2d2` 新增 5 項（Ctrl-C 與逾時）。先寫的 3 項在修正前都失敗，修正後 5 項都通過。這次修改只碰 Python 擴充與共享記憶體的開檔旗標，**沒有重新量測**：C++ 每筆命令的程式碼沒有變；Python 量測用的逾時是 0.1 秒，仍只等待一段。
+- GitHub CI 結果見 PR 3。
 - 五項修正的新測試在 `0977b86` 失敗，在 `5c3482b` 通過。
 
 ## 5. 一對多
