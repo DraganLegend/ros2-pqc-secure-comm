@@ -2,7 +2,9 @@
 # 由 run_ab.sh 呼叫。建置 A、B 兩份工作區，各用自己的工具產生暫時金鑰，再交替量測。金鑰不寫入 /out。
 set -eo pipefail
 source /opt/ros/humble/setup.bash
-for v in A B; do
+# SROS2 比較的兩版是同一份安裝，只建置一次。
+for v in A ${SROS2:-B}; do
+  [ "$v" != 1 ] || continue
   mkdir -p "/ws_$v"
   tar xf "/out/$v-src.tar" -C "/ws_$v"
   (cd "/ws_$v" && colcon build --symlink-install)
@@ -13,5 +15,16 @@ done
   dpkg-query -W ros-humble-fastrtps ros-humble-rmw-fastrtps-cpp ros-humble-rclpy; } > /out/environment.txt
 mkdir -p /p3
 cp /src/review/phase3-latency/*.py /p3/
-python3 /p3/ab_matrix.py /out/raw "$@" 2>&1 | tee -a /out/matrix.log
-python3 /p3/analyze_ab.py /out/raw > /out/ab-stats.txt
+cp /src/review/phase3-latency/sros2_bench_policy.xml /p3/
+if [ -n "$SROS2" ]; then
+  source /ws_A/install/setup.bash
+  python3 /p3/sros2_ab.py keystore /ws_A
+  python3 /p3/sros2_ab.py check /out/sros2-check-before.json
+  python3 /p3/ab_matrix.py /out/raw --sros2 "$@" 2>&1 | tee -a /out/matrix.log
+  python3 /p3/sros2_ab.py check /out/sros2-check-after.json
+  echo 'A＝不啟用 SROS2，B＝啟用 SROS2，程式版本相同。下文的「修正後」一律指 B。' > /out/ab-stats.txt
+else
+  python3 /p3/ab_matrix.py /out/raw "$@" 2>&1 | tee -a /out/matrix.log
+  : > /out/ab-stats.txt
+fi
+python3 /p3/analyze_ab.py /out/raw >> /out/ab-stats.txt

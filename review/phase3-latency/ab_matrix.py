@@ -8,6 +8,8 @@ stable（穩定期）：每輪每版 count 筆，拆成 chunks 段；每段都�
 
 cold（啟動期）：每輪每版冷啟動 starts 次，每次從第 0 筆起送 100 筆，不等配對，計時關閉。A、B 逐次交替，
 先後順序每次對調。一輪的兩版一起存檔；中斷時整輪重做。
+
+--sros2：A、B 是同一份安裝，A 不啟用、B 啟用 SROS2，其餘相同。見 sros2_ab.py。
 """
 import argparse
 import os
@@ -18,7 +20,9 @@ from pathlib import Path
 import numpy as np
 
 import run_matrix as m
+import sros2_ab
 
+KEYS = {'A': '/keys_A', 'B': '/keys_B'}
 READY = 10  # 暖機最後 10 筆都必須走完整條路徑，否則這一段標為「未就緒」
 
 
@@ -39,7 +43,7 @@ def cold_round(out, r, starts):
         if shutil.disk_usage('/dev/shm').free < 100_000_000:
             raise SystemExit('/dev/shm 不足 100 MB；請換一個新容器，再以同一命令續跑')
         for version in 'AB' if (r + i) % 2 == 0 else 'BA':
-            m.KEYS = f'/keys_{version}'
+            m.KEYS = KEYS[version]
             data = m.launch(f'{version}_cold', m.new_dir(), warm=m.WARM, count=0, start='product')
             for k in keep:
                 rows[version][k].append(data[k])
@@ -60,11 +64,15 @@ def main():
     parser.add_argument('--chunks', type=int, default=5)
     parser.add_argument('--count', type=int, default=10000)
     parser.add_argument('--timing', choices=['off', 'on', 'both'], default='both')
+    parser.add_argument('--sros2', action='store_true')
     args = parser.parse_args()
     if args.count % args.chunks:
         raise SystemExit('--count 必須能被 --chunks 整除')
     args.out.mkdir(parents=True, exist_ok=True)
-    m.WS.update(A='/ws_A', B='/ws_B')
+    m.WS.update(A='/ws_A', B='/ws_A' if args.sros2 else '/ws_B')
+    if args.sros2:
+        KEYS['B'] = KEYS['A']
+        sros2_ab.configure(m)
     for version in 'AB':
         m.OVERHEAD.update({f'{version}_off': (version, False), f'{version}_on': (version, True)})
     settings = ['off', 'on'] if args.timing == 'both' else [args.timing]
@@ -82,7 +90,7 @@ def main():
                         continue
                     if shutil.disk_usage('/dev/shm').free < 100_000_000:
                         raise SystemExit('/dev/shm 不足 100 MB；請換一個新容器，再以同一命令續跑')
-                    m.KEYS, m.state['sigkill'] = f'/keys_{version}', 0
+                    m.KEYS, m.state['sigkill'] = KEYS[version], 0
                     began, load = time.time(), os.getloadavg()[0]
                     data = m.launch(f'{version}_{setting}', m.new_dir(), warm=m.WARM, count=args.count // args.chunks, start='matched')
                     ready = bool((data['runner_verified'][m.WARM - READY:m.WARM] > 0).all())

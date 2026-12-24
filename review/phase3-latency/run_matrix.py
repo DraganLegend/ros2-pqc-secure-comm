@@ -51,6 +51,7 @@ COLD = {
 }
 GROUPS = {'overhead': list(OVERHEAD), 'stable': list(STABLE), 'cold': list(COLD), 'slow': list(SLOW), 'floor': ['floor']}
 state = {'domain': 0, 'sigkill': 0}
+ENCLAVE, SECURE = {}, {}  # 只有 SROS2 開關比較會設定，見 sros2_ab.py
 timing_modules = {}
 
 
@@ -84,6 +85,8 @@ def launch(name, work, *, warm, count, start):
     env = {**base_env(workspace), 'ROS_DOMAIN_ID': str(state['domain']), 'PYTHONDONTWRITEBYTECODE': '1',
            'R_RATE': '100', 'R_START': start, 'R_GRACE': '3' if count else '1.5', **extra, 'R_WARM': str(warm), 'R_COUNT': str(count)}
     env.pop('ROS2_PQC_TIMING_DIR', None)
+    env.update(SECURE.get(name[0], {}))
+    enclave = {role: ['--ros-args', '--enclave', path] for role, path in ENCLAVE.items()}
     if timing:
         env.update(ROS2_PQC_TIMING_DIR=str(work), ROS2_PQC_TIMING_CAPACITY=str(warm + count + 8))
     params = {'signer': f'private_key_path:={KEYS}/signer/mldsa44_private.key',
@@ -98,9 +101,9 @@ def launch(name, work, *, warm, count, start):
                 else:
                     exe = f'{WS[workspace]}/install/ros2_pqc_{role}/lib/ros2_pqc_{role}/{role}_node'
                     cmd = [exe, '--ros-args', '-p', params[role]]
-                procs[role] = subprocess.Popen(prefix + cmd, env=env, stdout=log, stderr=log)
+                procs[role] = subprocess.Popen(prefix + cmd + enclave.get(role, []), env=env, stdout=log, stderr=log)
             env['R_PIDS'] = ','.join(str(procs[r].pid) for r in ('signer', 'verifier'))
-            runner = subprocess.Popen(prefix + [sys.executable, str(HERE / 'runner.py'), str(work / 'runner.npz')],
+            runner = subprocess.Popen(prefix + [sys.executable, str(HERE / 'runner.py'), str(work / 'runner.npz')] + enclave.get('runner', []),
                                       env=env, stdout=log, stderr=log)
             procs['runner'] = runner
             code = runner.wait(timeout=60 + 2 * (warm + count) / float(env['R_RATE']))
@@ -112,6 +115,9 @@ def launch(name, work, *, warm, count, start):
             proc.wait()
     if code:
         raise RuntimeError(f'{name}: runner 離開碼 {code}\n' + (work / 'log.txt').read_text()[-2000:])
+    if ENCLAVE:
+        import sros2_ab
+        sros2_ab.assert_loaded(name, (work / 'log.txt').read_text())
     data = {f'runner_{k}': v for k, v in np.load(work / 'runner.npz').items()}
     for role in ('signer', 'verifier'):
         if host:
