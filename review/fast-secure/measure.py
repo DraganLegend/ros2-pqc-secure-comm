@@ -30,6 +30,7 @@ CONDITIONS = {
     'wg_existing_cpp': (CPP, 'topic', True, None, TUNNEL),
     'wg_fast_cpp': (CPP, 'fast', False, (False, 'predict'), TUNNEL),
     'wire_fast_cpp': (CPP, 'fast', False, (False, 'predict'), WIRE),
+    'wire_spin_cpp': (CPP, 'fast', False, (False, 'spin'), WIRE),
 }
 
 

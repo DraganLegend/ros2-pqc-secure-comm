@@ -824,3 +824,37 @@ def test_no_shared_memory_is_left_behind(world):
     w = world()
     connected(w)
     assert rings() == []  # mapped, but nobody else can open it any more
+
+
+def test_one_commander_drives_two_robots_of_a_group(tmp_path):
+    """One topic and one session per robot; the scope names the group, the identity names the robot."""
+    ports = {robot: free_port() for robot in ('robot_1', 'robot_2')}
+    commander = tmp_path / 'commander'
+    configure(commander, 'init', '--source-id', 'commander_1', '--scope', '/fleet_a')
+    for robot, port in ports.items():
+        configure(tmp_path / robot, 'init', '--source-id', robot, '--scope', '/fleet_a')
+        configure(tmp_path / robot, 'channel', f'/{robot}/cmd_vel', '--listen', f'127.0.0.1:{port}')
+        configure(tmp_path / robot, 'trust', '--source-id', 'commander_1', '--public-key', commander / 'identity-1.pub')
+        configure(commander, 'channel', f'/{robot}/cmd_vel', '--to', robot, '--address', f'127.0.0.1:{port}')
+        configure(commander, 'trust', '--source-id', robot, '--public-key', tmp_path / robot / 'identity-1.pub')
+    readers = {r: Reader(Receiver(f'/{r}/cmd_vel', TWIST, str(tmp_path / r / 'fast.yaml'))) for r in ports}
+    senders = {r: Sender(f'/{r}/cmd_vel', TWIST, str(commander / 'fast.yaml')) for r in ports}
+    misdirected = None
+    try:
+        for robot, sender in senders.items():
+            assert sender.wait_ready(5)
+            for i in range(20):
+                assert sender.send(f'{robot} {i}'.encode())
+        for robot, reader in readers.items():
+            assert reader.wait(20) == [f'{robot} {i}'.encode() for i in range(20)]
+        # Commands for robot_2 that are led to robot_1, a trusted member of the same group, are refused.
+        senders['robot_2'].close()
+        edit(commander / 'fast.yaml',
+             lambda c: c['channels']['/robot_2/cmd_vel'].update(address=f'127.0.0.1:{ports["robot_1"]}'))
+        misdirected = Sender('/robot_2/cmd_vel', TWIST, str(commander / 'fast.yaml'))
+        assert not misdirected.wait_ready(1.5)
+        assert not misdirected.send(b'x')
+        assert len(readers['robot_1'].got) == 20
+    finally:
+        for item in [*senders.values(), *readers.values(), *([misdirected] if misdirected else [])]:
+            item.close()
