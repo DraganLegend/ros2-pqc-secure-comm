@@ -18,20 +18,22 @@ CPP, PY, SETUP = str(LIB / 'pqcf_bench'), str(LIB / 'pqcf_bench.py'), str(LIB / 
 LOCAL = '127.0.0.1'
 TUNNEL, WIRE = '10.99.0.1', '192.0.2.1'  # set up by wg_setup.sh; the two ends then run in their own namespaces
 CONDITIONS = {
-    # name: (program, mode, uses existing signer and verifier, shared memory, address of the robot)
+    # name: (program, mode, uses existing signer and verifier, (shared memory, wait), address of the robot)
     'existing_cpp': (CPP, 'topic', True, None, LOCAL),
     'existing_py': (PY, 'topic', True, None, LOCAL),
     'plain_cpp': (CPP, 'topic', False, None, LOCAL),
-    'fast_shm_cpp': (CPP, 'fast', False, True, LOCAL),
-    'fast_udp_cpp': (CPP, 'fast', False, False, LOCAL),
-    'fast_shm_py': (PY, 'fast', False, True, LOCAL),
+    'fast_shm_cpp': (CPP, 'fast', False, (True, 'predict'), LOCAL),
+    'fast_udp_cpp': (CPP, 'fast', False, (False, 'predict'), LOCAL),
+    'fast_shm_py': (PY, 'fast', False, (True, 'predict'), LOCAL),
+    'spin_shm_cpp': (CPP, 'fast', False, (True, 'spin'), LOCAL),
+    'spin_udp_cpp': (CPP, 'fast', False, (False, 'spin'), LOCAL),
     'wg_existing_cpp': (CPP, 'topic', True, None, TUNNEL),
-    'wg_fast_cpp': (CPP, 'fast', False, False, TUNNEL),
-    'wire_fast_cpp': (CPP, 'fast', False, False, WIRE),
+    'wg_fast_cpp': (CPP, 'fast', False, (False, 'predict'), TUNNEL),
+    'wire_fast_cpp': (CPP, 'fast', False, (False, 'predict'), WIRE),
 }
 
 
-def provision(root: Path, shared_memory: bool, address: str) -> None:
+def provision(root: Path, shared_memory: bool, wait: str, address: str) -> None:
     def run(who, *args):
         subprocess.run([SETUP, '--dir', str(root / who), *args], check=True, stdout=subprocess.DEVNULL)
     run('robot', 'init', '--source-id', 'robot_1', '--scope', '/robot_1')
@@ -40,13 +42,23 @@ def provision(root: Path, shared_memory: bool, address: str) -> None:
     run('commander', 'channel', '/cmd_vel', '--to', 'robot_1', '--address', f'{address}:47800')
     run('robot', 'trust', '--source-id', 'commander_1', '--public-key', str(root / 'commander/identity-1.pub'))
     run('commander', 'trust', '--source-id', 'robot_1', '--public-key', str(root / 'robot/identity-1.pub'))
-    config = root / 'robot/fast.yaml'
-    config.write_text(config.read_text().replace(
-        f'listen: {address}:47800', f'listen: {address}:47800\n    shared_memory: {str(shared_memory).lower()}'))
+    for who, line, extra in (('robot', f'listen: {address}:47800', f'\n    shared_memory: {str(shared_memory).lower()}'),
+                             ('commander', f'address: {address}:47800', '')):
+        config = root / who / 'fast.yaml'
+        text = config.read_text()
+        assert line in text
+        config.write_text(text.replace(line, f'{line}{extra}\n    wait: {wait}'))
+
+
+def reap(process) -> tuple:
+    """Exit code and CPU seconds of a child."""
+    _, status, usage = os.wait4(process.pid, 0)
+    process.returncode = os.waitstatus_to_exitcode(status)
+    return process.returncode, round(usage.ru_utime + usage.ru_stime, 2)
 
 
 def one(name: str, out: Path, args) -> None:
-    program, mode, pipeline, shared_memory, address = CONDITIONS[name]
+    program, mode, pipeline, variant, address = CONDITIONS[name]
     env = dict(os.environ, LIMIT_S=str(int(args.count / args.rate + 40)))
     env['ROS_LOCALHOST_ONLY'] = '0'  # as before this package was installed
     if mode == 'topic' and not pipeline:
@@ -70,21 +82,17 @@ def one(name: str, out: Path, args) -> None:
         time.sleep(2)
 
     def environment(who):
-        return dict(env, ROS2_PQC_CONFIG=str(args.output / f'fast-{address}-{shared_memory}' / who / 'fast.yaml'))
+        return dict(env, ROS2_PQC_CONFIG=str(args.output / f'fast-{address}-{variant}' / who / 'fast.yaml'))
     receiver = subprocess.Popen([*robot, program, 'recv', mode, str(args.count), str(out)], env=environment('robot'),
                                 stdout=log, stderr=log)
     sender = subprocess.Popen([*commander, program, 'send', mode, str(args.rate), str(args.count)],
                               env=environment('commander'), stdout=log, stderr=log)
-    codes = sender.wait(), receiver.wait()
+    results = [reap(sender), reap(receiver)]
     for node in nodes:
-        node.terminate()
-    for node in nodes:
-        try:
-            node.wait(5)
-        except subprocess.TimeoutExpired:
-            node.kill()  # N-01: an idle rclpy node may ignore SIGTERM
-            node.wait()
-    print(time.strftime('%H:%M:%S'), out.name, 'exit', codes, 'load', os.getloadavg()[0], flush=True)
+        node.kill()  # N-01: an idle rclpy node may ignore SIGTERM
+        results.append(reap(node))
+    print(time.strftime('%H:%M:%S'), out.name, 'exit', [r[0] for r in results[:2]], 'load', os.getloadavg()[0],
+          'cpu_s sender,receiver,signer,verifier', [r[1] for r in results], flush=True)
 
 
 def main() -> None:
@@ -101,8 +109,8 @@ def main() -> None:
     args.output.mkdir(parents=True)
     subprocess.run(['ros2', 'run', 'ros2_pqc_crypto', 'pqc_generate_demo_keys', '--keys-dir',
                     str(args.output / 'keys'), '--overwrite'], check=True, stdout=subprocess.DEVNULL)
-    for shared_memory, address in {CONDITIONS[name][3:] for name in args.only if CONDITIONS[name][1] == 'fast'}:
-        provision(args.output / f'fast-{address}-{shared_memory}', shared_memory, address)
+    for variant, address in {CONDITIONS[name][3:] for name in args.only if CONDITIONS[name][1] == 'fast'}:
+        provision(args.output / f'fast-{address}-{variant}', *variant, address)
     (args.output / 'meta.json').write_text(json.dumps(
         {'rounds': args.rounds, 'count': args.count, 'rate': args.rate, 'jitter': os.environ.get('JITTER', '0'),
          'conditions': args.only}))

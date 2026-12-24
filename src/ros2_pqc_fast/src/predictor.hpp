@@ -49,21 +49,22 @@ class Predictor {
     period_ = sorted[4];
     const auto limit = static_cast<int64_t>(budget * period_);
     if (margin_ < 0) margin_ = limit;
-    // Settles where about 1 in 100 commands arrives before polling starts.
-    margin_ = std::clamp<int64_t>(margin_ + (while_polling ? -2'000 : 198'000), std::min<int64_t>(20'000, limit), limit);
+    limit_ = limit;
+    // Settles where about 1 in 500 commands is missed, so that the 99th percentile is a polled one.
+    margin_ = std::clamp<int64_t>(margin_ + (while_polling ? -400 : 199'600), std::min<int64_t>(20'000, limit), limit);
   }
   // Polling is worthwhile from begin to end; false if the stream is not periodic or has stopped.
   bool window(int64_t now, int64_t& begin, int64_t& end) const {
     if (period_ < 200'000 || period_ > 2 * kSecond || now - last_ > period_ + period_ / 2) return false;
     begin = last_ + period_ - margin_;
-    end = last_ + period_ + margin_;
+    end = last_ + period_ + limit_;  // costs time only when a command is late
     return now < end;
   }
 
  private:
   std::array<int64_t, 8> intervals_{};
   uint64_t count_ = 0;
-  int64_t last_ = 0, period_ = 0, margin_ = -1;
+  int64_t last_ = 0, period_ = 0, margin_ = -1, limit_ = 0;
 };
 
 }  // namespace pqcf
