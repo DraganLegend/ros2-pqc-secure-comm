@@ -12,7 +12,7 @@ namespace pqcf {
 
 class Ring {
  public:
-  static constexpr size_t kMaxFrame = 2032;
+  static constexpr size_t kMaxFrame = 4592;  // a payload of 2 KiB with its one-time signature
   // The receiver creates the segment; the sender opens it by the name passed in the handshake.
   static std::unique_ptr<Ring> create();
   static std::unique_ptr<Ring> attach(const std::string& name);

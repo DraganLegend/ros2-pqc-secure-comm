@@ -15,25 +15,38 @@ inline void cpu_relax() {
 #endif
 }
 
-// After milliseconds of idling, the first pass through the AEAD code costs tens of microseconds in cache
-// misses. Whoever polls for the next command runs this now and then to keep that code and its tables cached.
-// It uses a throwaway key and never touches session state.
+// After milliseconds of idling, the first pass through the signature and AEAD code costs tens of microseconds in
+// cache misses. Whoever polls for the next command runs this now and then to keep that code and its tables
+// cached. It uses throwaway keys and never touches session state.
 class Rehearsal {
  public:
-  Rehearsal() : seal_(Key{}, true), open_(Key{}, false) {}
+  enum Side { kSending, kReceiving };
+  explicit Rehearsal(Side side) : side_(side), seal_(Key{}, true), open_(Key{}, false), keys_(kOneTimeQuick, Hash{}) {
+    keys_.make(1, &table_);
+    keys_.sign(1, {aad_, sizeof aad_, plain_, 64}, &table_, plain_ + 64);
+    seal_.seal(++counter_, aad_, sizeof aad_, plain_, sizeof plain_, sealed_);
+  }
   void run() {
     const int64_t now = now_ns();
-    if (now - last_ < 10'000) return;
+    if (now - last_ < (side_ == kSending ? 20'000 : 100'000)) return;
     last_ = now;
-    seal_.seal(++counter_, aad_, sizeof aad_, plain_, sizeof plain_, sealed_);
-    open_.open(counter_, aad_, sizeof aad_, sealed_, sizeof sealed_, plain_);
+    if (side_ == kSending) {
+      keys_.sign(1, {aad_, sizeof aad_, plain_, 64}, &table_, plain_ + 64);
+      seal_.seal(++counter_, aad_, sizeof aad_, plain_, sizeof plain_, sealed_);
+    } else {
+      open_.open(counter_, aad_, sizeof aad_, sealed_, sizeof sealed_, plain_);
+      one_time_recover(kOneTimeQuick, OneTimeKeys::id_for(Hash{}), 1, {aad_, sizeof aad_, plain_, 64}, plain_ + 64);
+    }
   }
 
  private:
+  const Side side_;
   Aead seal_, open_;
+  OneTimeKeys keys_;
+  OneTimeKeys::Table table_;
   uint64_t counter_ = 0;
   int64_t last_ = 0;
-  uint8_t aad_[32]{}, plain_[64]{}, sealed_[64 + kTag]{};
+  uint8_t aad_[32]{}, plain_[64 + kMaxOneTimeSignature]{}, sealed_[sizeof plain_ + kTag]{};
 };
 
 // Learns the period of a stream and how early to start polling for the next command.

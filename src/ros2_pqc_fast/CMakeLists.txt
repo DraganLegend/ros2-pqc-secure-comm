@@ -19,7 +19,7 @@ find_package(OpenSSL 3.0 REQUIRED)
 find_package(liboqs REQUIRED)
 find_package(Threads REQUIRED)
 
-add_library(ros2_pqc_fast SHARED src/crypto.cpp src/config.cpp src/ring.cpp src/sender.cpp src/receiver.cpp)
+add_library(ros2_pqc_fast SHARED src/crypto.cpp src/one_time.cpp src/config.cpp src/ring.cpp src/sender.cpp src/receiver.cpp)
 target_include_directories(ros2_pqc_fast PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 target_link_libraries(ros2_pqc_fast PUBLIC OpenSSL::Crypto PRIVATE OQS::oqs yaml-cpp Threads::Threads rt)

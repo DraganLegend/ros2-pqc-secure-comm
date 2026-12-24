@@ -13,7 +13,7 @@ using Log = std::function<void(bool error, const std::string&)>;
 
 struct Stats {
   uint64_t accepted = 0, replayed = 0, expired = 0, forged = 0, unknown_session = 0;
-  uint64_t handshakes = 0, handshakes_refused = 0, audited = 0, unaudited_dropped = 0;
+  uint64_t unsigned_commands = 0, handshakes = 0, handshakes_refused = 0, audited = 0, one_time_only = 0;
 };
 
 struct Received {
@@ -27,7 +27,7 @@ class Sender {
  public:
   Sender(Config config, const std::string& topic, const std::string& type, Log log);
   ~Sender();
-  // False if there is no live session. Nothing is queued and nothing is ever sent unprotected.
+  // False if there is no live session, or no signing key is left after a long burst. Nothing is queued and nothing is ever sent unprotected.
   bool send(const uint8_t* data, size_t len);
   bool ready() const;
   bool wait_ready(int timeout_ms) const;

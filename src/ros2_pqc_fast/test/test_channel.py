@@ -19,9 +19,10 @@ from pathlib import Path
 import pytest
 from geometry_msgs.msg import Twist
 
-from ros2_pqc_fast import TWIST, Receiver, Sender, decode_twist, encode_twist, verify_audit
+from ros2_pqc_fast import TWIST, Receiver, Sender, decode_twist, encode_twist
+from ros2_pqc_fast.evidence import check_line, check_log
 
-INIT, RESPONSE, AUTH, CONTROL, DATA, AUDIT = 1, 2, 3, 4, 5, 6
+INIT, RESPONSE, AUTH, CONTROL, DATA, AUDIT, KEYS = 1, 2, 3, 4, 5, 6, 9
 AFTER_COOKIE = 28  # offset in INIT
 HEADER = 32
 SETUP = [sys.executable, '-m', 'ros2_pqc_fast.setup_cli']
@@ -204,7 +205,7 @@ def test_delivers_in_order(world, shared_memory):
 
 
 @pytest.mark.parametrize('shared_memory, size, too_large', [
-    (True, 0, 1985), (True, 1, 1985), (True, 1024, 1985), (True, 1984, 1985), (False, 60000, 60001)])
+    (True, 0, 2097), (True, 1, 2097), (True, 1024, 2097), (True, 2096, 2097), (False, 60000, 60001)])
 def test_payload_sizes(world, shared_memory, size, too_large):
     robot, commander = connected(world(robot={'shared_memory': shared_memory}))
     payload = os.urandom(size)
@@ -695,24 +696,6 @@ def test_old_session_is_refused_after_rekeying(world):
 
 # ---- signed evidence ----
 
-def check_log(line, public_key):
-    """What a third party does with one line of the audit log."""
-    entry = json.loads(line)
-    leaves = bytes.fromhex(entry['leaves'])
-    message = (bytes.fromhex(entry['context']) + bytes.fromhex(entry['transcript'])
-               + struct.pack('<Q', entry['first']) + leaves)
-    if not verify_audit(public_key, message, bytes.fromhex(entry['signature'])):
-        return None
-    payloads = []
-    for record in entry['records']:
-        header, payload = bytes.fromhex(record['header']), bytes.fromhex(record['payload'])
-        index = struct.unpack_from('<Q', header, 12)[0] - entry['first']
-        if hashlib.sha256(header + payload).digest() != leaves[index * 32:index * 32 + 32]:
-            return None
-        payloads.append(payload)
-    return payloads
-
-
 def test_audit_log_proves_who_commanded_what(world):
     w = world(robot={'audit_log': 'audit.jsonl'}, commander={'audit_period_ms': 50})
     robot, commander = connected(w)
@@ -723,12 +706,14 @@ def test_audit_log_proves_who_commanded_what(world):
     assert robot.stat('audited', 20) == 20
     lines = (w.robot / 'audit.jsonl').read_text().splitlines()
     key = (w.commander / 'identity-1.pub').read_bytes()
-    assert sum((check_log(line, key) for line in lines), []) == sent
-    assert check_log(lines[0].replace(sent[0].hex(), command(9.0).hex()), key) is None
-    assert check_log(lines[0], (w.robot / 'identity-1.pub').read_bytes()) is None
+    assert [payload for _, payload in check_log('\n'.join(lines), key)] == sent
+    with pytest.raises(ValueError, match='not signed'):
+        check_line(lines[0].replace(sent[0].hex(), command(9.0).hex()), key)
+    with pytest.raises(ValueError, match='batch signature'):
+        check_line(lines[0], (w.robot / 'identity-1.pub').read_bytes())
 
 
-def test_audit_log_is_chained_and_includes_unsigned_commands(world):
+def test_audit_log_is_chained_and_includes_the_last_commands(world):
     w = world(robot={'audit_log': 'audit.jsonl'}, commander={'audit_period_ms': 50})
     for restart in range(2):
         robot, commander = connected(w)
@@ -756,15 +741,67 @@ def test_unwritable_audit_log_closes_the_session(world):
     assert len(robot.got) == 1
 
 
-def test_session_without_signatures_is_closed(world):
-    w = world(relay=True, commander={'audit_period_ms': 50})
+@pytest.mark.parametrize('shared_memory', [True, False])
+def test_every_command_is_provable_without_batch_signatures(world, shared_memory):
+    """A sender that withholds its batch signatures has still signed each command before it was carried out."""
+    w = world(robot={'audit_log': 'audit.jsonl', 'shared_memory': shared_memory}, commander={'audit_period_ms': 2000})
+    robot, commander = connected(w)
+    sent = [command(float(i)) for i in range(100)]  # more than one batch of keys
+    for payload in sent:
+        assert commander.send(payload)
+        time.sleep(0.005)
+    assert robot.wait(100) == sent
+    robot.close()  # the batch signature for the last commands never comes
+    lines = (w.robot / 'audit.jsonl').read_text().splitlines()
+    key = (w.commander / 'identity-1.pub').read_bytes()
+    assert [payload for _, payload in check_log('\n'.join(lines), key)] == sent
+    last = lines[-1]
+    assert 'one_time_keys' in last
+    with pytest.raises(ValueError, match='not signed'):
+        check_line(last.replace(sent[-1].hex(), command(9.0).hex()), key)
+    signature = json.loads(last)['records'][-1]['one_time_signature']
+    with pytest.raises(ValueError, match='not signed'):
+        check_line(last.replace(signature, flip(bytes.fromhex(signature), 700).hex()), key)
+    with pytest.raises(ValueError, match='changed or removed'):
+        list(check_log('\n'.join(lines[1:]), key))
+
+
+def test_lost_batch_signatures_do_not_interrupt_the_session(world):
+    w = world(relay=True, commander={'audit_period_ms': 50}, robot={'audit_log': 'audit.jsonl'})
     robot, commander = connected(w)
     w.relay.filter = lambda f: None if f[0] == AUDIT else f
-    limit = time.monotonic() + 8
-    while not robot.receiver.stats()['unaudited_dropped'] and time.monotonic() < limit:
-        commander.send(command())
+    limit, sent = time.monotonic() + 8, 0
+    while not robot.receiver.stats()['one_time_only'] and time.monotonic() < limit:
+        assert commander.send(command())
+        sent += 1
         time.sleep(0.05)
-    assert robot.receiver.stats()['unaudited_dropped'] > 0
+    assert robot.receiver.stats()['one_time_only'] > 0
+    robot.close()
+    log = (w.robot / 'audit.jsonl').read_text()
+    assert len(list(check_log(log, (w.commander / 'identity-1.pub').read_bytes()))) == sent
+
+
+def test_no_commands_before_the_one_time_keys_arrive(world):
+    w = world(relay=True)
+    robot = w.receiver()
+    w.relay.filter = lambda f: None if f[0] == KEYS else f
+    commander = w.sender()
+    assert not commander.wait_ready(1.5)
+    assert not commander.send(command())
+    w.relay.filter = lambda f: f
+    assert commander.wait_ready(5) and commander.send(command())
+    assert robot.wait(1) == [command()]
+
+
+def test_long_burst_is_refused_not_sent_unsigned(world):
+    w = world()
+    robot, commander = connected(w)
+    results = [commander.send(command(float(i))) for i in range(5000)]
+    assert not all(results)
+    time.sleep(1)
+    assert commander.send(command())
+    accepted = robot.receiver.stats()
+    assert accepted['unsigned'] == 0 and accepted['forged'] == 0
 
 
 # ---- gateway for unmodified nodes ----

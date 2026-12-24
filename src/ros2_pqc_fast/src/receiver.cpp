@@ -29,17 +29,25 @@ struct Batch {
   Bytes signature;
 };
 
+// One-time keys of consecutive commands, signed by the sender.
+struct KeyBatch {
+  uint64_t first;
+  std::vector<OneTimePublic> keys;
+  Bytes signature;
+};
+
 struct Record {
   Header header;
-  Bytes payload;
+  Bytes payload;  // followed by the one-time signature
+  size_t len;     // of the payload alone
   Hash leaf;
   int64_t time;
 };
 
 struct Session {
-  Session(const SessionKeys& keys, uint64_t session_id)
-      : id(session_id), data(keys.data, false), control(keys.control, true), audit(keys.audit, false),
-        transcript(keys.transcript), created(now_ns()) {}
+  Session(const SessionKeys& secrets, uint64_t session_id)
+      : id(session_id), data(secrets.data, false), control(secrets.control, true), audit(secrets.audit, false),
+        transcript(secrets.transcript), one_time_id(OneTimeKeys::id_for(transcript)), created(now_ns()) {}
   const uint64_t id;
   PeerId peer;
   Bytes peer_key;
@@ -47,14 +55,19 @@ struct Session {
   Aead control;  // worker thread, like the counters below
   Aead audit;
   const Hash transcript;
+  const OneTimeKeys::Id one_time_id;
   const int64_t created;
   int64_t clock_offset = 0;  // our clock when we replied minus the sender's clock when it answered
   std::unique_ptr<Ring> ring;
   uint64_t control_counter = 0;
   std::set<uint64_t> audits_seen;  // batches may arrive out of order or more than once
   std::deque<Record> unaudited;
-
   std::deque<Batch> batches;
+  std::deque<KeyBatch> key_batches;
+
+  // Both threads.
+  std::mutex keys_mutex;
+  std::vector<std::pair<uint64_t, OneTimePublic>> keys = std::vector<std::pair<uint64_t, OneTimePublic>>(2 * kKeySupply);
 
   uint64_t last_counter = 0;  // reader thread
   std::atomic<bool> started{false};
@@ -129,7 +142,7 @@ struct Receiver::Impl {
     // Keep a record of commands that were executed but not signed yet.
     if (last_record.time) records.emplace_back(last_session, std::move(last_record));
     for (auto& item : records) item.first->unaudited.push_back(std::move(item.second));
-    for (auto& item : addresses) write_unsigned(*item.first);
+    for (auto& item : addresses) write_one_time(*item.first);
     if (evidence) fclose(evidence);
   }
 
@@ -140,7 +153,7 @@ struct Receiver::Impl {
     std::lock_guard<std::mutex> one_reader(reader_mutex);
     if (last_record.time) {
       // Hashing for the audit happens here, after the command was already delivered.
-      last_record.leaf = sha256({{&last_record.header, sizeof(Header)}, {last_record.payload.data(), last_record.payload.size()}});
+      last_record.leaf = sha256({{&last_record.header, sizeof(Header)}, {last_record.payload.data(), last_record.len}});
       std::lock_guard<std::mutex> lock(mutex);
       records.emplace_back(last_session, std::move(last_record));
       last_record = Record{};
@@ -243,8 +256,7 @@ struct Receiver::Impl {
     const int64_t now = now_ns();
     if (now - s->created > config.rekey_limit()) return count(&Stats::unknown_session);
     if (header.counter <= s->last_counter) return count(&Stats::replayed);
-    const size_t body = len - sizeof(Header) - kTag;
-    plain.resize(body);
+    plain.resize(len - sizeof(Header) - kTag);
     if (!s->data.open(header.counter, frame.data(), sizeof header, frame.data() + sizeof header, len - sizeof header,
                       plain.data())) {
       return count(&Stats::forged);
@@ -256,7 +268,21 @@ struct Receiver::Impl {
                                           static_cast<uint64_t>(s->clock_offset));
     const int64_t ttl = static_cast<int64_t>(std::min(header.ttl_ms, config.ttl_ms)) * kMs;
     if (age > ttl || age < -kClockTolerance) return count(&Stats::expired);
+    // The sender's own signature. Whoever holds only the session keys, such as this host, cannot make it.
+    const auto& parameters = one_time_parameters(s->ring != nullptr);
+    if (plain.size() < parameters.signature_size()) return count(&Stats::unsigned_commands);
+    const size_t body = plain.size() - parameters.signature_size();
     if (body > capacity) return count(&Stats::forged);
+    std::pair<uint64_t, OneTimePublic> expected;
+    {
+      std::lock_guard<std::mutex> lock(s->keys_mutex);
+      expected = s->keys[header.counter % s->keys.size()];
+    }
+    if (expected.first != header.counter ||
+        one_time_recover(parameters, s->one_time_id, static_cast<uint32_t>(header.counter),
+                         {&header, sizeof header, plain.data(), body}, plain.data() + body) != expected.second) {
+      return count(&Stats::unsigned_commands);
+    }
 
     if (body) std::memcpy(out, plain.data(), body);
     s->predictor.arrived(now, polling, config.spin_budget);
@@ -267,6 +293,7 @@ struct Receiver::Impl {
     count(&Stats::accepted);
     last_record.header = header;
     last_record.payload.swap(plain);
+    last_record.len = body;
     last_record.time = now;
     last_session = s;
     if (!s->started) supersede_earlier(s);
@@ -289,7 +316,7 @@ struct Receiver::Impl {
   }
 
   void forward(size_t len, const sockaddr_in& from) {
-    if (frame[0] != kInit && frame[0] != kAuth && frame[0] != kAudit) return;
+    if (frame[0] != kInit && frame[0] != kAuth && frame[0] != kAudit && frame[0] != kKeys) return;
     std::lock_guard<std::mutex> lock(mutex);
     // Unauthenticated requests must not push out messages of live sessions.
     if (packets.size() >= (frame[0] == kInit ? 64 : 256)) return;
@@ -525,7 +552,10 @@ struct Receiver::Impl {
       }
       Reader r(body.data(), body.size());
       const auto id = r.number<uint64_t>();
-      if (!s.audits_seen.count(header.counter)) {
+      if (!s.audits_seen.count(header.counter) && header.type == kKeys) {
+        if (!on_keys(s, r)) return close(item.first, "signature of the one-time keys is wrong");
+        s.audits_seen.insert(header.counter);
+      } else if (!s.audits_seen.count(header.counter)) {
         const auto first = r.number<uint64_t>();
         const auto n = r.number<uint32_t>();
         if (n == 0 || n > kMaxBatch) throw Error("bad audit batch");
@@ -545,6 +575,34 @@ struct Receiver::Impl {
       control(s, item.second, id);
       return;
     }
+  }
+
+  bool on_keys(Session& s, Reader& r) {
+    KeyBatch batch;
+    batch.first = r.number<uint64_t>();
+    batch.keys.resize(kKeyBatch);
+    std::memcpy(batch.keys.data(), r.raw(kKeyBatch * sizeof(OneTimePublic)), kKeyBatch * sizeof(OneTimePublic));
+    const auto* signature = r.raw(kSignature);
+    r.end();
+    if (batch.first == 0 || batch.first > UINT32_MAX - kKeyBatch ||
+        !verify(s.peer_key, "ros2-pqc-fast one-time keys",
+                keys_message(context, s.transcript, one_time_parameters(s.ring != nullptr).w, batch.first,
+                             batch.keys.data(), batch.keys.size()),
+                signature, kSignature)) {
+      return false;
+    }
+    batch.signature.assign(signature, signature + kSignature);
+    {
+      std::lock_guard<std::mutex> lock(s.keys_mutex);
+      for (size_t i = 0; i < batch.keys.size(); ++i) {
+        auto& slot = s.keys[(batch.first + i) % s.keys.size()];
+        // The first announcement counts; a sender cannot swap a key after using it.
+        if (slot.first < batch.first + i) slot = {batch.first + i, batch.keys[i]};
+      }
+    }
+    s.key_batches.push_back(std::move(batch));
+    if (s.key_batches.size() > 1024) s.key_batches.pop_front();
+    return true;
   }
 
   // Match the commands that were executed with the hashes the sender signed.
@@ -569,26 +627,45 @@ struct Receiver::Impl {
         std::lock_guard<std::mutex> lock(stats_mutex);
         counters.audited += matched;
       }
-      if (evidence && !write_evidence(*s, &batch, entries)) return close(s, "cannot write the audit log");
+      if (evidence && !write_evidence(*s, &batch, nullptr, entries)) return close(s, "cannot write the audit log");
       if (s->closed) return;
     }
   }
 
-  static std::string describe(const Record& record) {
-    return "{\"header\":\"" + hex(reinterpret_cast<const uint8_t*>(&record.header), sizeof(Header)) +
-           "\",\"payload\":\"" + hex(record.payload.data(), record.payload.size()) + "\"}";
+  static std::string describe(const Record& record, bool with_signature = false) {
+    std::string out = "{\"header\":\"" + hex(reinterpret_cast<const uint8_t*>(&record.header), sizeof(Header)) +
+                      "\",\"payload\":\"" + hex(record.payload.data(), record.len) + "\"";
+    if (with_signature) {
+      out += ",\"one_time_signature\":\"" + hex(record.payload.data() + record.len, record.payload.size() - record.len) + "\"";
+    }
+    return out + "}";
   }
 
-  void write_unsigned(Session& s) {
-    if (!evidence || s.unaudited.empty()) return;
-    std::string entries;
-    for (const auto& record : s.unaudited) entries += (entries.empty() ? "" : ",") + describe(record);
-    write_evidence(s, nullptr, entries);
+  // For commands that no batch signature covers: their one-time signatures and the signed one-time keys.
+  void write_one_time(Session& s) {
+    while (!s.unaudited.empty()) {
+      const uint64_t counter = s.unaudited.front().header.counter;
+      const auto keys = std::find_if(s.key_batches.begin(), s.key_batches.end(), [&](const KeyBatch& k) {
+        return counter >= k.first && counter < k.first + k.keys.size();
+      });
+      std::string entries;
+      uint64_t n = 0;
+      for (; !s.unaudited.empty(); s.unaudited.pop_front(), ++n) {
+        const auto& record = s.unaudited.front();
+        if (n && (keys == s.key_batches.end() || record.header.counter >= keys->first + keys->keys.size())) break;
+        if (evidence) entries += (n ? "," : "") + describe(record, true);
+      }
+      {
+        std::lock_guard<std::mutex> lock(stats_mutex);
+        counters.one_time_only += n;
+      }
+      if (evidence) write_evidence(s, nullptr, keys == s.key_batches.end() ? nullptr : &*keys, entries);
+    }
   }
 
   // One JSON object per line. Each line contains the hash of the line before, so that removing or
-  // changing lines in the middle shows. Without a batch the commands were executed but never signed.
-  bool write_evidence(const Session& s, const Batch* batch, const std::string& entries) {
+  // changing lines in the middle shows.
+  bool write_evidence(const Session& s, const Batch* batch, const KeyBatch* keys, const std::string& entries) {
     const auto text = [](const std::string& value) {
       return hex(reinterpret_cast<const uint8_t*>(value.data()), value.size());
     };
@@ -602,8 +679,11 @@ struct Receiver::Impl {
       line += ",\"first\":" + std::to_string(batch->first) + ",\"leaves\":\"" +
               hex(batch->leaves[0].data(), batch->leaves.size() * sizeof(Hash)) + "\",\"signature\":\"" +
               hex(batch->signature.data(), batch->signature.size()) + "\"";
-    } else {
-      line += ",\"unsigned\":true";
+    } else if (keys) {
+      line += ",\"w\":" + std::to_string(one_time_parameters(s.ring != nullptr).w) + ",\"first\":" +
+              std::to_string(keys->first) + ",\"one_time_keys\":\"" +
+              hex(keys->keys[0].data(), keys->keys.size() * sizeof(OneTimePublic)) + "\",\"signature\":\"" +
+              hex(keys->signature.data(), keys->signature.size()) + "\"";
     }
     line += ",\"records\":[" + entries + "]}";
     if (std::fprintf(evidence, "%s\n", line.c_str()) < 0 || std::fflush(evidence) != 0) {
@@ -622,18 +702,15 @@ struct Receiver::Impl {
       const auto s = addresses[i].first;
       settle(s);
       const bool late = !s->unaudited.empty() && now - s->unaudited.front().time > kAuditTimeout;
-      if (late) close(s, "commands were not covered by a signature in time");
+      if (late) write_one_time(*s);
+      if (evidence_failed) close(s, "cannot write the audit log");
       const bool finished = s->closed || (s->superseded && now - s->superseded > kAuditTimeout) ||
                             now - s->created > config.rekey_limit() + kAuditTimeout;
       if (!finished) {
         ++i;
         continue;
       }
-      if (!s->unaudited.empty()) {
-        write_unsigned(*s);
-        std::lock_guard<std::mutex> lock(stats_mutex);
-        counters.unaudited_dropped += s->unaudited.size();
-      }
+      write_one_time(*s);
       s->closed = true;
       addresses.erase(addresses.begin() + static_cast<ptrdiff_t>(i));
       std::lock_guard<std::mutex> lock(mutex);
@@ -664,7 +741,7 @@ struct Receiver::Impl {
   std::mutex reader_mutex;
   std::vector<SessionPtr> active;
   bool udp_data = false;
-  Rehearsal rehearsal;
+  Rehearsal rehearsal{Rehearsal::kReceiving};
   int64_t last_rehearsal = 0;
   Bytes frame = Bytes(65536);
   Bytes plain;

@@ -16,9 +16,9 @@ namespace pqcf {
 namespace {
 
 struct Session {
-  Session(const SessionKeys& keys, uint64_t session_id)
-      : id(session_id), data(keys.data, true), control(keys.control, false), audit(keys.audit, true),
-        transcript(keys.transcript), created(now_ns()), last_control(created) {}
+  Session(const SessionKeys& secrets, uint64_t session_id)
+      : id(session_id), data(secrets.data, true), control(secrets.control, false), audit(secrets.audit, true),
+        transcript(secrets.transcript), created(now_ns()), last_control(created) {}
   const uint64_t id;
   Aead data;
   Aead control;
@@ -33,10 +33,16 @@ struct Session {
   uint64_t counter = 0;
   uint64_t first_leaf = 1;
   std::vector<Hash> leaves;
+  uint64_t keys_ready = 0;  // the receiver holds the one-time keys of all commands up to this one
+  // Set once the receiver has accepted the session.
+  std::unique_ptr<OneTimeKeys> keys;
+  bool accepted = false;  // worker thread only, like the next one
+  uint64_t keys_made = 0;
 };
 
 struct Batch {
   uint64_t id;
+  uint64_t first_key;  // 0 for a batch of command hashes
   Bytes frame;
   std::shared_ptr<Session> session;  // its keys are still needed to read the acknowledgement
   int64_t created;
@@ -104,14 +110,21 @@ struct Sender::Impl {
   bool transmit(const uint8_t* data, size_t len, int64_t stamp, bool while_polling) {
     const auto s = live();
     // One path per session keeps the order.
-    if (s && s->ring && sizeof(Header) + len + kTag > Ring::kMaxFrame) {
+    const size_t signature_size = s ? one_time_parameters(s->ring != nullptr).signature_size() : 0;
+    if (s && s->ring && sizeof(Header) + len + signature_size + kTag > Ring::kMaxFrame) {
       throw Error("payload does not fit shared memory; set shared_memory: false on the receiver");
     }
     // Refuse rather than outrun the signatures over what was sent.
-    if (!s || s->leaves.size() >= 64 * kMaxBatch) return false;
+    if (!s || s->leaves.size() >= 64 * kMaxBatch || s->counter >= s->keys_ready) return false;
     Header header{kData, kVersion, 0, s->id, ++s->counter, stamp, config.ttl_ms};
-    buffer.resize(len + kTag);
-    s->data.seal(header.counter, reinterpret_cast<uint8_t*>(&header), sizeof header, data, len, buffer.data());
+    const auto q = static_cast<uint32_t>(header.counter);
+    signed_command.resize(len + signature_size);
+    std::copy(data, data + len, signed_command.begin());
+    s->keys->sign(q, {&header, sizeof header, data, len}, table_session == s->id ? &table : nullptr,
+                  signed_command.data() + len);
+    buffer.resize(signed_command.size() + kTag);
+    s->data.seal(header.counter, reinterpret_cast<uint8_t*>(&header), sizeof header, signed_command.data(),
+                 signed_command.size(), buffer.data());
     if (s->ring) {
       if (s->ring->write(reinterpret_cast<uint8_t*>(&header), sizeof header, buffer.data(), buffer.size())) {
         const uint8_t wake = kWake;
@@ -132,8 +145,10 @@ struct Sender::Impl {
   // Helper thread: polls the mailbox while the next command of a periodic stream is due.
   void help() {
     prctl(PR_SET_TIMERSLACK, 1, 0, 0, 0);
-    Rehearsal rehearsal;
+    Rehearsal rehearsal(Rehearsal::kSending);
+    OneTimeKeys::Table spare;
     while (!stop) {
+      prepare_table(spare);
       int64_t now = now_ns(), begin = 0, end = 0;
       bool expected = true;
       if (config.wait == Wait::kPredict) {
@@ -152,6 +167,10 @@ struct Sender::Impl {
       mailbox.watched.store(true, std::memory_order_seq_cst);
       while (!stop && now_ns() < end && !mailbox.full.load(std::memory_order_acquire)) {
         rehearsal.run();
+        if (now_ns() - now > 10'000) {
+          now = now_ns();
+          table.touch();  // only this thread replaces it
+        }
         cpu_relax();
       }
       if (!mailbox.full.load(std::memory_order_acquire)) mailbox.watched.store(false, std::memory_order_seq_cst);
@@ -164,6 +183,22 @@ struct Sender::Impl {
     }
     std::lock_guard<std::mutex> lock(mutex);
     empty_mailbox(false);
+  }
+
+  // Works out the next one-time signature as far as possible before the command is known.
+  void prepare_table(OneTimeKeys::Table& spare) {
+    std::shared_ptr<Session> s;
+    uint32_t q;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      s = session;
+      if (!s || (table_session == s->id && table.q == s->counter + 1)) return;
+      q = static_cast<uint32_t>(s->counter + 1);
+    }
+    s->keys->make(q, &spare);
+    std::lock_guard<std::mutex> lock(mutex);
+    std::swap(table, spare);
+    table_session = s->id;
   }
 
   // Everything below runs on the worker thread.
@@ -189,6 +224,8 @@ struct Sender::Impl {
           check_trust();
         }
         handshake_step(now);
+        if (pending && pending->accepted) announce_keys(pending);
+        if (session) announce_keys(session);
         audit_step(now);
       } catch (const std::exception& exc) {
         report(exc.what());
@@ -353,9 +390,23 @@ struct Sender::Impl {
     outbox.erase(std::remove_if(outbox.begin(), outbox.end(), [&](const Batch& b) { return b.id == acknowledged; }),
                  outbox.end());
     if (s != pending && s != session) return;
+    if (!s->accepted) {
+      // First authenticated message from the receiver under the new keys: it accepted us.
+      s->accepted = true;
+      s->keys = std::make_unique<OneTimeKeys>(one_time_parameters(s->ring != nullptr), s->transcript);
+      announce_keys(s);
+    }
+    uint64_t ready = s->keys_made;
+    for (const auto& b : outbox) {
+      if (b.first_key && b.session == s) ready = std::min(ready, b.first_key - 1);
+    }
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      s->keys_ready = ready;
+    }
+    if (!ready) return;  // cannot sign commands yet
     live_until = std::min(s->created + config.rekey_limit(), s->last_control + kPeerTimeout);
     if (s == pending) {
-      // First authenticated message from the receiver under the new keys: it accepted us.
       {
         std::lock_guard<std::mutex> lock(mutex);
         std::swap(session, pending);
@@ -367,6 +418,42 @@ struct Sender::Impl {
       std::lock_guard<std::mutex> lock(ready_mutex);
       ready_changed.notify_all();
     }
+  }
+
+  // Keeps enough one-time keys at the receiver, each batch signed with the identity key.
+  void announce_keys(const std::shared_ptr<Session>& owner) {
+    Session& s = *owner;
+    uint64_t used;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      used = s.counter;
+    }
+    // One batch per round, so that a new session is usable soon and other messages are not held up.
+    if (s.keys_made >= used + kKeySupply) return;
+    const uint64_t first = s.keys_made + 1;
+    std::array<OneTimePublic, kKeyBatch> keys;
+    for (size_t i = 0; i < keys.size(); ++i) keys[i] = s.keys->make(static_cast<uint32_t>(first + i));
+    s.keys_made += keys.size();
+    const auto signature = sign(config.private_key, "ros2-pqc-fast one-time keys",
+                                keys_message(context, s.transcript, one_time_parameters(s.ring != nullptr).w, first,
+                                             keys.data(), keys.size()));
+    Writer w;
+    w.number(first).raw(keys.data(), sizeof keys).raw(signature.data(), signature.size());
+    post(owner, kKeys, first, w.out);
+  }
+
+  // Sends it at once, and again until the receiver acknowledges it.
+  void post(const std::shared_ptr<Session>& owner, Type type, uint64_t first_key, const Bytes& content) {
+    const uint64_t id = ++batch_id;
+    Writer w;
+    w.number(id).raw(content.data(), content.size());
+    const Header header{type, kVersion, 0, owner->id, ++owner->audit_counter, 0, 0};
+    Bytes frame(sizeof header + w.out.size() + kTag);
+    std::memcpy(frame.data(), &header, sizeof header);
+    owner->audit.seal(header.counter, frame.data(), sizeof header, w.out.data(), w.out.size(), frame.data() + sizeof header);
+    (void)!::send(socket.fd, frame.data(), frame.size(), 0);
+    const int64_t now = now_ns();
+    outbox.push_back({id, first_key, std::move(frame), owner, now, now});
   }
 
   void flush_audit(const std::shared_ptr<Session>& owner, bool all) {
@@ -385,15 +472,10 @@ struct Sender::Impl {
       }
       const auto signature = sign(config.private_key, "ros2-pqc-fast audit",
                                   audit_message(context, s.transcript, first, leaves.data(), leaves.size()));
-      const uint64_t id = ++batch_id;
       Writer w;
-      w.number(id).number(first).number(static_cast<uint32_t>(leaves.size()));
+      w.number(first).number(static_cast<uint32_t>(leaves.size()));
       w.raw(leaves.data(), leaves.size() * sizeof(Hash)).raw(signature.data(), signature.size());
-      const Header header{kAudit, kVersion, 0, s.id, ++s.audit_counter, 0, 0};
-      Bytes frame(sizeof header + w.out.size() + kTag);
-      std::memcpy(frame.data(), &header, sizeof header);
-      s.audit.seal(header.counter, frame.data(), sizeof header, w.out.data(), w.out.size(), frame.data() + sizeof header);
-      outbox.push_back({id, std::move(frame), owner, now_ns(), 0});
+      post(owner, kAudit, 0, w.out);
       if (!all) {
         std::lock_guard<std::mutex> lock(mutex);
         if (s.leaves.size() < kMaxBatch) return;
@@ -413,10 +495,12 @@ struct Sender::Impl {
         flush_audit(session, false);
       }
     }
-    // Give up after the time in which the receiver would have closed the session anyway.
-    while (!outbox.empty() && now - outbox.front().created > kAuditTimeout) outbox.pop_front();
+    // By then the receiver has recorded the one-time signatures. Keys are needed as long as their session.
+    outbox.erase(std::remove_if(outbox.begin(), outbox.end(), [&](const Batch& b) {
+      return b.first_key ? b.session != session && b.session != pending : now - b.created > kAuditTimeout;
+    }), outbox.end());
     for (auto& batch : outbox) {
-      if (batch.sent && now - batch.sent < 100 * kMs) continue;
+      if (now - batch.sent < 100 * kMs) continue;
       batch.sent = now;
       (void)!::send(socket.fd, batch.frame.data(), batch.frame.size(), 0);
     }
@@ -432,7 +516,9 @@ struct Sender::Impl {
 
   mutable std::mutex mutex;  // session pointer, record counter and leaves
   std::shared_ptr<Session> session;
-  Bytes buffer;
+  Bytes buffer, signed_command;
+  OneTimeKeys::Table table;  // for the next command of the session table_session
+  uint64_t table_session = 0;
   struct Mailbox {
     std::atomic<bool> watched{false};
     std::atomic<bool> full{false};

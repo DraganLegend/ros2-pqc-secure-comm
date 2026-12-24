@@ -11,23 +11,26 @@
 #include <cstring>
 #include <string>
 
+#include "one_time.hpp"
 #include "ros2_pqc_fast/crypto.hpp"
 
 namespace pqcf {
 
 static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "big-endian hosts are not supported");
 
-enum Type : uint8_t { kInit = 1, kResponse = 2, kAuth = 3, kControl = 4, kData = 5, kAudit = 6, kWake = 7, kCookie = 8 };
-constexpr uint8_t kVersion = 1;
+enum Type : uint8_t { kInit = 1, kResponse = 2, kAuth = 3, kControl = 4, kData = 5, kAudit = 6, kWake = 7, kCookie = 8, kKeys = 9 };
+constexpr uint8_t kVersion = 2;
 constexpr int64_t kMs = 1'000'000;
 constexpr int64_t kSecond = 1'000'000'000;
 constexpr int64_t kHandshakeTimeout = 500 * kMs;
 constexpr int64_t kPendingLifetime = kSecond;
 constexpr int64_t kKeepalive = 100 * kMs;
 constexpr int64_t kPeerTimeout = 500 * kMs;
-constexpr int64_t kAuditTimeout = 5 * kSecond;    // records must be covered by a signature within this time
+constexpr int64_t kAuditTimeout = 5 * kSecond;    // later the receiver keeps the one-time signatures instead
 constexpr int64_t kClockTolerance = 20 * kMs;     // drift between the two clocks within one session
 constexpr size_t kMaxBatch = 256;
+constexpr size_t kKeyBatch = 64;     // one-time keys announced together
+constexpr size_t kKeySupply = 512;   // one-time keys the sender keeps announced
 constexpr size_t kCookieBytes = 16;
 constexpr size_t kCookieOffset = 12;  // in INIT, after type, version, reserved and the sender's id
 
@@ -111,7 +114,7 @@ class Reader {
 
 inline Hash context_hash(const std::string& scope, const std::string& topic, const std::string& type) {
   Writer w;
-  w.text("ros2-pqc-fast v1 X25519+ML-KEM-768 ML-DSA-44 AES-256-GCM").text(scope).text(topic).text(type);
+  w.text("ros2-pqc-fast v2 X25519+ML-KEM-768 ML-DSA-44 LM-OTS-SHA256/192 AES-256-GCM").text(scope).text(topic).text(type);
   return sha256({{w.out.data(), w.out.size()}});
 }
 
@@ -145,6 +148,18 @@ inline Bytes audit_message(const Hash& context, const Hash& transcript, uint64_t
   Writer w;
   w.raw(context.data(), 32).raw(transcript.data(), 32).number(first).raw(leaves, n * sizeof(Hash));
   return w.out;
+}
+
+// What the ML-DSA signature over a batch of one-time keys covers.
+inline Bytes keys_message(const Hash& context, const Hash& transcript, int w, uint64_t first, const OneTimePublic* keys,
+                          size_t n) {
+  Writer out;
+  out.raw(context.data(), 32).raw(transcript.data(), 32).number(static_cast<uint8_t>(w)).number(first);
+  return out.raw(keys, n * sizeof(OneTimePublic)).out;
+}
+
+inline const OneTimeParameters& one_time_parameters(bool shared_memory) {
+  return shared_memory ? kOneTimeQuick : kOneTimeCompact;
 }
 
 inline sockaddr_in parse_address(const std::string& text) {

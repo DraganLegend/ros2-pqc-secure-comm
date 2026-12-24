@@ -199,10 +199,10 @@ PyObject* stats(PyObject* self, PyObject*) {
   if (!receiver) return nullptr;
   const auto s = receiver->stats();
   const auto n = [](uint64_t value) { return static_cast<unsigned long long>(value); };
-  return Py_BuildValue("{sKsKsKsKsKsKsKsKsK}", "accepted", n(s.accepted), "replayed", n(s.replayed), "expired",
+  return Py_BuildValue("{sKsKsKsKsKsKsKsKsKsK}", "accepted", n(s.accepted), "replayed", n(s.replayed), "expired",
                        n(s.expired), "forged", n(s.forged), "unknown_session", n(s.unknown_session), "handshakes",
                        n(s.handshakes), "handshakes_refused", n(s.handshakes_refused), "audited", n(s.audited),
-                       "unaudited_dropped", n(s.unaudited_dropped));
+                       "one_time_only", n(s.one_time_only), "unsigned", n(s.unsigned_commands));
 }
 
 void write_new(const char* path, const uint8_t* data, size_t len, mode_t mode) {
@@ -230,16 +230,19 @@ PyObject* generate_keys(PyObject*, PyObject* args) {
   return result;
 }
 
-PyObject* verify_audit(PyObject*, PyObject* args) {
+PyObject* verify_signed(PyObject* args, const char* label) {
   const uint8_t *key, *message, *signature;
   Py_ssize_t key_len, message_len, signature_len;
   if (!PyArg_ParseTuple(args, "y#y#y#", &key, &key_len, &message, &message_len, &signature, &signature_len)) {
     return nullptr;
   }
-  return PyBool_FromLong(pqcf::verify(pqcf::Bytes(key, key + key_len), "ros2-pqc-fast audit",
+  return PyBool_FromLong(pqcf::verify(pqcf::Bytes(key, key + key_len), label,
                                       pqcf::Bytes(message, message + message_len), signature,
                                       static_cast<size_t>(signature_len)));
 }
+
+PyObject* verify_audit(PyObject*, PyObject* args) { return verify_signed(args, "ros2-pqc-fast audit"); }
+PyObject* verify_one_time_keys(PyObject*, PyObject* args) { return verify_signed(args, "ros2-pqc-fast one-time keys"); }
 
 PyMethodDef sender_methods[] = {
     {"send", send, METH_O, "send(payload: bytes) -> bool. False: no live session, nothing was sent."},
@@ -257,6 +260,8 @@ PyMethodDef receiver_methods[] = {
     {}};
 PyMethodDef functions[] = {{"generate_keys", generate_keys, METH_VARARGS, "generate_keys(private_path, public_path)"},
                            {"verify_audit", verify_audit, METH_VARARGS, "verify_audit(public_key, message, signature)"},
+                           {"verify_one_time_keys", verify_one_time_keys, METH_VARARGS,
+                            "verify_one_time_keys(public_key, message, signature)"},
                            {}};
 PyModuleDef module = {PyModuleDef_HEAD_INIT, "_native", nullptr, -1, functions, nullptr, nullptr, nullptr, nullptr};
 
