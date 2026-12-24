@@ -49,15 +49,15 @@ continues from the current time, so the verifier does not need a restart as well
 
 ### TTL / Age
 
-The verifier computes:
+`age_ns` in the event is the age on arrival:
 
 ```text
 age_ns = verifier_receive_time_ns - source_stamp_ns
 ```
 
-If `age_ns > min(ttl_ms, max_ttl_ms) * 1_000_000`, the result is `RESULT_EXPIRED`. `max_ttl_ms` (default 1000) is a verifier
-parameter that limits the damage of a misconfigured signer; raise it too if the signer needs a longer TTL. The clock is read
-again after the signature check, so a stall during processing counts. A timestamp more than `max_future_skew_ms` ahead of the
+The verifier reads the clock again after the signature check, so a stall during processing counts. If that age exceeds
+`min(ttl_ms, max_ttl_ms)`, the result is `RESULT_EXPIRED`. `max_ttl_ms` (default 1000) is a verifier
+parameter that limits the damage of a misconfigured signer; raise it too if the signer needs a longer TTL. A timestamp more than `max_future_skew_ms` ahead of the
 verifier is also `RESULT_EXPIRED`, so signer and verifier clocks must agree within 100 ms.
 A command refused for being ahead still uses up its sequence, so it cannot be replayed once its time comes.
 
@@ -76,7 +76,7 @@ When clocks disagree, a node cannot tell a new command from an old one that was 
 |---|---|---|
 | Commander clock slow by more than `ttl_ms` | until synchronized | correct the commander clock |
 | Verifier clock steps back D seconds, including "D seconds ahead for a while, then corrected" | about D seconds | check the clock, then restart the verifier. If `clock_state_path` is set, delete that file first. If the signer runs on the same host, restart **only the verifier**; after a full reboot use a new `key_id` |
-| Signer clock D seconds ahead | until synchronized | correct the clock; do not restart the signer |
+| Signer clock D seconds ahead | until synchronized | correct the clock; do not restart the signer. `app_sig.launch.py` restarts it automatically if it crashes, which leads to the next row |
 | Signer clock D seconds ahead, corrected, then signer restarted | about D seconds | use a new `key_id` and remove the old one from the trust store. This is the safest way |
 
 Restarting the verifier also ends the last kind of stop, but it forgets used sequences. Commands recorded while the signer was
@@ -109,9 +109,12 @@ can read the private key.
 
 ### Node Crashes
 
-`app_sig.launch.py` restarts the signer about one second after it exits. It does not restart the verifier, because a restart
+`app_sig.launch.py` restarts the signer about one second after it exits, even after a clean exit. It does not restart the verifier, because a restart
 forgets used sequences. The verifier never sends a stop command on its own when commands cease, so the motor side still needs
 its own timeout.
+
+**Do not kill the signer to stop the robot.** Once it restarts, the robot moves again if anything still publishes `/cmd_vel/raw`.
+Send a stop command or stop the whole launch.
 
 ## Known Limits
 

@@ -11,7 +11,7 @@
 | 中度以上的發現 | 19 項已修復；P1-06 部分修復；P1-01、P1-15 要啟用 SROS2 才擋得住；P1-28 只有警告 |
 | 低度與資訊項 | 14 項已修復，其中 P1-32、P1-34、P1-40 各有剩餘部分；P1-23、P1-24、P1-29 不改產品程式碼。逐項見第 2 節 |
 | 訊息格式 | `.msg`、canonical 編碼與 `payload_version` 都沒有改 |
-| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。**`17e626d`、`1ded93d`（低度項的修正）只有作者自測，尚未反駁** |
+| 反駁 | `c965a7e`（中度以上的修正）已由另外兩個討論串反駁並複驗。低度項的修正（`17e626d`、`1ded93d`）：時鐘、`max_ttl_ms`、重放視窗、signer 自動重啟與每秒 timer [已反駁，未能推翻](fix-rebuttal/HARDENING.md)；**金鑰工具、時間戳正規化、缺檔重試、事件字串與測試仍在反駁中** |
 | 延遲 A/B | 量的是 `c965a7e`，**不適用於 `1ded93d`**。新版改到每筆命令都會執行的程式，延遲影響未執行 |
 | 環境 | 雲端 x86_64、單機、Fast DDS。arm64、跨主機、實機、其他 DDS：未執行 |
 
@@ -83,7 +83,7 @@
 
 - `ttl_ms` 超過 1000 的部署，命令會在 1 秒後過期；需要更長時請一起調高 verifier 的 `max_ttl_ms`。
 - trust store 不存在時，事件由 `INTERNAL_ERROR` 改為 `KEY_NOT_TRUSTED`。
-- `app_sig.launch.py` 的 signer 結束後會自動重啟。要停用請移除 `respawn`。
+- `app_sig.launch.py` 的 signer 結束後會自動重啟，因此不可用結束 signer 當作停車手段。要停用請移除 `respawn`。
 - 以同一資料夾產生新金鑰時，指向舊公鑰檔的信任項目會移除，不能用來保留舊金鑰。
 - 中度以上修正帶來的行為改變與時鐘異常的復原方式，見 [FIX-REPORT](fix-plan/FIX-REPORT.md) 第 4、7 節與[威脅模型](../docs/threat_model_zh.md)。
 
@@ -130,7 +130,7 @@
 | 延遲審查 | [審查](latency/REPORT.md)、[反駁](latency-rebuttal/REPORT.md) | `…-3bdtlh` @ `60ed2c0`、`…-h9snv0` @ `3e3c06c` |
 | 測試的查核 | [發現測試](phase2-audit/REPORT.md)、[fuzz](fuzz-audit/AUDIT.md)、[N-01](n01-rebuttal/REBUTTAL.md) | `…-xh905u` @ `4d65972`、`…-jkdtch` @ `7bd73af` |
 | 修復 | [計畫](fix-plan/PLAN.md)、[報告](fix-plan/FIX-REPORT.md) | `…-rnoc36` @ `9eae1b2` |
-| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`、`…-xh905u` @ `4d65972` |
+| 修復的反駁 | [時鐘與順序](fix-rebuttal/REPORT.md)、[複驗](fix-rebuttal/RECHECK.md)、[低度項](fix-rebuttal/HARDENING.md)、[測試與信任設定](phase2-fix-rebuttal/REBUTTAL.md) | `…-rdzm67` @ `0d6e344`（低度項 `b3e2e6d`）、`…-xh905u` @ `4d65972` |
 | 延遲量測 | [反駁](phase3-rebuttal/REPORT.md)，其餘見第 6 節 | `…-2rs6f2` @ `80f0b6e`、`…-h9snv0` @ `3e3c06c` |
 
 `…` 代表 `claude/project-thread`。全部分支都保留。

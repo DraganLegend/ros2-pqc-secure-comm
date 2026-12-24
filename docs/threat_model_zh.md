@@ -48,14 +48,14 @@ Replay state 只在記憶體。verifier 重啟後，一律拒絕就緒時刻以�
 
 ### TTL / Age
 
-Verifier 計算：
+事件中的 `age_ns` 是收到訊息時的值：
 
 ```text
 age_ns = verifier_receive_time_ns - source_stamp_ns
 ```
 
-若 `age_ns > min(ttl_ms, max_ttl_ms) * 1_000_000`，結果為 `RESULT_EXPIRED`。`max_ttl_ms`（預設 1000）是 verifier 的參數，限制 signer 誤設
-或設定遭竄改時的影響；signer 需要更長的 TTL 時，兩端都要調整。這項檢查在驗章後重新讀取時間，處理中的停頓也計入。時間戳領先 verifier 超過 `max_future_skew_ms` 也是
+驗章後會重新讀取時間、再算一次 age，處理中的停頓也計入。若超過 `min(ttl_ms, max_ttl_ms)`，結果為 `RESULT_EXPIRED`。`max_ttl_ms`（預設 1000）是 verifier 的參數，限制 signer 誤設
+或設定遭竄改時的影響；signer 需要更長的 TTL 時，兩端都要調整。時間戳領先 verifier 超過 `max_future_skew_ms` 也是
 `RESULT_EXPIRED`，所以 signer 與 verifier 的時鐘必須同步在 100 ms 內。
 因領先而被拒的命令仍會用掉它的 sequence，時間到了也不能重送。
 
@@ -73,7 +73,7 @@ Signer 會丟棄在 DDS 與佇列中停留超過 `ttl_ms` 的 raw 命令，依�
 |---|---|---|
 | commander 時鐘慢超過 `ttl_ms` | 直到對時 | 校正 commander 的時鐘 |
 | verifier 時鐘倒退 D 秒，包含「短暫超前 D 秒後校正」 | 約 D 秒 | 確認時鐘正確後重啟 verifier。有設定 `clock_state_path` 時，要先刪除該檔案。與 signer 同機時**只重啟 verifier**；整機重開過就改用新的 `key_id` |
-| signer 時鐘超前 D 秒 | 直到對時 | 校正時鐘；signer 不必重啟，也請不要重啟 |
+| signer 時鐘超前 D 秒 | 直到對時 | 校正時鐘；signer 不必重啟，也請不要重啟。`app_sig.launch.py` 會在 signer 異常結束後自動重啟它，那時就是下一列的情況 |
 | signer 時鐘超前 D 秒，校正後又重啟 signer | 約 D 秒 | 改用新的 `key_id`，並從 trust store 移除舊的。這是最安全的做法 |
 
 重啟 verifier 也能解除最後一種停擺，但它會忘記用過的 sequence。若有人錄下超前期間簽的命令，時間到了就能執行，
@@ -101,7 +101,8 @@ store、已啟用的公鑰或它們所在的目錄若可被其他使用者寫入
 
 ### 節點異常結束
 
-`app_sig.launch.py` 會在 signer 結束約 1 秒後重新啟動它；verifier 不會自動重啟，因為重啟會忘記用過的 sequence。
+`app_sig.launch.py` 會在 signer 結束約 1 秒後重新啟動它，正常結束也一樣；verifier 不會自動重啟，因為重啟會忘記用過的 sequence。
+**不可用結束 signer 行程當作停車手段**：重啟後只要還有節點發佈 `/cmd_vel/raw`，機器人就會繼續動。停車請送出停止命令，或停止整個 launch。
 沒有新命令時，verifier 不會代為送出停止命令，馬達端仍必須自己設定逾時停止。
 
 ## 已知限制
