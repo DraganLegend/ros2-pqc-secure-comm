@@ -3,6 +3,27 @@
 - 對象：`claude/project-thread-oycu3v` @ `5c3482b`（之後到 `fc702f9` 為止 `src/` 沒有變）。行號指 `src/ros2_pqc_fast/src/`。
 - 環境：雲端 amd64 容器，單機。除註明外每個情境執行一次。
 
+## 複驗：`395b2d2`（2026-12-24）
+
+**M1 已修好，這三處沒有剩下擋合併的問題。** 與 `5c3482b` 相比，`src/` 的產品程式只改了 `python.cpp` 與 `ring.cpp` 的一個旗標。以下各節是對 `5c3482b` 的原始結果，保留不改。
+
+- **M1**：同樣 18 次測試，都在第 1 次 SIGINT 停止。同一行程內 60 次 Ctrl-C，全數傳到呼叫端。
+- **L1**：`nan` 丟 `ValueError`，`inf` 與極大值會正常等待，負值立刻返回。
+- **I1**：已加 `O_NOCTTY`，`Ring::attach` 的探針全部通過。
+- **新的 `wait_in_pieces`**：
+  - 每次丟出 `Interrupted` 之前都已交還 GIL，Python 例外保留在執行緒狀態；`busy` 會設回 false。約 240 次中斷後 `receive()` 仍可繼續使用。
+  - 分段重新進入 `receiver->receive()` 沒有副作用：命令通過檢查後立刻返回，不會進到下一段。以跨越 100 ms 邊界的不規則間隔送 119 與 120 筆，同時有另一執行緒占用 GIL，全部依序收到。
+- 產品測試 74 項通過。
+
+剩餘（低，不擋合併）：
+- **R1（PROVEN）** 訊號處理函式丟出 `Exception` 的子類別時，例如自訂的逾時例外，有 `decode` 仍會被吃掉（60/60；沒有 `decode` 為 0/60）。在 `rehearse` 呼叫 `decode` 之前先呼叫 `PyErr_CheckSignals()` 可大幅縮小這個窗口，未試。
+- **R2（PROVEN）** 另一執行緒呼叫 `close()` 不會中斷進行中的長時間 `receive()`：`receive(3)` 途中關閉，仍等滿 3 秒。`5c3482b` 也一樣；現在 `inf` 會真的等待，所以可能一直不返回。可在每段之間檢查是否已關閉。
+- 中斷發生在命令剛交出時，那一筆會隨例外遺失。這是 Python 非同步例外的一般行為，兩版都有。
+
+重現：`./run.sh 395b2d2 <python|sigint|pieces|ring|existing>`。輸出在 `results/395b2d2/`。
+
+## 原始結論（`5c3482b`）
+
 **結論：必須先改 1 項（M1），其餘沒有擋合併的問題。**
 
 ## M1（中，PROVEN）Python 接收程式收命令時，Ctrl-C 停不下來

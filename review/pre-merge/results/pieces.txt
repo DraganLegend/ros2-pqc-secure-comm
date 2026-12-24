@@ -1,0 +1,9 @@
+[ros2_pqc_fast] ERROR: no valid handshake reply from robot_1 at 127.0.0.1:7000
+[ros2_pqc_fast] session with commander_1 established, shared memory
+不中斷、無 decode：送出 120、receiver 交出 120、呼叫端拿到 120（中斷時剛交出的那筆會隨例外遺失）（順序正確 True）、中斷 0 次
+不中斷、有 decode：送出 120、receiver 交出 120、呼叫端拿到 120（中斷時剛交出的那筆會隨例外遺失）（順序正確 True）、中斷 0 次
+每 50 ms 一次 Ctrl-C、無 decode：送出 120、receiver 交出 120、呼叫端拿到 30（中斷時剛交出的那筆會隨例外遺失）（順序正確 True）、中斷 91 次
+每 50 ms 一次 Ctrl-C、有 decode：送出 120、receiver 交出 120、呼叫端拿到 120（中斷時剛交出的那筆會隨例外遺失）（順序正確 True）、中斷 0 次
+訊號處理丟出 Exception 子類別、無 decode：60 次中傳到呼叫端 60
+訊號處理丟出 Exception 子類別、有 decode：60 次中傳到呼叫端 0
+receive(3) 途中 close：接收執行緒 3.0 秒後才結束

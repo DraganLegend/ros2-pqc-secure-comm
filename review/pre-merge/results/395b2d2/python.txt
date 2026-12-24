@@ -1,0 +1,23 @@
+  n.generate_keys('/tmp/k.sec', '/tmp/k.pub'); pub = open('/tmp/k.pub', 'rb').read()
+通過 verify_one_time_keys：各種長度都回傳 False
+通過 verify_one_time_keys：型別或個數錯誤丟 TypeError
+通過 verify_audit：各種長度都回傳 False
+通過 verify_audit：型別或個數錯誤丟 TypeError
+[ros2_pqc_fast] session with commander_1 established, shared memory
+通過 收到 583 筆
+通過 stats 欄位與數值 {'accepted': 583, 'replayed': 0, 'expired': 0, 'forged': 0, 'unknown_session': 0, 'handshakes': 1, 'handshakes_refused': 0, 'audited': 394, 'one_time_only': 0, 'unsigned': 0}
+  def rss(): gc.collect(); return int(open('/proc/self/statm').read().split()[1]) * 4
+通過 22 萬次呼叫：RSS 增加 8 KiB，參考計數 [4, 4, 4, 10221] → [4, 4, 4, 10221]
+通過 decode 演練 5586 次、收到 422 筆，參考計數不變
+通過 decode 例外傳到呼叫端 194 次，沒有當機
+結果 Ctrl-C 60 次（有 decode）：傳到呼叫端 60、被吃掉 0
+結果 Ctrl-C 60 次（沒有 decode）：傳到呼叫端 60、被吃掉 0
+結果 receive(inf)：0.2 秒內返回 37 次
+結果 receive(nan)：ValueError the timeout is not a number
+結果 receive(1e+30)：0.2 秒內返回 39 次
+結果 receive(3000000.0)：0.2 秒內返回 38 次
+結果 receive(-1.0)：0.2 秒內返回 197806 次
+通過 接收途中 close：之後丟 RuntimeError，沒有當機
+通過 close 後 stats() 丟 RuntimeError
+失敗 0 項
+結束碼 0

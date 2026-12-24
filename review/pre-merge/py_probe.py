@@ -77,7 +77,9 @@ print(f'結果 Ctrl-C 60 次（沒有 decode）：傳到呼叫端 {seen}、被�
 # 逾時的極端值
 for v in (float('inf'), float('nan'), 1e30, 3e6, -1.0):
     q = time.time(); c = 0
-    while time.time() - q < .2: r.receive(v) ; c += 1
+    try:
+        while time.time() - q < .2: r.receive(v); c += 1
+    except ValueError as e: print(f'結果 receive({v})：ValueError {e}', flush=True); continue
     print(f'結果 receive({v})：0.2 秒內返回 {c} 次', flush=True)
 # 另一執行緒在 receive 途中 close
 def closer(): time.sleep(.3); r.close()
