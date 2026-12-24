@@ -1,13 +1,15 @@
 # 一個指令保護整台機器人：設計、測試與限制（2026-12-24）
 
+**行為改變：載入工作區後，節點預設要求保護，沒設定的主機會拒絕啟動節點。只跑示範時，要在載入前設定 `ROS_SECURITY_ENABLE=false`。**
+
 對象：分支 `claude/project-thread-498jl4` 的 `src/ros2_pqc_tool`、`src/rmw_pqc_cpp`。使用方式見 [docs/one_command_zh.md](../../docs/one_command_zh.md)。
-狀態：原型，**尚未由其他討論串反駁，不可合併**。所有測試都在雲端虛擬機（x86_64、4 vCPU、ROS 2 Humble）執行。
+狀態：原型。`8be59f4` 已由非作者審查（分支 `claude/project-thread-xh905u` 的 `review/v5-one-command-rebuttal/REBUTTAL.md`），找到的名冊外洩已修正，見第 8 節最後兩列。所有測試都在雲端虛擬機（x86_64、4 vCPU、ROS 2 Humble）執行。
 
 ## 1. 結論
 
 - `pqc_fleet secure` 一個指令後，本機所有 topic、service 與 action 都經 SROS2 加密與驗證，測試用的節點沒有修改。**PROVEN**（同機與三台模擬主機）。
 - 沒有設定的主機，節點拒絕啟動，不會改用明文。**PROVEN**
-- 沒有憑證的節點不能移動機器人，也看不到節點；同樣的攻擊在沒有保護時成功。**PROVEN**
+- 沒有憑證的節點不能移動機器人，也不能經 DDS 看到節點；同樣的攻擊在沒有保護時成功。**PROVEN**
 - **SROS2 不是後量子加密。** 只有控制命令通道、配對與群組設定檔由本工具提供後量子保護。跨主機的一般 topic 是否有，取決於 VPN。
 - IPsec 沒有納入一鍵設定（第 4 節）。
 - 啟用後 p99 多 0.54 ms [0.22, 0.87]，低於驗收草案的 5 ms。**PROVEN**（同機、小訊息、100 Hz）
@@ -53,7 +55,7 @@
 
 | 測試 | 結果 |
 |---|---|
-| `src/ros2_pqc_tool/test/test_fleet.py` | 15/15 通過 |
+| `src/ros2_pqc_tool/test/test_fleet.py` | 16/16 通過 |
 | 三台模擬主機 `hosts.sh`，真實 wireguard-go 混合版 VPN | 全部通過，見 [summary.txt](hosts-output/summary.txt) |
 | `tests/fixes/run.sh`（新預設加入後） | 60/60 通過 |
 | `tests/findings/run.sh` | 對照 38/38 通過；58 項中 4 項仍重現（P1-01、P1-15、P1-24、P1-28），與 `309e8cb` 時相同，測試本身不啟用 SROS2 |
@@ -67,8 +69,8 @@
 
 三台模擬主機的重點：
 
-- 無保護的對照：外人可移動機器人，線路上有 1084 行明文。
-- 經 VPN：兩台主機送出 2190 個 VPN 封包，其他 0 個。加入一台機器人 346–375 ms（不含人輸入指令）。
+- 無保護的對照：外人可移動機器人，線路上有 1152 行明文。
+- 經 VPN：兩台主機送出 2181 個 VPN 封包，其他 0 個。加入一台機器人 325–375 ms（不含人輸入指令）。
 - VPN 中斷：其他封包 0 個，通訊停止。
 
 ## 6. 延遲
@@ -124,9 +126,12 @@
 | 機器人可在加入或換鑰時自稱操作站 | `authority.py:119`、`authority.py:129`，需要 `invite --operator` | `test_robot_cannot_become_operator` |
 | CI 沒有安裝 liboqs-python，工具測試失敗 | `.github/workflows/ci.yml` | CI |
 | PR 5 併入後，模擬主機測試的外人被 `ROS_LOCALHOST_ONLY=1` 限制在本機，對照組失敗 | `hosts.sh` 固定設為 0，對照組恢復 | `hosts.sh`「對照」 |
+| 審查者發現：管理主機的 `serve` 與 `invite` 把成員名冊交給任何能連線的人（`8be59f4` 的 `pairing.py:93`） | 取得名冊要以成員金鑰簽署伺服器的一次性數值：`pairing.py` 的 `fetch`、`check_nonce`，`authority.py` 的 `member_nonce` | `test_only_members_get_the_list_of_members` |
+| 修正上一項時發現：`serve` 執行中撤銷成員，之後其他成員換鑰會把舊狀態寫回，**被撤銷的主機又成為成員**（`8be59f4` 的 `cli.py:68`、`authority.py:77`） | 每次變更前鎖定並重讀狀態：`authority.py` 的 `alone` | 在 `8be59f4` 重現：撤銷後成員為 a、c，c 換鑰後變回 a、b、c。同一個測試涵蓋 |
 
 ## 9. 限制
 
+- 配對、更新與換鑰的內容有簽章但未加密，能監聽該網路的人看得到成員名稱、位址與命令 topic。
 - 每個成員都能使用所有一般 topic、service 與 action。一台被入侵，會影響其他台的這些通訊；命令 topic 除外。
 - 以 action 或 service 下的命令沒有逐筆簽章，也沒有後量子保護。
 - 載入工作區後預設拒絕沒有設定的主機。這會改變現有使用者的行為；示範與舊測試要在載入前設 `ROS_SECURITY_ENABLE=false`。

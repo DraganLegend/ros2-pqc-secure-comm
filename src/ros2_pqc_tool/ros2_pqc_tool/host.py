@@ -99,6 +99,10 @@ class Host:
         present = self._keys(self.info['keys'])
         return seal('renewal', {'version': own['issued'], 'request': self.request()}, *present)
 
+    def update_request(self, nonce: str) -> str:
+        """Asks for the present bundle and proves membership."""
+        return seal('update', {'name': self.info['name'], 'nonce': nonce}, *self._keys(self.info['keys']))
+
     # ---- bundle ----
 
     def current(self) -> Path:

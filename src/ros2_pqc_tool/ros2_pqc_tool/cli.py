@@ -55,7 +55,8 @@ def invite(args):
     authority, host, code = authority_of(args), Host(args.dir), pairing.new_code()
     print(f'On the new host, within {args.minutes} minutes:\n  pqc_fleet join {args.address or host.info["address"] or "<address of this host>"} '
           f'{code} --name <name>{" --operator" if args.operator else ""}', flush=True)
-    name = pairing.serve(authority, args.listen, args.port, code, args.minutes * 60, args.operator, host.apply)
+    name = pairing.serve(authority, args.listen, args.port, code, args.minutes * 60, args.operator,
+                         lambda blob: Host(args.dir).apply(blob))
     print(f'{name} joined. Hosts that send commands to it need "pqc_fleet update".')
 
 
@@ -66,23 +67,23 @@ def join(args):
 
 
 def serve(args):
-    host = Host(args.dir)
     print(f'serving updates and renewals on {args.listen}:{args.port}', flush=True)
-    pairing.serve(authority_of(args), args.listen, args.port, changed=host.apply)
+    pairing.serve(authority_of(args), args.listen, args.port,
+                  changed=lambda blob: Host(args.dir).apply(blob))  # read again: other commands may have changed it
 
 
-def from_authority(host: Host, message: dict) -> str:
+def authority_address(host: Host):
     if not host.info['authority']:
         raise Problem('this host holds the authority itself')
     address, port = host.info['authority'].rsplit(':', 1)
-    return pairing.ask(address, int(port), message)['bundle']
+    return address, int(port)
 
 
 def update(args):
     while True:
         host = Host(args.dir)
         try:
-            changed = host.apply(from_authority(host, {'op': 'bundle'}))
+            changed = host.apply(pairing.fetch(host, *authority_address(host)))
             print(f"fleet version {host.info['version']}" + ('' if changed else ' (no change)'), flush=True)
         except Problem as exc:
             if not args.every:
@@ -101,7 +102,7 @@ def renew(args):
     if (args.dir / 'authority').exists():
         host.apply(authority_of(args).renew(renewal))
     else:
-        host.apply(from_authority(host, {'op': 'renew', 'request': renewal}))
+        host.apply(pairing.ask(*authority_address(host), {'op': 'renew', 'request': renewal})['bundle'])
     print('New keys are in use. Restart the nodes of this host; other hosts keep running.')
 
 

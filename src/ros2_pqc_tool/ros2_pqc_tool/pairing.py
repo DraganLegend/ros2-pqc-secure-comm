@@ -3,6 +3,9 @@
 The code is a random 80-bit secret that a person carries from the authority to the new host. Both messages are
 authenticated with it, so neither side needs to know the other's keys before. Nothing secret is sent, so finding
 the code after it has expired gives an attacker nothing. The rest is protected by the signatures inside.
+
+A bundle lists names, addresses and command topics, so only members get it: they sign a fresh nonce of the server.
+The answers are not encrypted. Whoever can read the network between a member and the authority can read them.
 """
 import base64
 import hashlib
@@ -17,6 +20,7 @@ from .common import Problem, signer_id, unseal
 PORT = 47799
 LIMIT = 4_000_000
 MAX_WRONG = 10
+NONCE_SECONDS = 30
 
 
 def new_code() -> str:
@@ -27,6 +31,19 @@ def new_code() -> str:
 def mac(code: str, label: str, *parts: str) -> str:
     secret = hashlib.sha256(b'ros2-pqc pairing\0' + code.replace('-', '').upper().encode()).digest()
     return hmac.new(secret, json.dumps([label, *parts]).encode(), 'sha256').hexdigest()
+
+
+def new_nonce(secret: bytes) -> str:
+    """Carries its own proof, so the server keeps no state for hosts that only ask."""
+    made = str(time.monotonic_ns())
+    return f"{made}.{hmac.new(secret, made.encode(), 'sha256').hexdigest()}"
+
+
+def check_nonce(secret: bytes, nonce: str):
+    made, _, proof = nonce.partition('.')
+    if not hmac.compare_digest(proof.encode(), hmac.new(secret, made.encode(), 'sha256').hexdigest().encode()) or \
+            time.monotonic_ns() - int(made) > NONCE_SECONDS * 1_000_000_000:
+        raise Problem('the request is too old; try again')
 
 
 def receive(connection, deadline: float) -> dict:
@@ -71,11 +88,16 @@ def join(host, address: str, port: int, code: str):
     host.apply(bundle)
 
 
+def fetch(host, address: str, port: int) -> str:
+    nonce = ask(address, port, {'op': 'nonce'}).get('nonce', '')
+    return ask(address, port, {'op': 'bundle', 'request': host.update_request(nonce)}).get('bundle', '')
+
+
 def serve(authority, listen: str, port: int, code: str = None, seconds: float = None, operator: bool = False,
           changed=lambda blob: None, say=print):
     """With a code, returns the name of the host that joined. Without, runs until interrupted."""
     end = time.monotonic() + seconds if seconds else None
-    wrong = 0
+    wrong, secret = 0, secrets.token_bytes(32)
     with socket.create_server((listen, port), reuse_port=False) as server:
         while True:
             if end and time.monotonic() > end:
@@ -90,7 +112,10 @@ def serve(authority, listen: str, port: int, code: str = None, seconds: float = 
                 try:
                     message = receive(connection, time.monotonic() + 5)
                     operation = message.get('op')
-                    if operation == 'bundle':
+                    if operation == 'nonce':
+                        answer = {'nonce': new_nonce(secret)}
+                    elif operation == 'bundle':
+                        check_nonce(secret, authority.member_nonce(message['request']))
                         answer = {'bundle': authority.bundle()}
                     elif operation == 'renew':
                         blob = authority.renew(message['request'])

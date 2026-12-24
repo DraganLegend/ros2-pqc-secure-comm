@@ -367,6 +367,57 @@ def test_old_or_foreign_renewal_is_refused(two):
         Authority(station / 'authority').renew(forged)
 
 
+def test_only_members_get_the_list_of_members(start, two):
+    from ros2_pqc_tool import pairing
+    from ros2_pqc_tool.authority import Authority
+    from ros2_pqc_tool.common import Problem, seal
+    from ros2_pqc_tool.host import Host
+    station, robot = two
+    serve(start, station)
+    here, host = ('127.0.0.1', PORT), Host(robot)
+    assert 'robot_1' in pairing.fetch(host, *here)  # control
+
+    def refused(message):
+        with pytest.raises(Problem) as error:
+            pairing.ask(*here, message)
+        assert 'robot_1' not in str(error.value) and '127.0.0.1' not in str(error.value)
+
+    def nonce():
+        return pairing.ask(*here, {'op': 'nonce'})['nonce']
+    refused({'op': 'bundle'})
+    refused({'op': 'bundle', 'request': '{}'})
+    refused({'op': 'bundle', 'request': host.update_request('')})
+    refused({'op': 'bundle', 'request': host.update_request('1.' + '0' * 64)})  # not a nonce of this server
+    outsider = Host.create(robot.parent / 'outsider', 'robot_1', False, [], '', 'off', [])
+    outsider.request()  # makes keys
+    refused({'op': 'bundle', 'request': seal('update', {'name': 'robot_1', 'nonce': nonce()}, *outsider._keys(1))})
+    refused({'op': 'renew', 'request': host.update_request(nonce())})
+
+    # The answer to a renewal is lost: the old key still gets the bundle, and the new keys come into use.
+    before = host.info['keys']
+    pairing.ask(*here, {'op': 'renew', 'request': host.renewal()})
+    fleet(robot, 'update')
+    assert Host(robot).info['keys'] != before
+
+    fleet(station, 'revoke', 'robot_1')
+    refused({'op': 'bundle', 'request': Host(robot).update_request(nonce())})
+
+    # The server was started before the revocation. A renewal of another member must not bring the robot back.
+    fleet(station, 'renew')
+    pairing.ask(*here, {'op': 'renew', 'request': Host(station).renewal()})
+    assert Host(station).bundle()['members'].keys() == {'station'}
+
+    secret = b'x' * 32
+    pairing.check_nonce(secret, pairing.new_nonce(secret))
+    made = pairing.new_nonce(secret)
+    with pytest.MonkeyPatch.context() as patch:
+        later = time.monotonic_ns() + 31_000_000_000
+        patch.setattr(pairing.time, 'monotonic_ns', lambda: later)
+        with pytest.raises(Problem, match='too old'):
+            pairing.check_nonce(secret, made)
+    assert Authority(station / 'authority').state['members'].keys() == {'station'}
+
+
 def test_private_keys(two):
     station, robot = two
     for path in [*station.rglob('*.key'), *robot.rglob('*.key'), *robot.rglob('key.pem'), *station.rglob('key.pem')]:

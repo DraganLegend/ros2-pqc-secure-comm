@@ -1,5 +1,7 @@
 # 一個指令保護整台 ROS 2 機器人（pqc_fleet）
 
+**行為改變：載入工作區後，節點預設要求保護，沒設定的主機會拒絕啟動節點。只跑示範時，請在載入前設定 `export ROS_SECURITY_ENABLE=false`。**
+
 原型，ROS 2 Humble。既有節點不改程式。底層是 ROS 2 內建的 SROS2（DDS Security）；會移動機器人的命令可另外加上逐筆後量子簽章。
 測試與限制見 [review/one-command/REPORT.md](../review/one-command/REPORT.md)。**沒有經過外部密碼學審查，不能宣稱可正式量產。**
 
@@ -74,6 +76,7 @@ DDS 只使用該 VPN 位址，並直接聯絡其他成員，所以 VPN 不必支
 - [加速版架構](architecture_fast_zh.md)中的 IPsec **沒有納入一鍵設定**：需要自行編譯 strongSwan 6.2.0，Ubuntu 22.04 套件庫提供的是 5.9.5。
   已自行架好 IPsec 時選 `classical`，由 IPsec 在底下保護；工具不會知道它的存在。
 - 防火牆要開 UDP 7400 起的 DDS 埠；有控制命令時加開 UDP 47800 起；配對與更新使用 TCP 47799。
+- 成員名冊（名稱、位址、命令 topic）只回答給能以成員金鑰簽章的主機。TCP 47799 的內容有簽章但沒有加密，能監聽該網路的人看得到；要隱藏名冊，請讓它也走 VPN。
 
 ## 換金鑰與撤銷
 

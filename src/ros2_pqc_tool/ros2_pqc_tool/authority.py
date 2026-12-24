@@ -1,6 +1,9 @@
 """The authority of a fleet: admits and removes members, and signs the one file that describes the fleet."""
 import datetime
+import fcntl
+import functools
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -68,12 +71,30 @@ def make_csr(name: str, key) -> str:
                .sign(key, hashes.SHA256(), default_backend()))
 
 
+def alone(change):
+    """Runs a change on the present state, one process at a time. "serve" keeps running while "revoke" is used, and
+    must not write the state back that it read before."""
+    @functools.wraps(change)
+    def wrapper(self, *args):
+        directory = os.open(self.root, os.O_RDONLY)
+        try:
+            fcntl.flock(directory, fcntl.LOCK_EX)
+            self.load()
+            return change(self, *args)
+        finally:
+            os.close(directory)
+    return wrapper
+
+
 class Authority:
     def __init__(self, root: Path):
         self.root = root
         if not (root / 'fleet.json').exists():
             raise Problem(f'the fleet authority is not on this host ({root}). Run this where "pqc_fleet secure" was used.')
-        self.state = json.loads((root / 'fleet.json').read_text())
+        self.load()
+
+    def load(self):
+        self.state = json.loads((self.root / 'fleet.json').read_text())
 
     @classmethod
     def create(cls, root: Path, fleet: str, domain: int, days: int) -> 'Authority':
@@ -116,6 +137,7 @@ class Authority:
             ['openssl', 'smime', '-sign', '-text', '-signer', self.root / 'dds-ca.pem', '-inkey', self.root / 'dds-ca.key'],
             input=content.encode(), stdout=subprocess.PIPE, check=True).stdout.decode()
 
+    @alone
     def admit(self, blob: str, operator: bool) -> str:
         """Add the member that signed this request. The caller has authenticated it (pairing code).
         Robots obey operators, so whoever invites decides whether the new member may be one."""
@@ -126,6 +148,7 @@ class Authority:
             raise Problem(f"{request['name']} is already a member. Choose another name, or \"pqc_fleet revoke\" it first.")
         return self._issue(request, keys, None)
 
+    @alone
     def renew(self, blob: str) -> str:
         """New keys for a member. The new request is wrapped in a signature of the member's present key."""
         outer, old_keys = unseal('renewal', blob)
@@ -138,6 +161,16 @@ class Authority:
         if request['operator'] != member['operator']:
             raise Problem('a renewal cannot turn a robot into an operator station')
         return self._issue(request, keys, member)
+
+    @alone
+    def member_nonce(self, blob: str) -> str:
+        """The nonce that a member signed to get the bundle. The previous key counts too, because the answer to a
+        renewal may have been lost, and the host then needs the bundle to start using its new keys."""
+        request, keys = unseal('update', blob)
+        member = self.state['members'].get(request['name'])
+        if not member or signer_id(keys) not in (member['signer'], member.get('previous')):
+            raise Problem('only members of the fleet get the list of members')
+        return request['nonce']
 
     def _issue(self, request: dict, keys, old) -> str:
         name, address, commands = request['name'], request['address'], request['commands']
@@ -163,7 +196,8 @@ class Authority:
             self.state['revoked'].append(old['serial'])
         key = pack(keys[0])
         self.state['members'][name] = {
-            'signer': signer_id(keys), 'operator': bool(request['operator']), 'address': address, 'commands': ports,
+            'signer': signer_id(keys), 'previous': old['signer'] if old else None,
+            'operator': bool(request['operator']), 'address': address, 'commands': ports,
             # Members apply the change at different times, so the previous key stays until the next one.
             'keys': [key] + ([k for k in old['keys'] if k != key][:1] if old else []),
             'serial': cert.serial_number, 'issued': self.state['version'] + 1, 'certificate': pem(cert),
@@ -171,6 +205,7 @@ class Authority:
                                                           start=start.isoformat(), end=end.isoformat()))}
         return self.publish()
 
+    @alone
     def revoke(self, name: str) -> str:
         if name not in self.state['members']:
             raise Problem(f'{name} is not a member')
