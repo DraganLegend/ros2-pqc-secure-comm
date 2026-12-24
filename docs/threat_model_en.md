@@ -165,7 +165,9 @@ Send a stop command or stop the whole launch.
 - After a stall, queued commands older than `ttl_ms` are dropped, including a final stop command. The motor side needs its own
   timeout.
 - A restarted verifier relies on its clock state file to notice that the clock went back while it was stopped. The
-  gap is the save interval (one second) plus the time the disk needs. The file is in `~/.ros/ros2_pqc/` (or under `ROS_HOME`) and is written every second. If it cannot be written, is
+  gap is the save interval (one second) plus the time the disk needs. The file is in `~/.ros/ros2_pqc/` (or under `ROS_HOME`) and is written every second.
+  A command that arrives during the write is delayed: about 0.5 ms at the median and at most about 1.0 ms observed on a cloud host, with
+  none lost. SD cards and eMMC were not measured. If it cannot be written, is
   lost or damaged (an error is logged), or sits in a container that is recreated (including `docker run --rm`), commands recorded
   before the step can be replayed. The file name depends on `robot_id` and `ROS_DOMAIN_ID`. Two verifiers whose outputs differ only by a
   ROS remapping share one file; use `robot_id` or separate paths instead. `clock_state_path` moves the
