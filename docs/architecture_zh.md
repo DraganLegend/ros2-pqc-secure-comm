@@ -1,122 +1,70 @@
-# 架構說明
+# 安全通訊系統架構
 
-## 目標
+目標：同時保住逐筆簽章、兩層獨立加密與身分名稱保密，並盡量降低命令延遲。實測 p50：同機固定頻率約為既有版的 1/72；跨主機兩層都開時約為 1/18，沒有達到 1/50。
+量測數據在 [review/fast-secure/REPORT.md](../review/fast-secure/REPORT.md)；通道的細節在 [fast_channel_zh.md](fast_channel_zh.md)。
 
-v1 的目標是在 ROS 2 應用層保護控制命令：
-
-- 驗證命令來源
-- 保護命令完整性
-- 防止 sequence replay
-- 檢查命令是否過期
-- 輸出可量測的驗證事件與 benchmark CSV
-
-v1 不提供 payload encryption，不做 dynamic key exchange，也不保證跨 DDS vendor 的安全協定相容性。
-
-## Package 職責
+## 元件與路徑
 
 ```text
-ros2_pqc_interfaces
-  SignedTwist.msg
-  VerificationEvent.msg
-
-ros2_pqc_crypto
-  SignatureBackend abstraction
-  OqsMlDsa44Backend
-  TwistAdapter
-  TrustStore
-  ReplayWindow
-  demo key generator
-
-ros2_pqc_signer
-  subscribe /cmd_vel/raw
-  build canonical payload
-  SHA-256 digest
-  ML-DSA-44 sign
-  publish /cmd_vel/signed
-
-ros2_pqc_verifier
-  subscribe /cmd_vel/signed
-  schema / algorithm / trust checks
-  recompute digest
-  verify signature
-  TTL check
-  replay check
-  publish /cmd_vel/verified on success
-  always publish /pqc/verify_event
-
-ros2_pqc_demo
-  raw command publisher
-  verified command echo
-
-ros2_pqc_bench
-  benchmark runner
-  CSV writer
-  summary command
-
-ros2_pqc_bringup
-  launch files
-  YAML configs
+操作端主機                                                   機器人主機
+┌──────────────────────────┐                               ┌──────────────────────────┐
+│ 控制程式 ── ros2_pqc_fast │                               │ ros2_pqc_fast ── 底盤驅動 │
+│   簽章 + 加密（第 1 層）  │                               │  解密 + 驗章，才交出命令  │
+│ RViz、記錄等其他 ROS 節點 │                               │ 感測器、導航等其他節點    │
+├──────────────────────────┤   核心 IPsec ESP（第 2 層）   ├──────────────────────────┤
+│ strongSwan：只管握手換鑰  │ ◄═══════════════════════════► │ strongSwan：只管握手換鑰  │
+└──────────────────────────┘   兩台主機之間的所有流量      └──────────────────────────┘
+同一台主機內：第 1 層照樣加密與簽章，改走共享記憶體，不經過第 2 層。
 ```
 
-## app_sig 資料流
+| 元件 | 負責 | 不負責 |
+|---|---|---|
+| `ros2_pqc_fast`（第 1 層） | 命令是誰下的、給哪一台、有沒有過期或重送、內容保密 | 沒有設定在 `channels` 的 topic |
+| 核心 IPsec（第 2 層） | 兩台主機之間的全部流量，包含身分名稱與其他 ROS topic；沒有 SA 時擋下封包。另有一條固定的核心規則丟棄所有未經 IPsec 的 IP 封包，strongSwan 停止時也有效 | 分辨同一台主機上的不同程式 |
+| strongSwan | IKEv2 握手與定期換鑰。**不在封包路徑上**，所以不增加喚醒 | 命令 |
 
-```text
-/cmd_vel/raw
-  -> ros2_pqc_signer
-  -> /cmd_vel/signed
-  -> ros2_pqc_verifier
-  -> /cmd_vel/verified
+## 信任邊界
 
-ros2_pqc_verifier
-  -> /pqc/verify_event
-```
+| 攻擊者 | 擋住的方式 |
+|---|---|
+| 網路上的攻擊者 | 要同時破解兩層。兩層是不同的實作、協定與金鑰 |
+| 同群組的另一台機器人 | 第 1 層：命令綁定單一接收端 |
+| 接收端主機事後否認或偽造命令 | 第 1 層：每筆命令都有操作端的簽章，接收端沒有簽章私鑰 |
+| 操作端事後否認 | 第 1 層：沒有有效簽章的命令不會執行 |
+| 入侵操作端主機的人 | **擋不住**，他可以用那台主機的金鑰下命令 |
 
-## Canonical Payload
+## 金鑰
 
-`TwistAdapter` 建立 deterministic binary payload，不使用 JSON，也不使用 raw ROS serialization。v1 canonical payload 包含：
+| 金鑰 | 演算法 | 壽命 | 位置 |
+|---|---|---|---|
+| 命令身分 | ML-DSA-44 | 長期，可輪替與撤銷 | 各主機的 `/etc/ros2_pqc` |
+| 一次性命令簽章 | LM-OTS（SHA-256/192，RFC 8554 與 NIST SP 800-208 的參數） | 一筆命令 | 只在操作端記憶體 |
+| 命令 session | X25519 + ML-KEM-768，AES-256-GCM | 最長 180 秒 | 只在記憶體 |
+| 隧道身分 | ML-DSA-65 + Ed25519 複合憑證，與命令身分分開 | 長期 | strongSwan 設定目錄 |
+| 隧道 session | X25519 + ML-KEM-768，AES-256-GCM | ESP 約 20 分鐘，IKE 約 1 小時 | 核心 |
 
-- `payload_version`
-- `payload_schema`
-- `topic_name`
-- `source_id`
-- `key_id`
-- `source_stamp_ns`
-- `sequence`
-- `ttl_ms`
-- `linear.x`
-- `linear.y`
-- `linear.z`
-- `angular.x`
-- `angular.y`
-- `angular.z`
+## 為什麼簽章可以又快又在執行前
 
-Signer 與 verifier 都透過同一個 adapter 建立 canonical bytes，避免 canonicalization 邏輯散落在 node 裡。
+逐筆 ML-DSA-44 簽章慢在運算要等命令出現才開始。本設計把慢的部分移到事前：
 
-## 驗證順序
+1. 操作端先產生 64 把一次性金鑰，用 ML-DSA-44 對整批公鑰簽一次，送到機器人驗證。隨時保持約 512 把可用。
+2. 命令出現時，用第 *n* 把金鑰簽第 *n* 筆命令。簽章值已事先算好，只剩挑選與複製。
+3. 機器人在交出命令**之前**，重算雜湊鏈並比對事先驗證過的公鑰。
 
-Verifier 對每筆 `SignedTwist` 執行：
+第三方只憑操作端的公鑰，就能驗證「ML-DSA-44 → 一次性公鑰 → 這一筆命令」。金鑰編號就是命令的計數器，計數器不會倒退，
+金鑰又只存在記憶體，因此不會重複使用。突然大量送出、可用金鑰用完時，`publish()` 回傳 `false`，不會改送沒有簽章的命令。
 
-1. payload version 檢查
-2. payload schema 檢查
-3. `source_stamp` 格式與速度值是否有限
-4. signature / hash algorithm 檢查
-5. trust store 查詢
-6. canonical bytes 重建
-7. SHA-256 digest 重算
-8. digest 比對
-9. ML-DSA-44 signature verification
-10. TTL / age、未來時間戳、就緒時刻檢查
-11. replay window 檢查
-12. 發佈 `VerificationEvent`
+## 隧道的選擇
 
-只有 `RESULT_OK` 才會發佈 `/cmd_vel/verified`。
+| 候選 | 保密的後量子保護 | 身分驗證的後量子保護 | 封包路徑 | 平台要求 | 判斷 |
+|---|---|---|---|---|---|
+| **核心 IPsec + strongSwan 6.2.0** | 有，X25519 + ML-KEM-768，內建換鑰 | 有，ML-DSA（可與 Ed25519 複合） | 核心 | 核心要有 ESP（`esp4`）；strongSwan 要自行建置 6.2.0 以上 | 採用 |
+| 核心 WireGuard + 預先共享金鑰 | 有，但要靠事先安全交換的 PSK；沒有後量子前向保密，除非另外定期更換 | 沒有 | 核心 | 核心 5.6 以上 | 平台沒有 ESP 時的替代 |
+| 核心 WireGuard + [Rosenpass](https://www.github.com/rosenpass/rosenpass/releases) | 有，定期換 PSK | 由 Rosenpass 提供 | 核心 | 多一個常駐程式 | 未測 |
+| `DraganLegend/wireguard-go` `feature-mlkem` | 有，X25519 + ML-KEM-768 | 沒有 | 使用者空間 | 任何 Linux | 延遲太高 |
+| 同一行程內再加一層加密 | 可做到 | 可做到 | 行程內 | 無 | 不採用：同一行程被攻破時兩層一起失效，也不保護其他 topic |
 
-## 已知 MVP 限制
-
-- v1 只支援 `geometry_msgs/Twist`
-- v1 只支援 ML-DSA-44
-- v1 只支援 SHA-256
-- `sign_ns` 目前沒有從 signer node 暴露，benchmark 先填 `0`；啟用 `ROS2_PQC_TIMING_DIR` 時例外
-- trust store 是 YAML 檔，每秒檢查一次是否變更
-- 應用層不保護 `/cmd_vel/raw` 與 `/cmd_vel/verified`，需要 [SROS2](sros2_zh.md)
-- demo key 不適合正式環境
+- strongSwan 自 6.0.0 起支援 ML-KEM，[6.2.0](https://strongswan.org/blog/2026/12/07/strongswan-6.2.0-released.html)（2026-12-07）加入 ML-DSA 與複合簽章。
+- ML-KEM 用於 IKEv2 的 [draft-ietf-ipsecme-ikev2-mlkem](https://datatracker.ietf.org/doc/draft-ietf-ipsecme-ikev2-mlkem/09/) 在 2026-12-24 查詢時是 RFC Editor 佇列中的草案，**還不是 RFC**。
+- 6.2.0 同時修正十個漏洞，因此不要使用較舊的版本。它是新版本，實務使用時間很短。
+- IPsec 對被動監聽者隱藏身分；主動冒充回應者的人仍可能看到發起端的名稱，這是 IKEv2 的性質。

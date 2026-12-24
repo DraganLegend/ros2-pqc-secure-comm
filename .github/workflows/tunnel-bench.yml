@@ -1,0 +1,50 @@
+# Compares tunnels on a host whose kernel has ESP and WireGuard. Takes over an hour, so it only runs by hand.
+# review/fast-secure/tunnel_run.txt holds the arguments of measure.py.
+name: Tunnel comparison
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tunnels:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host
+        run: |
+          set -o pipefail
+          mkdir out
+          { git rev-parse HEAD; uname -a; lscpu; free -h; } | tee out/host.txt
+          sudo modprobe -a esp4 xfrm_user wireguard tun
+      - name: Build
+        run: |
+          set -o pipefail
+          docker build -q -t ros2-pqc:base .
+          docker build -q -t tunnels -f review/fast-secure/Dockerfile.tunnels .
+      - name: Measure
+        run: |
+          set -o pipefail
+          docker run -d --name bench --privileged --shm-size 1g tunnels sleep infinity
+          docker exec bench bash fast-secure/wg_setup.sh
+          docker exec bench bash fast-secure/tunnels_setup.sh
+          docker exec bench bash -c '. /opt/ros/humble/setup.sh && . install/setup.sh && uptime && \
+            python3 fast-secure/measure.py /tmp/out $(cat fast-secure/tunnel_run.txt) && python3 fast-secure/analyze.py /tmp/out' | tee out/result.md
+      - name: Check what is visible on the link
+        run: |
+          set -o pipefail
+          docker exec bench bash -c 'ip netns exec commander ip -s xfrm state | grep -E "proto|aead|esn|bytes" | sed -E "s/0x[0-9a-f]{32,}.*/(key hidden)/"'
+          docker exec bench bash -c '. /opt/ros/humble/setup.sh && . install/setup.sh && bash fast-secure/tunnel_check.sh /tmp/check' | tee out/check.txt
+      - name: Collect
+        if: always()
+        run: |
+          set -o pipefail
+          docker exec bench bash -c 'cd /tmp/out && tar c *.txt *.log meta.json | xz -9e' > out/raw.tar.xz
+          echo "-----BEGIN RAW-----"; base64 -w 4000 out/raw.tar.xz; echo "-----END RAW-----"  # some clients can read only the log
+          docker exec bench bash -c 'cat /tmp/tmp.*/*/log | cut -c1-200 | tail -80' > out/charon.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: tunnels, path: out}

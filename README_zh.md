@@ -120,6 +120,7 @@ python3 scripts/run_and_plot_benchmark.py \
 - [Tutorial](docs/tutorial_en.md) / [繁體中文教學](docs/tutorial_zh.md)
 - [架構說明](docs/architecture_zh.md) / [Architecture](docs/architecture_en.md)
 - [威脅模型](docs/threat_model_zh.md) / [Threat model](docs/threat_model_en.md)
+- [低延遲後量子安全通道](docs/fast_channel_zh.md)
 - [SROS2 設定](docs/sros2_zh.md) / [SROS2 setup](docs/sros2_en.md)
 - [訊息格式](docs/message_spec_zh.md) / [Message spec](docs/message_spec_en.md)
 - [Benchmark 說明](docs/benchmark_plan_zh.md) / [Benchmark plan](docs/benchmark_plan_en.md)
