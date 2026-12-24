@@ -1,6 +1,7 @@
 """決策邏輯層：未修改的 VerifierNode callback，加上可控時鐘與記錄用 publisher（不經 DDS）。"""
 import pytest
 from hypothesis import assume, given, strategies as st
+from rclpy.node import Node
 
 import spec
 from harness import Bench, check, to_ros
@@ -190,6 +191,17 @@ def test_expired_command_does_not_use_its_sequence(bench, ttl, over, seq, lower)
     late = build(Op(seq=seq, ttl=ttl, age=min(ttl, spec.MAX_TTL) * 10**6 + over), bench.keys, T0, [])
     assert bench.feed(to_ros(late), T0)[0].result_code == spec.EXPIRED
     assert bench.feed(to_ros(build(Op(seq=seq - min(seq, lower)), bench.keys, T0, [])), T0)[0].ok
+
+
+def test_robot_id_selects_both_outputs(bench, monkeypatch):
+    """V17 設定 robot_id 後，命令與事件都輸出到這台機器人自己的 topic。"""
+    init = Node.__init__
+    monkeypatch.setattr(Node, '__init__', lambda self, name: init(
+        self, name, cli_args=['--ros-args', '-p', 'robot_id:=robot1']))
+    node = type(bench.node)()
+    names = [p.topic_name for p in node.publishers]
+    node.destroy_node()
+    assert '/robot1/cmd_vel/verified' in names and '/robot1/pqc/verify_event' in names, names
 
 
 def test_unexpected_error_is_reported_and_blocks_the_command(bench):

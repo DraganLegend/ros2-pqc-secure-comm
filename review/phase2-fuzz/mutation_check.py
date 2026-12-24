@@ -54,6 +54,8 @@ MUTANTS = [
     ('修復：事件 reason 不清理', V, "printable(reason, EVENT_REASON_LIMIT)", "reason"),
     ('視窗：不記錄已接受的序號', W, "state.slots[slot] = sequence", "pass"),
     ('視窗：每次只記一格', W, "slot = sequence % self._window_size", "slot = 0"),
+    ('一對多：命令輸出忽略 robot_id', V, "scoped_topic_name(robot_id, '/cmd_vel/verified')", "'/cmd_vel/verified'"),
+    ('一對多：事件輸出忽略 robot_id', V, "scoped_topic_name(robot_id, '/pqc/verify_event')", "'/pqc/verify_event'"),
     ('trust store：忽略 enabled', K, "or not entry.enabled ", ""),
 ]
 
