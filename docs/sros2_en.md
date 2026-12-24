@@ -36,6 +36,7 @@ The keystore holds private keys; do not commit it. On each host deploy only the 
 export ROS_SECURITY_KEYSTORE=$KEYSTORE
 export ROS_SECURITY_ENABLE=true
 export ROS_SECURITY_STRATEGY=Enforce
+export ROS_LOCALHOST_ONLY=0                  # only if the nodes run on several hosts; sourcing the workspace sets 1
 ros2 launch ros2_pqc_bringup app_sig.launch.py keys_dir:=/ros2_ws/src/keys
 ```
 

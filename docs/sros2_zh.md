@@ -35,6 +35,7 @@ keystore 含有私鑰，不可提交。部署時每台主機只放自己節點�
 export ROS_SECURITY_KEYSTORE=$KEYSTORE
 export ROS_SECURITY_ENABLE=true
 export ROS_SECURITY_STRATEGY=Enforce
+export ROS_LOCALHOST_ONLY=0                  # 節點分散在多台主機時才需要；載入工作區會設為 1
 ros2 launch ros2_pqc_bringup app_sig.launch.py keys_dir:=/ros2_ws/src/keys
 ```
 

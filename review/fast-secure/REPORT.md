@@ -228,7 +228,10 @@ PROVEN：`test_one_commander_drives_two_robots_of_a_group`，兩台各 20 筆只
 ## 6. 「預設使用」做到哪裡
 
 - 沒有設定金鑰就拒絕啟動，沒有不加密的選項。PROVEN（測試）。
-- 載入工作區後 `ROS_LOCALHOST_ONLY` 預設為 1，明文 topic 不離開本機。**副作用：其他主機的 RViz 等工具看不到 topic**，可自行覆寫。
+- 載入工作區會把 `ROS_LOCALHOST_ONLY` 設為 1，明文 topic 不離開本機。**副作用：其他主機的 RViz 等工具看不到 topic**，覆寫方式見使用說明。
+  **更正（2026-12-25）**：本報告原本就這樣寫，但沒有測試過，實際上從未生效。ROS 的 `1.ros_localhost_only.dsv` 先把沒有設定的變數設成 0，
+  我們的 `set-if-unset` 因此不會執行，明文 topic 可以離開本機。現已修正，由 `test_environment.py` 檢查；另以同一網路上的兩個容器各測一次：
+  預設時另一台收不到、本機收得到，選擇放行時兩邊都收得到。第 1 節的量測把這個變數固定為 0，不受影響。
 - 提供閘道、launch 與 systemd 範本。systemd 只通過語法檢查，**實際開機啟動：未執行**。
 - 只保護設定在 `channels` 的 topic。其他 topic、service、action 不會自動加密，因此還不是整台機器人的預設通訊。
 

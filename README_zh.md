@@ -142,7 +142,9 @@ python3 scripts/run_and_plot_benchmark.py \
 
 - 只保護設定在 `channels` 的 topic，其他 topic、service 與 action 不受保護。
 - 金鑰、topic 與 IPsec 都要手動設定，安裝套件後不會自動啟用。
-- 載入工作區後，`ROS_LOCALHOST_ONLY` 預設為 1，其他主機的 RViz 等工具看不到 topic。需要時在載入前設為 0。
+- 載入工作區會把 `ROS_LOCALHOST_ONLY` 設為 1，其他主機的 RViz 等工具看不到 topic。要讓一般 topic 上網路，請在載入前設定
+  `ROS2_PQC_LOCAL_TOPICS=0`，或在載入後設定 `ROS_LOCALHOST_ONLY=0`。載入前設定 `ROS_LOCALHOST_ONLY=0` 沒有作用，因為 ROS 的設定檔也會設成同一個值。
+  2026-12-25 以前的版本雖然文件這樣寫，實際上沒有生效。
 - 與操作端同一 IP、且能收到回覆的攻擊者可以阻擋新連線；已建立的連線不受影響。
 - 接收端被強制終止或斷電時，最後數秒的簽章證據會遺失。
 - 沒有外部密碼學審查。未執行：ARM、實機、實體網路、systemd 開機啟動、閘道模式的延遲。
