@@ -1,1 +1,1 @@
---rounds 1 --count 500 --rate 100 --only wg_existing_cpp wg_fast_cpp kwg_fast_cpp kwg_spin_cpp ipsec_existing_cpp ipsec_fast_cpp ipsec_spin_cpp wire_fast_cpp wire_spin_cpp
+--rounds 1 --count 600 --rate 100 --only wg_existing_cpp wg_fast_cpp kwg_fast_cpp kwg_spin_cpp ipsec_existing_cpp ipsec_fast_cpp ipsec_spin_cpp wire_fast_cpp wire_spin_cpp
