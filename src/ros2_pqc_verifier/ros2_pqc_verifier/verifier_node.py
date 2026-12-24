@@ -39,6 +39,8 @@ from ros2_pqc_interfaces.msg import SignedTwist, VerificationEvent
 
 EVENT_ID_LIMIT = 256
 EVENT_REASON_LIMIT = 1024
+# Nanoseconds until the year 2286. The fixed width reveals a truncated file.
+CLOCK_STATE_DIGITS = 19
 
 
 def printable(text: str, limit: int) -> str:
@@ -184,11 +186,14 @@ class VerifierNode(Node):
             self._clock_state_path = (
                 default_clock_state_path(self._verified_topic_name) if path == 'auto' else Path(path).expanduser()
             )
-            saved_ns = int(self._clock_state_path.read_text(encoding='ascii'))
+            text = self._clock_state_path.read_text(encoding='ascii')
+            if len(text) != CLOCK_STATE_DIGITS or not text.isdigit():
+                raise ValueError(f'{self._clock_state_path} is damaged')
+            saved_ns = int(text)
         except FileNotFoundError:
             return 0
         except (OSError, RuntimeError, ValueError) as exc:
-            self.get_logger().error(f'Ignoring unreadable clock state: {exc}')
+            self.get_logger().error(f'Ignoring clock state, a clock that went back is not noticed: {exc}')
             return 0
         behind_ns = saved_ns - self.get_clock().now().nanoseconds
         if behind_ns > 0:
@@ -215,10 +220,16 @@ class VerifierNode(Node):
         try:
             temporary.parent.mkdir(parents=True, exist_ok=True)
             with temporary.open('w', encoding='ascii') as handle:
-                handle.write(str(now_ns))
+                handle.write(str(now_ns).zfill(CLOCK_STATE_DIGITS))
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, self._clock_state_path)
+            # Without this, a power cut may bring back the previous file.
+            directory = os.open(temporary.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         except OSError as exc:
             self.get_logger().error(f'Cannot save clock state: {exc}', throttle_duration_sec=60.0)
 

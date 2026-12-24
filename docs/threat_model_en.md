@@ -87,6 +87,18 @@ When the verifier clock is D seconds behind, normal commands look like they come
 both possible causes, so check both. If a host that has not synchronized after boot receives a
 replayed old recording, normal commands stop until it synchronizes.
 
+### Robots Without a Clock Battery or Network Time
+
+The clock of such a robot returns to an earlier time at every boot. The verifier cannot tell this from an attack that replays old
+commands after a step back, so **after every boot it refuses all commands until the clock passes the latest time it ever reached**.
+A robot that runs about equally long each time may never move. In this order:
+
+1. Add a clock battery, or synchronize the clock before starting.
+2. Only if neither is possible, turn the check off with an empty `clock_state_path`. Whoever recorded network traffic can then replay
+   earlier commands after a reboot.
+
+Leave it on for every other robot.
+
 ### Namespace
 
 Signatures are bound to `command_scope`: `/robot_b` refuses a command for `/robot_a`. Robots with the same scope, including two
@@ -152,9 +164,11 @@ Send a stop command or stop the whole launch.
   command can run about F seconds later. The verifier has no way to know about it.
 - After a stall, queued commands older than `ttl_ms` are dropped, including a final stop command. The motor side needs its own
   timeout.
-- A restarted verifier relies on its clock state file to notice that the clock went back while it was stopped, with a gap of up to
-  about one second. The file is in `~/.ros/ros2_pqc/` (or under `ROS_HOME`) and is written every second. If it cannot be written, is
-  lost, or sits in a container that is recreated, commands recorded before the step can be replayed. `clock_state_path` moves the
+- A restarted verifier relies on its clock state file to notice that the clock went back while it was stopped. The
+  gap is the save interval (one second) plus the time the disk needs. The file is in `~/.ros/ros2_pqc/` (or under `ROS_HOME`) and is written every second. If it cannot be written, is
+  lost or damaged (an error is logged), or sits in a container that is recreated (including `docker run --rm`), commands recorded
+  before the step can be replayed. The file name depends on `robot_id` and `ROS_DOMAIN_ID`. Two verifiers whose outputs differ only by a
+  ROS remapping share one file; use `robot_id` or separate paths instead. `clock_state_path` moves the
   file; an empty value turns it off. It is not used by default with simulated time.
 - With `use_sim_time: true`, whoever publishes `/clock` controls the TTL. Use it for simulation only.
 - Two verifiers with the same `robot_id` publish every command twice. The verifier only logs an error.

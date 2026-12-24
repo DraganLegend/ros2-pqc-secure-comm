@@ -290,10 +290,27 @@ def test_clock_state_covers_a_signer_that_runs_ahead():
     assert int(state.read_text()) >= now + 100 * MS
 
 
-def test_clock_state_garbage_does_not_stop_the_node():
+@pytest.mark.parametrize('content', [b'', b'not a number', bytes(19), b'9' * 400, b'179808', b'-179808500000000000'],
+                         ids=['empty', 'text', 'nul', 'huge', 'truncated', 'negative'])
+def test_damaged_clock_state_is_reported_and_does_not_stop_the_node(content, capfd):
     state = tmpdir() / 'clock'
-    state.write_text('not a number')
-    assert LocalVerifier(clock_state_path=state).feed(LocalSigner().sign(1)).code == 'OK'
+    state.write_bytes(content)
+    v = LocalVerifier(clock_state_path=state)
+    assert v.feed(LocalSigner().sign(1)).code == 'OK'
+    assert 'Ignoring clock state' in capfd.readouterr().err
+    tick(v)
+    assert len(state.read_text()) == 19                      # 下一次存檔就恢復
+
+
+def test_clock_state_survives_a_clock_near_the_epoch():
+    """沒有時鐘電池的主機可能從 1970 年開始，寫出的檔案仍要能讀回。"""
+    v = LocalVerifier()
+    v.node.clk.offset = -time.time_ns() + 100 * S
+    v.node._not_before_ns = 0
+    v.node._save_clock_state()
+    v.node._clock_writer.join()
+    assert int(v.node._clock_state_path.read_text()) < 200 * S
+    assert LocalVerifier().feed(LocalSigner().sign(1)).code == 'OK'
 
 
 def test_clock_state_is_saved_by_default():
