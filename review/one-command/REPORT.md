@@ -59,6 +59,7 @@
 | `tests/findings/run.sh` | 對照 38/38 通過；58 項中 4 項仍重現（P1-01、P1-15、P1-24、P1-28），與 `309e8cb` 時相同，測試本身不啟用 SROS2 |
 | 一般使用者帳號、`sudo`、預設的 `/etc/ros2_pqc`、登入 shell | 手動執行，可用；authority 目錄只有 root 可讀 |
 | `app_sig.launch.py` 在工具設定下 | 手動執行，下游收到驗證後的命令 |
+| 與 PR 5 的 `ROS_LOCALHOST_ONLY` 預設一起使用：三種載入順序，`off` 與 `classical` | `off` 為 1、`classical` 為 0，都符合設定。`off` 時 ROS 會忽略 `dds.xml` 的傳輸設定，但封包仍未離開主機（0 個） |
 | 訂閱者 `kill -9` 後重啟（`kill9.py`，三種設定各 25 輪） | 全部恢復，最長 4.13 秒。先前的 P1-29 沒有在此重現，不代表已解決（NOT PROVEN） |
 
 工具測試涵蓋：未設定時不啟動、topic/service/action、無憑證的外人、成員直接用 DDS 發命令、未設定的命令型別、多個訂閱者與 rosbag2、錯誤配對碼、

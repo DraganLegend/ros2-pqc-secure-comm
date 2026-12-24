@@ -69,6 +69,7 @@ pqc_fleet network vpn --address <本機的 VPN 位址>
 DDS 只使用該 VPN 位址，並直接聯絡其他成員，所以 VPN 不必支援 multicast。VPN 中斷時通訊停止，不會改走一般網路。
 不使用 VPN 時，要明確選擇 `pqc_fleet network classical --address <位址>`。
 
+- `ROS_LOCALHOST_ONLY` 由工具依 `network` 設定（`off` 為 1，其他為 0），不必另設 `ROS2_PQC_LOCAL_TOPICS`；那個變數只用於沒有 SROS2 保護的 topic。
 - 先啟動 VPN 再啟動節點。VPN 介面被重新建立後，也要重啟節點。
 - [加速版架構](architecture_fast_zh.md)中的 IPsec **沒有納入一鍵設定**：需要自行編譯 strongSwan 6.2.0，Ubuntu 22.04 套件庫提供的是 5.9.5。
   已自行架好 IPsec 時選 `classical`，由 IPsec 在底下保護；工具不會知道它的存在。
