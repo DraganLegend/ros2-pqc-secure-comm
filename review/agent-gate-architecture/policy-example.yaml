@@ -1,0 +1,58 @@
+# 政策範例（設計用，沒有程式讀取它；數字是設計值）。沒有列出的一律禁止。
+version: 1
+robot: robot_1
+expires: 2027-03-31            # 到期後只剩觀察與停止
+map_id: warehouse_2026_12
+
+observe:                       # 名稱: 型別、每秒最多幾筆、每筆最多幾 bytes
+  /odom:          {type: nav_msgs/msg/Odometry,                         hz: 5,   bytes: 2000}
+  /amcl_pose:     {type: geometry_msgs/msg/PoseWithCovarianceStamped,   hz: 2,   bytes: 2000}
+  /battery_state: {type: sensor_msgs/msg/BatteryState,                  hz: 1,   bytes: 2000}
+  /scan:          {type: sensor_msgs/msg/LaserScan,                     hz: 1,   bytes: 20000}
+  # /camera/image/compressed: 影像會離開機器人，預設不開
+
+zones:                         # map 座標，公尺
+  free:    [[0, 0], [10, 0], [10, 6], [0, 6]]
+  allowed: [[-2, -2], [20, -2], [20, 12], [-2, 12]]
+
+budget: {window_s: 600, distance_m: 30, moving_s: 180, actions: 40}      # 只算「有限動作」
+
+preconditions:                 # 提出時檢查，開始前再查一次
+  localization_std_m: {max: 0.3}
+  battery: {min: 0.2}
+  moved_since_ticket_m: {max: 1.0}
+  operator_in_control: false
+  emergency_stop: false
+
+tools:
+  stop:       {class: stop}
+  cancel_own: {class: stop}
+  move:                        # 閘門自己產生速度串流，時間到就送零
+    class: bounded
+    args: {vx: {min: -0.1, max: 0.2, unit: m/s}, wz: {min: -0.5, max: 0.5, unit: rad/s}, seconds: {min: 0.1, max: 2.0}}
+  navigate:
+    action: navigate_to_pose
+    args: {x: {unit: m}, y: {unit: m}, yaw: {min: -3.1416, max: 3.1416, unit: rad}}
+    class_by_zone: {free: bounded, allowed: approve, elsewhere: never}
+    fixed: {pose.header.frame_id: map, behavior_tree: ""}      # AI 不能指定
+  spin:
+    action: spin
+    class: bounded
+    args: {target_yaw: {min: -3.1416, max: 3.1416, unit: rad}}
+    fixed: {time_allowance_s: 15}
+
+approval: {ticket_s: 120, start_within_s: 10, open_per_agent: 1, per_hour: 6, pause_after_denials: {count: 2, minutes: 10}}
+
+never:                         # 優先於上面所有規則，核准也不能開啟
+  - {name: "/cmd_vel*",              why: 只能用 move，避免留下持續速度}
+  - {name: "/goal_pose",             why: 不經 action 的第二條導航入口}
+  - {name: "/initialpose",           why: 改變定位，區域檢查就失效}
+  - {name: "/speed_limit",           why: 0.0 代表沒有限制}
+  - {name: "/clock",                 why: 影響 ROS 時鐘的逾時}
+  - {name: "/tf*",                   why: 改變座標}
+  - {name: "*/set_parameters*",      why: 可放寬速度或關閉避障}
+  - {name: "*/change_state",         why: 可停用避障節點}
+  - {name: "*/_container/*",         why: 可載入任意元件}
+  - {name: "/controller_manager/*",  why: 可切換控制器}
+  - {name: "*costmap*/clear*",       why: 清除障礙物}
+  - {name: "*/load_map",             why: 換地圖後區域檢查失效}
