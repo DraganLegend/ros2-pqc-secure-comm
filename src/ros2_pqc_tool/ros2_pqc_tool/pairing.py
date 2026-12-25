@@ -8,19 +8,23 @@ A bundle lists names, addresses and command topics, so only members get it: they
 The answers are not encrypted. Whoever can read the network between a member and the authority can read them.
 """
 import base64
+import collections
 import hashlib
 import hmac
+import itertools
 import json
+import queue
 import secrets
 import socket
+import threading
 import time
 
-from .common import Problem, signer_id, unseal
+from .common import Problem, printable, signer_id, unseal
 
 PORT = 47799
 LIMIT = 4_000_000
-MAX_WRONG = 10
 NONCE_SECONDS = 30
+CONNECTIONS, PER_ADDRESS = 32, 4  # at the same time
 
 
 def new_code() -> str:
@@ -73,7 +77,7 @@ def ask(address: str, port: int, message: dict) -> dict:
         raise Problem(f'cannot reach the authority at {address}:{port} ({exc}). '
                       'Is "pqc_fleet invite" or "pqc_fleet serve" running there, and the port open?') from None
     if 'error' in answer:
-        raise Problem(f"the authority answered: {answer['error']}")
+        raise Problem(f"the authority answered: {printable(answer['error'][:500])}")
     return answer
 
 
@@ -89,60 +93,100 @@ def join(host, address: str, port: int, code: str):
 
 
 def fetch(host, address: str, port: int) -> str:
-    nonce = ask(address, port, {'op': 'nonce'}).get('nonce', '')
-    return ask(address, port, {'op': 'bundle', 'request': host.update_request(nonce)}).get('bundle', '')
+    request = host.update_request(ask(address, port, {'op': 'nonce'}).get('nonce', ''))
+    answer = ask(address, port, {'op': 'bundle', 'request': request})
+    blob = answer.get('bundle', '')
+    host.check_proof(answer.get('proof', ''), request, blob)
+    return blob
 
 
 def serve(authority, listen: str, port: int, code: str = None, seconds: float = None, operator: bool = False,
           changed=lambda blob: None, say=print):
     """With a code, returns the name of the host that joined. Without, runs until interrupted."""
     end = time.monotonic() + seconds if seconds else None
-    wrong, secret = 0, secrets.token_bytes(32)
-    with socket.create_server((listen, port), reuse_port=False) as server:
-        while True:
-            if end and time.monotonic() > end:
-                raise Problem('nobody joined in time; the code is not valid any more')
-            server.settimeout(max(0.1, end - time.monotonic()) if end else None)
-            try:
-                connection, peer = server.accept()
-            except socket.timeout:
-                continue
-            joined = None
+    secret = secrets.token_bytes(32)
+    one_at_a_time, joined, wrong = threading.Lock(), queue.SimpleQueue(), itertools.count(1)
+    counting, busy = threading.Lock(), collections.Counter()
+
+    def moves(name: str) -> str:
+        topics = ', '.join(authority.state['members'][name]['commands'])
+        return f'; operators send it the commands on {topics}' if topics else ''
+
+    def reply(message: dict, peer: str):
+        """The answer, and the name of the host if it joined."""
+        nonlocal code
+        operation = message.get('op')
+        if operation == 'nonce':
+            return {'nonce': new_nonce(secret)}, None
+        if operation == 'bundle':
+            check_nonce(secret, authority.member_nonce(message['request']))
+            blob = authority.bundle()
+            return {'bundle': blob, 'proof': authority.prove(message['request'], blob)}, None
+        if operation == 'renew':
+            blob = authority.renew(message['request'])
+            changed(blob)
+            name = unseal('request', unseal('renewal', message['request'])[0]['request'])[0]['name']
+            say(f'{name} has new keys{moves(name)}')
+            return {'bundle': blob}, None
+        if operation == 'join' and code:
+            request = message['request']
+            # Guessing 80 random bits is hopeless, so wrong codes do not end the invitation. That would let anybody end it.
+            if not hmac.compare_digest(message['mac'], mac(code, 'request', request)):
+                if next(wrong) <= 10:
+                    say(f'wrong code from {peer}')
+                raise Problem('wrong code')
+            blob = authority.admit(request, operator)
+            answer = {'bundle': blob, 'mac': mac(code, 'bundle', request, blob)}
+            code = None
+            changed(blob)
+            name = unseal('request', request)[0]['name']
+            say(f'{name} is a member now{moves(name)}')
+            return answer, name
+        raise Problem('no invitation is open')
+
+    def handle(connection, peer: str):
+        name = None
+        try:
             with connection:
                 try:
                     message = receive(connection, time.monotonic() + 5)
-                    operation = message.get('op')
-                    if operation == 'nonce':
-                        answer = {'nonce': new_nonce(secret)}
-                    elif operation == 'bundle':
-                        check_nonce(secret, authority.member_nonce(message['request']))
-                        answer = {'bundle': authority.bundle()}
-                    elif operation == 'renew':
-                        blob = authority.renew(message['request'])
-                        changed(blob)
-                        answer = {'bundle': blob}
-                    elif operation == 'join' and code:
-                        request = message['request']
-                        if not hmac.compare_digest(message['mac'], mac(code, 'request', request)):
-                            wrong += 1
-                            say(f'wrong code from {peer[0]}')
-                            if wrong >= MAX_WRONG:
-                                raise SystemExit('too many wrong codes; the invitation is cancelled')
-                            raise Problem('wrong code')
-                        blob = authority.admit(request, operator)
-                        changed(blob)
-                        joined = unseal('request', request)[0]['name']
-                        answer = {'bundle': blob, 'mac': mac(code, 'bundle', request, blob)}
-                    else:
-                        raise Problem('no invitation is open')
+                    with one_at_a_time:
+                        answer, name = reply(message, peer)
                 except Problem as exc:
                     answer = {'error': str(exc)}
-                except (OSError, ValueError, KeyError, TypeError):
+                except Exception:  # whatever anybody sends, the others are still served
                     answer = {'error': 'request not understood'}
                 try:
                     connection.settimeout(10)
                     connection.sendall(json.dumps(answer).encode())
                 except OSError:
-                    say(f'{peer[0]} did not take the answer')
-            if joined:
-                return joined
+                    say(f'{peer} did not take the answer')
+        finally:
+            with counting:
+                busy[peer] -= 1
+            if name:
+                joined.put(name)
+
+    threads = []
+    with socket.create_server((listen, port), reuse_port=False) as server:
+        while joined.empty():
+            if end and time.monotonic() > end:
+                raise Problem('nobody joined in time; the code is not valid any more')
+            server.settimeout(0.2 if code or seconds else None)
+            try:
+                connection, (peer, *_) = server.accept()
+            except socket.timeout:
+                continue
+            with counting:
+                full = busy[peer] >= PER_ADDRESS or sum(busy.values()) >= CONNECTIONS
+                busy[peer] += not full
+            if full:
+                connection.close()
+                continue
+            threads = [thread for thread in threads if thread.is_alive()]
+            threads.append(threading.Thread(target=handle, args=(connection, peer), daemon=True))
+            threads[-1].start()
+    end = time.monotonic() + 6  # another host may be waiting for its new keys
+    for thread in threads:
+        thread.join(max(0, end - time.monotonic()))
+    return joined.get()

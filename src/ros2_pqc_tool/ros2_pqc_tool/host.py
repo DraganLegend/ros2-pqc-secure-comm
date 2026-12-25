@@ -4,8 +4,10 @@ import fcntl
 import json
 import os
 import re
+import secrets
 import socket
 import struct
+import time
 from pathlib import Path
 
 import yaml
@@ -19,10 +21,11 @@ from ros2_pqc_fast import generate_keys
 from ros2_pqc_fast.setup_cli import key_id_of
 
 from .authority import make_csr
-from .common import Files, Problem, check_member, private_pem, seal, signer_id, unpack, unseal
+from .common import Files, Problem, check_member, private_pem, proof_of, seal, signer_id, unpack, unseal
 
 PROFILE = Path('/etc/profile.d/ros2_pqc.sh')
 NETWORKS = ('auto', 'off', 'vpn', 'classical')
+EVIDENCE_MB = 1024  # per command topic
 
 
 def interfaces() -> dict:
@@ -55,16 +58,21 @@ class Host:
         self.info = json.loads((root / 'host.json').read_text())
 
     @classmethod
-    def create(cls, root: Path, name: str, operator: bool, commands, address: str, network: str, dds_only) -> 'Host':
+    def create(cls, root: Path, name: str, operator: bool, commands, address: str, network: str, dds_only,
+               evidence_mb: int = EVIDENCE_MB) -> 'Host':
         if (root / 'host.json').exists() and json.loads((root / 'host.json').read_text())['generation']:
             raise Problem(f'this host is already set up ({root})')
         check_member(name, address, [*commands, *dds_only])
         if network not in NETWORKS:
             raise Problem(f'--network must be one of {", ".join(NETWORKS)}')
+        if re.search(r'["$`\\\s]', str(root.resolve())):
+            raise Problem(f'{root} cannot be used: shells load files from there, so its name must not contain spaces, quotes or $')
+        if not 0 <= evidence_mb <= 1_000_000:
+            raise Problem('the space for evidence must be between 0 and 1000000 MB')
         (root / 'keys').mkdir(parents=True, exist_ok=True)
         Files.write(root / 'host.json', json.dumps({
             'name': name, 'operator': operator, 'commands': list(commands), 'address': address, 'network': network,
-            'dds_only': list(dds_only), 'fleet_key': None, 'authority': None, 'version': 0, 'generation': 0, 'keys': 0}, indent=1))
+            'dds_only': list(dds_only), 'evidence_mb': evidence_mb, 'fleet_key': None, 'authority': None, 'version': 0, 'generation': 0, 'keys': 0}, indent=1))
         return cls(root)
 
     def save(self):
@@ -93,15 +101,27 @@ class Host:
         content['csr'] = make_csr(self.info['name'], dds)
         return seal('request', content, *self._keys(number))
 
-    def renewal(self) -> str:
+    def renewal(self, revoke_old: bool = False) -> str:
         """A request for new keys, signed with the present ones as well."""
         own = self.bundle()['members'][self.info['name']]
         present = self._keys(self.info['keys'])
-        return seal('renewal', {'version': own['issued'], 'request': self.request()}, *present)
+        return seal('renewal', {'version': own['issued'], 'revoke_old': revoke_old, 'request': self.request()}, *present)
 
     def update_request(self, nonce: str) -> str:
         """Asks for the present bundle and proves membership."""
-        return seal('update', {'name': self.info['name'], 'nonce': nonce}, *self._keys(self.info['keys']))
+        return seal('update', {'name': self.info['name'], 'nonce': nonce, 'fresh': secrets.token_hex(16)},
+                    *self._keys(self.info['keys']))
+
+    def check_proof(self, proof: str, request: str, blob: str):
+        """Without it, somebody on the way could repeat an old bundle and so hide that a member was removed."""
+        try:
+            content, keys = unseal('proof', proof)
+            good = signer_id(keys) == self.info['fleet_key'] and content == proof_of(request, blob)
+        except Problem:
+            good = False
+        if not good:
+            raise Problem('the answer does not prove that this is the present list of members. Somebody may be repeating an old '
+                          'one, or the authority runs an older pqc_fleet. Nothing was changed.')
 
     # ---- bundle ----
 
@@ -123,6 +143,9 @@ class Host:
         if self.info['name'] not in bundle['members']:
             raise Problem(f"{self.info['name']} is not a member of this fleet any more")
         if bundle['version'] == self.info['version']:
+            if bundle != self.bundle():
+                raise Problem(f"there are two different bundles with version {bundle['version']}. Was the authority restored from a "
+                              'backup? Then repeat there what was done since, above all "revoke".')
             return False
         self.install(blob, bundle)
         return True
@@ -191,20 +214,39 @@ class Host:
     def _command_channel(self, target: Path, bundle: dict, number: int, network: str):
         """Configuration of ros2_pqc_fast for topics whose every message needs a signature."""
         name, members = self.info['name'], bundle['members']
-        own, trusted, channels = members[name], [], {}
+        own, trusted, channels, now = members[name], [], {}, time.time()
         device = {'off': 'lo', 'vpn': interfaces().get(self.info['address'])}.get(network)
         for peer, member in members.items():
-            # Robots do not take commands from each other, nor operators from operators.
-            if peer != name and own['operator'] == member['operator']:
+            # Only operators move a host, and its own nodes, for example navigation.
+            moves_us = peer == name or member['operator'] and bool(own['commands'])
+            moved_by_us = own['operator'] and bool(member['commands'])
+            if not moves_us and not moved_by_us:
                 continue
-            for raw in map(unpack, member['keys']):
+            for number_of_key, raw in enumerate(map(unpack, member['keys'])):
+                entry = {'source_id': peer, 'key_id': key_id_of(raw), 'sig_scheme': 'ML_DSA_44',
+                         'public_key_path': f'{key_id_of(raw)}.pub', 'enabled': True, 'commands': moves_us}
+                if number_of_key:  # the previous key
+                    entry['not_after'] = member.get('previous_until', 0)
+                    if entry['not_after'] <= now:
+                        continue
                 Files.write(target / f'{key_id_of(raw)}.pub', raw)
-                trusted.append({'source_id': peer, 'key_id': key_id_of(raw), 'sig_scheme': 'ML_DSA_44',
-                                'public_key_path': f'{key_id_of(raw)}.pub', 'enabled': True})
+                trusted.append(entry)
+                if moves_us and own['commands']:
+                    folder = self.root / 'evidence-keys'  # kept, so that old evidence can still be checked
+                    folder.mkdir(exist_ok=True)
+                    Files.write(folder / f'{peer}.{key_id_of(raw)}.pub', raw)
+        space = self.info.get('evidence_mb', EVIDENCE_MB)
+        if own['commands'] and space:
+            self.evidence().mkdir(mode=0o700, exist_ok=True)
+            if Files.owner:
+                os.chown(self.evidence(), *Files.owner)
         for peer, member in members.items():
             for topic, port in member['commands'].items():
                 if peer == name:  # the publisher may run on this robot too, for example navigation
                     channels[topic] = {'listen': f'{"127.0.0.1" if network == "off" else "0.0.0.0"}:{port}', 'receiver_id': name, 'address': f'127.0.0.1:{port}'}
+                    if space:
+                        channels[topic].update(audit_log=str(self.evidence() / f'{topic[1:].replace("/", ".")}.jsonl'),
+                                               audit_max_mb=space)
                 elif own['operator'] and member['address']:
                     channels[topic] = {'receiver_id': peer, 'address': f"{member['address']}:{port}"}
                     if device:
@@ -215,6 +257,10 @@ class Host:
         Files.write(target / 'fast.yaml', yaml.safe_dump({
             'identity': {'source_id': name, 'key_id': key_id_of(unpack(own['keys'][0])), 'private_key': str(key)},
             'trust_store': 'trust_store.yaml', 'scope': bundle['fleet'], 'channels': channels}, sort_keys=False))
+
+    def evidence(self) -> Path:
+        """The signed commands that this host accepted. Written by the nodes, so it belongs to the user who runs them."""
+        return self.root.resolve() / 'evidence'
 
     def environment(self) -> dict:
         return dict(re.findall(r'^export (\w+)="(.*)"$', (self.current() / 'env').read_text(), re.M))

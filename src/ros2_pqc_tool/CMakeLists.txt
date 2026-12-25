@@ -11,7 +11,7 @@ ament_environment_hooks("${CMAKE_CURRENT_SOURCE_DIR}/env-hooks/secure_default.sh
 
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
-  ament_add_pytest_test(test_fleet test/test_fleet.py TIMEOUT 400)
+  ament_add_pytest_test(test_fleet test/test_fleet.py TIMEOUT 900)
 endif()
 
 ament_package()

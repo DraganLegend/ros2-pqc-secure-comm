@@ -10,4 +10,11 @@ if [ -z "${ROS_SECURITY_ENABLE+x}" ]; then
     export ROS_SECURITY_ENABLE=true ROS_SECURITY_STRATEGY=Enforce ROS_SECURITY_KEYSTORE="${ROS2_PQC_DIR:-/etc/ros2_pqc}/current/keystore"
   fi
   unset _ros2_pqc_env
+elif [ "$ROS_SECURITY_ENABLE" != true ]; then
+  # The login shell of a protected host has loaded our settings for DDS. Without security they would send plain topics to
+  # other hosts, because they override ROS_LOCALHOST_ONLY.
+  case "${FASTRTPS_DEFAULT_PROFILES_FILE-}" in
+    "$(readlink -f "${ROS2_PQC_DIR:-/etc/ros2_pqc}")"/current/*) unset FASTRTPS_DEFAULT_PROFILES_FILE ;;
+  esac
+  if [ "${RMW_IMPLEMENTATION-}" = rmw_pqc_cpp ]; then unset RMW_IMPLEMENTATION; fi
 fi

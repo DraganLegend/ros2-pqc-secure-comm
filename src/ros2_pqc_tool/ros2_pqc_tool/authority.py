@@ -2,9 +2,11 @@
 import datetime
 import fcntl
 import functools
+import itertools
 import json
 import os
 import subprocess
+import time
 from pathlib import Path
 
 from cryptography import x509
@@ -15,9 +17,10 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from ros2_pqc_fast import generate_keys
 
-from .common import NAME, Files, Problem, check_member, pack, private_pem, raw_public, seal, signer_id, unseal
+from .common import NAME, Files, Problem, check_member, pack, private_pem, proof_of, raw_public, seal, signer_id, unseal
 
 FIRST_PORT = 47800
+OVERLAP = 3600  # seconds for which the others accept the previous key of a member, while its nodes are restarted
 COMMON_NAME = x509.oid.NameOID.COMMON_NAME
 
 # Same protection as the default of "ros2 security create_keystore".
@@ -160,7 +163,23 @@ class Authority:
             raise Problem('the renewal was made for older keys; run "pqc_fleet update" and try again')
         if request['operator'] != member['operator']:
             raise Problem('a renewal cannot turn a robot into an operator station')
-        return self._issue(request, keys, member)
+        # Operators send a command topic only to the robot that has it. Whoever could take a topic such as /e_stop
+        # would keep it from all the others.
+        for topic in request['commands']:
+            if topic not in member['commands'] and topic not in member.get('allowed', []):
+                raise Problem(f"{request['name']} may not take the command topic {topic} by itself. On the host that holds the "
+                              f"authority, run \"pqc_fleet allow {request['name']} {topic}\", then try again.")
+        return self._issue(request, keys, member, 0 if outer.get('revoke_old') is True else time.time() + OVERLAP)
+
+    @alone
+    def allow(self, name: str, topics):
+        """Lets a member take command topics with its next renewals."""
+        if name not in self.state['members']:
+            raise Problem(f'{name} is not a member')
+        member = self.state['members'][name]
+        check_member(name, '', topics)
+        member['allowed'] = sorted({*member.get('allowed', []), *topics})
+        Files.write(self.root / 'fleet.json', json.dumps(self.state, indent=1), 0o600)
 
     @alone
     def member_nonce(self, blob: str) -> str:
@@ -168,11 +187,16 @@ class Authority:
         renewal may have been lost, and the host then needs the bundle to start using its new keys."""
         request, keys = unseal('update', blob)
         member = self.state['members'].get(request['name'])
-        if not member or signer_id(keys) not in (member['signer'], member.get('previous')):
+        if not member or signer_id(keys) != member['signer'] and not (
+                signer_id(keys) == member.get('previous') and time.time() < member.get('renewed', 0) + OVERLAP):
             raise Problem('only members of the fleet get the list of members')
         return request['nonce']
 
-    def _issue(self, request: dict, keys, old) -> str:
+    def prove(self, request: str, blob: str) -> str:
+        """Shows the member that made this request that the bundle is the present one and not a recording."""
+        return seal('proof', proof_of(request, blob), *self._root_keys())
+
+    def _issue(self, request: dict, keys, old, previous_until: float = 0) -> str:
         name, address, commands = request['name'], request['address'], request['commands']
         check_member(name, address, commands)
         csr = x509.load_pem_x509_csr(request['csr'].encode(), default_backend())
@@ -181,10 +205,10 @@ class Authority:
         for other, member in self.state['members'].items():
             for topic in set(commands) & set(member['commands']) if other != name else ():
                 raise Problem(f'{topic} already moves {other}. Give each robot its own topic, for example /{name}/cmd_vel')
-        ports = {}
+        ports, before = {}, old['commands'] if old else {}
         for topic in commands:
-            ports[topic] = (old or {'commands': {}})['commands'].get(topic) or max(
-                [FIRST_PORT - 1, *ports.values(), *(old['commands'].values() if old else [])]) + 1
+            free = (port for port in itertools.count(FIRST_PORT) if port not in {*ports.values(), *before.values()})
+            ports[topic] = before.get(topic) or next(free)
         ca_cert, ca_key = self._ca()
         start, end = validity(self.state['days'])
         cert = (x509.CertificateBuilder().subject_name(x509_name(f'/{name}')).issuer_name(ca_cert.subject)
@@ -196,10 +220,12 @@ class Authority:
             self.state['revoked'].append(old['serial'])
         key = pack(keys[0])
         self.state['members'][name] = {
-            'signer': signer_id(keys), 'previous': old['signer'] if old else None,
+            'signer': signer_id(keys), 'previous': old['signer'] if old else None, 'renewed': int(time.time()),
+            'allowed': [topic for topic in (old or {}).get('allowed', []) if topic not in ports],
             'operator': bool(request['operator']), 'address': address, 'commands': ports,
-            # Members apply the change at different times, so the previous key stays until the next one.
-            'keys': [key] + ([k for k in old['keys'] if k != key][:1] if old else []),
+            # Running nodes of this member use the previous key until they are restarted.
+            'keys': [key] + ([k for k in old['keys'] if k != key][:1] if old and previous_until else []),
+            'previous_until': int(previous_until),
             'serial': cert.serial_number, 'issued': self.state['version'] + 1, 'certificate': pem(cert),
             'permissions': self._smime(PERMISSIONS.format(name=name, domain=self.state['domain'],
                                                           start=start.isoformat(), end=end.isoformat()))}
@@ -222,12 +248,12 @@ class Authority:
             crl = crl.add_revoked_certificate(
                 x509.RevokedCertificateBuilder().serial_number(serial).revocation_date(start).build(default_backend()))
         ml_dsa, ed25519 = self._root_keys()
-        fields = ('operator', 'address', 'commands', 'keys', 'issued', 'certificate', 'permissions')
+        fields = ('operator', 'address', 'commands', 'keys', 'previous_until', 'issued', 'certificate', 'permissions')
         blob = seal('bundle', {
             'fleet': state['fleet'], 'version': state['version'], 'domain': state['domain'], 'dds_ca': pem(ca_cert),
             'dds_crl': pem(crl.sign(ca_key, hashes.SHA256(), default_backend())),
             'dds_governance': self._smime(GOVERNANCE.format(domain=state['domain'])),
-            'members': {name: {k: m[k] for k in fields} for name, m in state['members'].items()}}, ml_dsa, ed25519)
+            'members': {name: {k: m[k] for k in fields if k in m} for name, m in state['members'].items()}}, ml_dsa, ed25519)
         Files.write(self.root / 'fleet.json', json.dumps(state, indent=1), 0o600)
         Files.write(self.root / 'fleet.bundle', blob)
         return blob
