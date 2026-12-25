@@ -12,6 +12,9 @@ from typing import Iterator, List, Tuple
 from ros2_pqc_fast._native import verify_audit, verify_one_time_keys
 
 N = 24
+HEADER = 32  # bytes; where the payload starts is part of what was signed
+DATA = 5
+ALGORITHMS = b'ros2-pqc-fast v3 X25519+ML-KEM-768 ML-DSA-44 LM-OTS-SHA256/192 AES-256-GCM'
 CHAINS = {2: (101, 6), 4: (51, 4)}  # w: (chains, checksum shift)
 
 
@@ -36,9 +39,40 @@ def recover(w: int, identifier: bytes, q: int, message: bytes, signature: bytes)
     return hashlib.sha256(prefix + b'\x80\x80' + ends).digest()[:N]
 
 
+def parse(line: str) -> dict:
+    def once(pairs):
+        if len({name for name, _ in pairs}) != len(pairs):
+            raise ValueError('a field is repeated')
+        return dict(pairs)
+    return json.loads(line, object_pairs_hook=once)
+
+
+def topic_of(entry: dict) -> str:
+    """The topic that the sender signed. Raises ValueError if the line names another one."""
+    names = [bytes.fromhex(entry[f]) for f in ('scope_hex', 'topic_hex', 'type_hex')]
+    signed = hashlib.sha256(b''.join(struct.pack('<I', len(name)) + name for name in (ALGORITHMS, *names))).hexdigest()
+    if signed != entry['context']:
+        raise ValueError('the commands were signed for another topic')
+    return names[1].decode()
+
+
+class Order:
+    """Finds commands that are listed twice."""
+
+    def __init__(self):
+        self.last = {}
+
+    def check(self, line: str, commands: List[Tuple[int, bytes]]) -> None:
+        session = parse(line)['transcript'].lower()
+        for counter, _ in commands:
+            if counter <= self.last.get(session, 0):
+                raise ValueError(f'command {counter} is listed twice or in the wrong order')
+            self.last[session] = counter
+
+
 def check_line(line: str, public_key: bytes) -> List[Tuple[int, bytes]]:
     """(counter, payload) of every command in one line. Raises ValueError unless the sender signed all of them."""
-    entry = json.loads(line)
+    entry = parse(line)
     context, transcript = bytes.fromhex(entry['context']), bytes.fromhex(entry['transcript'])
     signature, first = bytes.fromhex(entry['signature']), entry['first']
     one_time = 'one_time_keys' in entry
@@ -51,6 +85,8 @@ def check_line(line: str, public_key: bytes) -> List[Tuple[int, bytes]]:
     commands = []
     for record in entry['records']:
         header, payload = bytes.fromhex(record['header']), bytes.fromhex(record['payload'])
+        if len(header) != HEADER or header[0] != DATA:
+            raise ValueError('not the header of a command')
         counter, = struct.unpack_from('<Q', header, 12)
         index = counter - first
         if not 0 <= index < len(proofs) // size:
@@ -66,12 +102,17 @@ def check_line(line: str, public_key: bytes) -> List[Tuple[int, bytes]]:
 
 
 def check_log(text: str, public_key: bytes) -> Iterator[Tuple[int, bytes]]:
-    previous = '00' * 32
+    previous, order = '00' * 32, Order()
     for number, line in enumerate(text.splitlines(), 1):
-        if json.loads(line)['previous'] != previous:
+        entry = parse(line)
+        if 'topic_hex' in entry:  # not in the lines of older versions
+            topic_of(entry)
+        if entry['previous'] != previous:
             raise ValueError(f'line {number}: a line before this one was changed or removed')
         previous = hashlib.sha256(line.encode()).hexdigest()
-        yield from check_line(line, public_key)
+        commands = check_line(line, public_key)
+        order.check(line, commands)
+        yield from commands
 
 
 def main() -> None:

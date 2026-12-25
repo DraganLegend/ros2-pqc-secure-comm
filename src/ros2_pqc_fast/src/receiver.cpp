@@ -1,13 +1,14 @@
+#include <fcntl.h>
 #include <poll.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <condition_variable>
-#include <cstdio>
-#include <fcntl.h>
 #include <deque>
-#include <fstream>
+#include <filesystem>
 #include <map>
 #include <mutex>
 #include <set>
@@ -51,6 +52,7 @@ struct Session {
         transcript(secrets.transcript), one_time_id(OneTimeKeys::id_for(transcript)), created(now_ns()) {}
   const uint64_t id;
   PeerId peer;
+  Publisher publisher{};
   Bytes peer_key;
   Aead data;     // reader thread
   Aead control;  // worker thread, like the counters below
@@ -61,6 +63,10 @@ struct Session {
   int64_t clock_offset = 0;  // our clock when we replied minus the sender's clock when it answered
   std::unique_ptr<Ring> ring;
   uint64_t control_counter = 0;
+  uint64_t alive_counter = 0;
+  int64_t heard = created;  // last sign of life of the sender
+  int64_t leaving = 0;      // when the sender said that it is closing down
+  bool farewell = false;    // the sender was told that this session is closed
   std::set<uint64_t> audits_seen;  // batches may arrive out of order or more than once
   std::deque<Record> unaudited;
   std::deque<Batch> batches;
@@ -123,26 +129,158 @@ std::string hex(const uint8_t* data, size_t len) {
   return out;
 }
 
+// Lines of signed evidence. With a limit, a full part is renamed to <path>.<number> and the oldest parts are removed.
+// The first line of a part contains the hash of the last line of the part before.
+class EvidenceFile {
+ public:
+  EvidenceFile(std::string path, uint32_t max_mb, const Log& log)
+      : path_(std::move(path)), part_bytes_(uint64_t{max_mb} * 1'000'000 / kParts), log_(log) {
+    open_file();
+    struct stat info;
+    if (fstat(fd_, &info) != 0) throw Error("cannot open " + path_);
+    if (!S_ISREG(info.st_mode)) return;  // devices may never end
+    const auto older = parts();
+    if (info.st_size == 0 && !older.empty()) read_last_line(older.back().second);
+    if (info.st_size > 0 && !read_last_line(path_)) {
+      half_line_ = true;  // after a power cut; the next line must not be appended to it
+    }
+    bytes_ = static_cast<uint64_t>(info.st_size);
+  }
+  ~EvidenceFile() {
+    if (fd_ >= 0) ::close(fd_);
+  }
+  EvidenceFile(const EvidenceFile&) = delete;
+  EvidenceFile& operator=(const EvidenceFile&) = delete;
+
+  const Hash& previous() const { return previous_; }
+
+  // Writes the whole line or nothing. On a full disk, the oldest part makes room.
+  bool write(const std::string& line) {
+    if (part_bytes_ && bytes_ && bytes_ + line.size() >= part_bytes_) next_part();
+    while (!append((half_line_ ? "\n" : "") + line + "\n")) {
+      if ((errno != ENOSPC && errno != EDQUOT) || !part_bytes_ || !remove_oldest()) return false;
+    }
+    half_line_ = false;
+    bytes_ += line.size() + 1;
+    previous_ = sha256({{line.data(), line.size()}});
+    return true;
+  }
+
+ private:
+  static constexpr size_t kParts = 8;
+
+  void open_file() {
+    // Root must not be led elsewhere by whoever owns the directory, nor lock that user out with a file of its own.
+    const bool root = geteuid() == 0;
+    fd_ = open(path_.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | O_NONBLOCK | (root ? O_NOFOLLOW : 0), 0600);
+    if (fd_ < 0) throw Error("cannot open " + path_);
+    const auto slash = path_.find_last_of('/');
+    struct stat file, folder;
+    if (root && fstat(fd_, &file) == 0 && S_ISREG(file.st_mode) && file.st_nlink == 1 &&
+        stat(slash == std::string::npos ? "." : path_.substr(0, slash + 1).c_str(), &folder) == 0) {
+      (void)!fchown(fd_, folder.st_uid, folder.st_gid);
+    }
+  }
+  bool append(const std::string& text) {
+    for (size_t done = 0; done < text.size();) {
+      const ssize_t n = ::write(fd_, text.data() + done, text.size() - done);
+      if (n > 0) {
+        done += static_cast<size_t>(n);
+      } else if (errno != EINTR) {
+        const int reason = errno;
+        struct stat info;
+        if (done && fstat(fd_, &info) == 0) (void)!ftruncate(fd_, info.st_size - static_cast<off_t>(done));
+        errno = reason;
+        return false;
+      }
+    }
+    return true;
+  }
+  // False if the file ends in the middle of a line.
+  bool read_last_line(const std::string& path) {
+    const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | (geteuid() == 0 ? O_NOFOLLOW : 0));
+    struct stat info;
+    if (fd < 0 || fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)) {
+      if (fd >= 0) ::close(fd);
+      throw Error("cannot read " + path);
+    }
+    std::string line, last;
+    char block[65536];
+    bool complete = true;
+    for (ssize_t n; (n = read(fd, block, sizeof block)) > 0;) {
+      for (ssize_t i = 0; i < n; ++i) {
+        complete = block[i] == '\n';
+        if (complete) last = std::exchange(line, {});
+        else line += block[i];
+      }
+    }
+    ::close(fd);
+    if (!complete) last = line;
+    previous_ = sha256({{last.data(), last.size()}});
+    return complete;
+  }
+  // (number, path) of the full parts, oldest first.
+  std::vector<std::pair<uint64_t, std::string>> parts() const {
+    const std::filesystem::path path(path_);
+    const auto prefix = path.filename().string() + ".";
+    std::vector<std::pair<uint64_t, std::string>> out;
+    std::error_code error;
+    for (const auto& item : std::filesystem::directory_iterator(path.has_parent_path() ? path.parent_path() : ".", error)) {
+      const auto name = item.path().filename().string();
+      if (name.compare(0, prefix.size(), prefix) != 0 || name.size() == prefix.size() || name.size() > prefix.size() + 18 ||
+          name.find_first_not_of("0123456789", prefix.size()) != std::string::npos) continue;
+      out.emplace_back(std::stoull(name.substr(prefix.size())), item.path().string());
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+  }
+  bool remove_oldest() {
+    const auto older = parts();
+    if (older.empty() || unlink(older.front().second.c_str()) != 0) return false;
+    log_(false, "removed the oldest evidence, " + older.front().second + ", to make room");
+    return true;
+  }
+  // If anything here fails, the present part grows further.
+  void next_part() {
+    const auto older = parts();
+    const auto name = path_ + "." + std::to_string(older.empty() ? 1 : older.back().first + 1);
+    if (rename(path_.c_str(), name.c_str()) != 0) return;
+    const int full = fd_;
+    try {
+      open_file();
+    } catch (const Error&) {
+      fd_ = full;
+      (void)!rename(name.c_str(), path_.c_str());
+      return;
+    }
+    ::close(full);
+    bytes_ = 0;
+    half_line_ = false;
+    for (size_t n = older.size() + 1; n >= kParts && remove_oldest(); --n) {}
+  }
+
+  const std::string path_;
+  const uint64_t part_bytes_;
+  const Log& log_;
+  int fd_ = -1;
+  bool half_line_ = false;
+  uint64_t bytes_ = 0;
+  Hash previous_{};
+};
+
 }  // namespace
 
 struct Receiver::Impl {
   Impl(Config c, const std::string& topic, const std::string& type, Log l)
       : config(std::move(c)), log(std::move(l)), trust(config.trust_store),
-        context(context_hash(config.scope, topic, type)) {
+        context(context_hash(config.scope, topic, type)), names(name_fields(config, topic, type)) {
     if (config.listen.empty()) throw Error("a receiver needs listen");
     if (!trust.error().empty()) throw Error(trust.error());
     const auto address = parse_address(config.listen);
     if (bind(socket.fd, reinterpret_cast<const sockaddr*>(&address), sizeof address) != 0) {
       throw Error("cannot listen on " + config.listen);
     }
-    if (!config.audit_log.empty()) {
-      const int fd = open(config.audit_log.c_str(), O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0600);
-      if (fd < 0 || !(evidence = fdopen(fd, "a"))) throw Error("cannot open " + config.audit_log);
-      struct stat info;
-      if (fstat(fd, &info) != 0) throw Error("cannot open " + config.audit_log);
-      std::ifstream existing(S_ISREG(info.st_mode) ? config.audit_log : "/dev/null");  // devices may never end
-      for (std::string line; std::getline(existing, line);) previous_line = sha256({{line.data(), line.size()}});
-    }
+    if (!config.audit_log.empty()) evidence = std::make_unique<EvidenceFile>(config.audit_log, config.audit_max_mb, log);
     worker = std::thread([this] { run(); });
   }
   ~Impl() {
@@ -156,7 +294,7 @@ struct Receiver::Impl {
     if (last_record.time) records.emplace_back(last_session, std::move(last_record));
     for (auto& item : records) item.first->unaudited.push_back(std::move(item.second));
     for (auto& item : addresses) write_one_time(*item.first);
-    if (evidence) fclose(evidence);
+    if (!unwritten.empty()) log(true, "the evidence of the last commands could not be written: " + config.audit_log);
   }
 
   // ---- reader thread ----
@@ -177,10 +315,15 @@ struct Receiver::Impl {
     bool polling = config.wait == Wait::kSpin;
     for (unsigned round = 0;; ++round) {
       if (dirty.exchange(false, std::memory_order_acquire)) adopt_sessions();
-      for (auto& s : active) {
+      for (size_t i = 0; i < active.size(); ++i) {
+        const size_t at = (turn + i) % active.size();
+        auto& s = active[at];
         if (!s->ring) continue;
         const size_t len = s->ring->read(frame.data());
-        if (len && accept(len, s, polling, out, capacity, info)) return true;
+        if (len && accept(len, s, polling, out, capacity, info)) {
+          turn = at + 1;  // a busy node must not keep the commands of the others waiting
+          return true;
+        }
         if (s->ring->broken()) close(s, "shared memory was corrupted");
       }
       // With shared memory the socket only carries handshakes, so look at it less often.
@@ -324,10 +467,13 @@ struct Receiver::Impl {
   }
 
   void supersede_earlier(const SessionPtr& current) {
-    // From now on nothing sealed under an earlier session of this source is accepted.
+    // From now on nothing sealed under an earlier session of this publisher is accepted. Other nodes of the same host
+    // keep theirs: they may be the ones that stop the robot.
     current->started = true;
     for (auto& s : active) {
-      if (s->created < current->created && s->peer == current->peer) s->superseded = now_ns();
+      if (s->created < current->created && s->peer == current->peer && s->publisher == current->publisher) {
+        s->superseded = now_ns();
+      }
     }
     adopt_sessions();
   }
@@ -339,7 +485,7 @@ struct Receiver::Impl {
   }
 
   void forward(size_t len, const sockaddr_in& from) {
-    if (frame[0] != kInit && frame[0] != kAuth && frame[0] != kAudit && frame[0] != kKeys) return;
+    if (frame[0] != kInit && frame[0] != kAuth && frame[0] != kAudit && frame[0] != kKeys && frame[0] != kAlive) return;
     std::lock_guard<std::mutex> lock(mutex);
     // Unauthenticated requests must not push out messages of live sessions.
     if (packets.size() >= (frame[0] == kInit ? 64 : 256)) return;
@@ -384,6 +530,7 @@ struct Receiver::Impl {
       if (now >= next_trust_check) {
         next_trust_check = now + kSecond;
         check_trust();
+        if (evidence_failed && flush_evidence()) log(false, "the audit log can be written again; commands are accepted");
       }
       expire(now);
     }
@@ -400,7 +547,7 @@ struct Receiver::Impl {
     if (!trust.reload_if_changed()) return;
     if (!trust.error().empty()) log(true, trust.error());
     for (auto& item : addresses) {
-      if (trust.find(item.first->peer) != item.first->peer_key) {
+      if (trust.find_commander(item.first->peer) != item.first->peer_key) {
         close(item.first, "key is no longer trusted");
       }
     }
@@ -426,9 +573,12 @@ struct Receiver::Impl {
     const PeerId peer{r.text(), r.text()};
     if (r.text() != config.identity.first) throw Error("handshake is meant for another receiver");
     r.end();
-    const auto peer_key = trust.find(peer);
-    if (peer_key.empty()) throw Error("key not trusted: (" + printable(peer.first) + ", " + printable(peer.second) + ")");
-    if (evidence_failed) throw Error("cannot write the audit log; fix it and restart this node");
+    const auto peer_key = trust.find_commander(peer);
+    if (peer_key.empty()) {
+      throw Error(std::string(trust.find(peer).empty() ? "key not trusted" : "not trusted to send commands") + ": (" +
+                  printable(peer.first) + ", " + printable(peer.second) + ")");
+    }
+    if (evidence_failed) throw Error("no command is accepted until the audit log can be written again");
     // The sender is not authenticated yet: bound the work and memory it can cause.
     // It must first show that it receives what is sent to its address, so that forged addresses cost nothing.
     if (now - cookie_secret_time > 120 * kSecond) {
@@ -504,15 +654,23 @@ struct Receiver::Impl {
     Reader r(body.data(), body.size());
     const auto clock = r.number<int64_t>();
     const auto use_ring = r.number<uint8_t>();
+    Publisher publisher;
+    std::memcpy(publisher.data(), r.raw(publisher.size()), publisher.size());
     const auto* signature = r.raw(kSignature);
     r.end();
     Writer signed_part;
-    signed_part.raw(p.keys->transcript.data(), 32).number(clock).number(use_ring);
+    signed_part.raw(p.keys->transcript.data(), 32).number(clock).number(use_ring).raw(publisher.data(), publisher.size());
     if (!verify(p.peer_key, "ros2-pqc-fast initiator", signed_part.out, signature, kSignature)) {
       throw Error("signature of " + p.peer.first + " is wrong");
     }
+    if (others(p.peer, publisher) >= kMaxPublishers) {
+      const auto name = p.peer.first;
+      pending.erase(found);
+      throw Error("more than " + std::to_string(kMaxPublishers) + " publishers of " + name + " on one topic");
+    }
     auto s = std::make_shared<Session>(*p.keys, uint64_t{header.session});
     s->peer = p.peer;
+    s->publisher = publisher;
     s->peer_key = p.peer_key;
     // `clock` was read after we replied, so ages computed with this offset are never too small.
     s->clock_offset = static_cast<int64_t>(static_cast<uint64_t>(p.replied) - static_cast<uint64_t>(clock));
@@ -521,7 +679,7 @@ struct Receiver::Impl {
       s->ring = std::move(p.ring);
     }
     pending.erase(found);
-    drop_unused(s->peer);
+    drop_unused(*s);
     addresses.emplace_back(s, packet.from);
     {
       std::lock_guard<std::mutex> lock(mutex);
@@ -535,14 +693,24 @@ struct Receiver::Impl {
   }
 
   // A sender that never sees our acceptance keeps opening sessions. Keep the latest unused one.
-  void drop_unused(const PeerId& peer) {
+  void drop_unused(const Session& latest) {
     bool newest = true;
     for (auto it = addresses.rbegin(); it != addresses.rend(); ++it) {
       auto& s = *it->first;
-      if (s.peer != peer || s.started || s.closed) continue;
+      if (s.peer != latest.peer || s.publisher != latest.publisher || s.started || s.closed) continue;
       if (!newest) s.closed = true;
       newest = false;
     }
+  }
+
+  // How many other publishers of this identity have a session.
+  size_t others(const PeerId& peer, const Publisher& publisher) const {
+    std::set<Publisher> found;
+    for (const auto& item : addresses) {
+      const auto& s = *item.first;
+      if (s.peer == peer && s.publisher != publisher && !s.closed && !s.superseded && !s.leaving) found.insert(s.publisher);
+    }
+    return found.size();
   }
 
   void wake_reader() {
@@ -554,12 +722,16 @@ struct Receiver::Impl {
     sendto(socket.fd, &wake, 1, 0, reinterpret_cast<sockaddr*>(&self), sizeof self);
   }
 
-  void control(Session& s, const sockaddr_in& to, uint64_t acknowledged) {
-    if (s.closed) return;
+  // Sent all the time while the session is good, and once when it is not any more.
+  void control(Session& s, const sockaddr_in& to, uint64_t acknowledged, bool closing = false) {
+    if (s.closed != closing) return;
     Header header{kControl, kVersion, 0, s.id, ++s.control_counter, 0, 0};
-    uint8_t out[sizeof header + 8 + kTag];
+    uint8_t body[9];
+    std::memcpy(body, &acknowledged, 8);
+    body[8] = closing;
+    uint8_t out[sizeof header + sizeof body + kTag];
     std::memcpy(out, &header, sizeof header);
-    s.control.seal(header.counter, out, sizeof header, reinterpret_cast<uint8_t*>(&acknowledged), 8, out + sizeof header);
+    s.control.seal(header.counter, out, sizeof header, body, sizeof body, out + sizeof header);
     sendto(socket.fd, out, sizeof out, 0, reinterpret_cast<const sockaddr*>(&to), sizeof to);
   }
 
@@ -576,6 +748,14 @@ struct Receiver::Impl {
       }
       Reader r(body.data(), body.size());
       const auto id = r.number<uint64_t>();
+      if (header.type == kAlive) {
+        if (header.counter <= s.alive_counter) return;
+        s.alive_counter = header.counter;
+        s.heard = now_ns();
+        if (id == kLeaving && !s.leaving) s.leaving = s.heard;
+        return;
+      }
+      if (!s.audits_seen.count(header.counter)) s.heard = now_ns();
       if (!s.audits_seen.count(header.counter) && header.type == kKeys) {
         if (!on_keys(s, r)) return close(item.first, "signature of the one-time keys is wrong");
         s.audits_seen.insert(header.counter);
@@ -637,7 +817,7 @@ struct Receiver::Impl {
     return true;
   }
 
-  // Match the commands that were executed with the hashes the sender signed.
+  // Match the commands that were accepted with the hashes the sender signed.
   void settle(const SessionPtr& s) {
     for (const auto& batch : s->batches) {
       std::string entries;
@@ -699,17 +879,22 @@ struct Receiver::Impl {
     }
   }
 
+  static std::string text_hex(const std::string& value) {
+    return hex(reinterpret_cast<const uint8_t*>(value.data()), value.size());
+  }
+  // What `context` is the hash of, so that a third party can tell which topic a command was for.
+  static std::string name_fields(const Config& c, const std::string& topic, const std::string& type) {
+    return "\"receiver_id_hex\":\"" + text_hex(c.identity.first) + "\",\"scope_hex\":\"" + text_hex(c.scope) +
+           "\",\"topic_hex\":\"" + text_hex(topic) + "\",\"type_hex\":\"" + text_hex(type) + "\"";
+  }
+
   // One JSON object per line. Each line contains the hash of the line before, so that removing or
   // changing lines in the middle shows.
   bool write_evidence(const Session& s, const Batch* batch, const KeyBatch* keys, const std::string& entries) {
-    const auto text = [](const std::string& value) {
-      return hex(reinterpret_cast<const uint8_t*>(value.data()), value.size());
-    };
     timespec wall;
     clock_gettime(CLOCK_REALTIME, &wall);
-    std::string line = "{\"previous\":\"" + hex(previous_line.data(), 32) + "\",\"time\":" + std::to_string(wall.tv_sec) +
-                       ",\"receiver_id_hex\":\"" + text(config.identity.first) + "\",\"source_id_hex\":\"" +
-                       text(s.peer.first) + "\",\"key_id_hex\":\"" + text(s.peer.second) + "\",\"context\":\"" +
+    std::string line = "\"time\":" + std::to_string(wall.tv_sec) + "," + names + ",\"source_id_hex\":\"" +
+                       text_hex(s.peer.first) + "\",\"key_id_hex\":\"" + text_hex(s.peer.second) + "\",\"context\":\"" +
                        hex(context.data(), 32) + "\",\"transcript\":\"" + hex(s.transcript.data(), 32) + "\"";
     if (batch) {
       line += ",\"first\":" + std::to_string(batch->first) + ",\"leaves\":\"" +
@@ -721,12 +906,16 @@ struct Receiver::Impl {
               hex(keys->keys[0].data(), keys->keys.size() * sizeof(OneTimePublic)) + "\",\"signature\":\"" +
               hex(keys->signature.data(), keys->signature.size()) + "\"";
     }
-    line += ",\"records\":[" + entries + "]}";
-    if (std::fprintf(evidence, "%s\n", line.c_str()) < 0 || std::fflush(evidence) != 0) {
-      evidence_failed = true;
-      return false;
+    unwritten.push_back(line + ",\"records\":[" + entries + "]}");
+    return flush_evidence();
+  }
+
+  // What cannot be written is kept and tried again. Until then every session is closed, so it does not grow.
+  bool flush_evidence() {
+    for (; !unwritten.empty(); unwritten.pop_front()) {
+      evidence_failed = !evidence->write("{\"previous\":\"" + hex(evidence->previous().data(), 32) + "\"," + unwritten.front());
+      if (evidence_failed) return false;
     }
-    previous_line = sha256({{line.data(), line.size()}});
     return true;
   }
 
@@ -741,12 +930,18 @@ struct Receiver::Impl {
       if (late) write_one_time(*s);
       if (evidence_failed) close(s, "cannot write the audit log");
       const bool finished = s->closed || (s->superseded && now - s->superseded > kAuditTimeout) ||
+                            now - s->heard > kSenderTimeout ||
+                            (s->leaving && now - s->leaving > kSecond + config.ttl_ms * kMs) ||  // its last commands count
                             now - s->created > config.rekey_limit() + kAuditTimeout;
       if (!finished) {
         ++i;
         continue;
       }
       s->closed = true;
+      if (!s->farewell) {
+        s->farewell = true;
+        control(*s, addresses[i].second, 0, true);
+      }
       if (s->delivered != s->filed) {  // handed over by the next receive() or by the destructor
         ++i;
         continue;
@@ -763,9 +958,10 @@ struct Receiver::Impl {
   const Log log;
   TrustStore trust;
   const Hash context;
+  const std::string names;
   const unsigned opened_in = fork_generation();
   Socket socket;
-  std::FILE* evidence = nullptr;
+  std::unique_ptr<EvidenceFile> evidence;
 
   std::mutex mutex;  // sessions, packets, records, stop
   std::condition_variable changed;
@@ -780,6 +976,7 @@ struct Receiver::Impl {
   // Reader thread only.
   std::mutex reader_mutex;
   std::vector<SessionPtr> active;
+  size_t turn = 0;  // where to look first in `active`
   bool udp_data = false;
   Rehearsal rehearsal{Rehearsal::kReceiving};
   int64_t last_rehearsal = 0;
@@ -795,8 +992,8 @@ struct Receiver::Impl {
   Bucket total;
   Hash cookie_secret{}, previous_cookie_secret{};
   int64_t cookie_secret_time = -1000 * kSecond;
-  Hash previous_line{};
   bool evidence_failed = false;
+  std::deque<std::string> unwritten;  // evidence that is not in the file yet
   int64_t last_report = 0;
   std::thread worker;
 };

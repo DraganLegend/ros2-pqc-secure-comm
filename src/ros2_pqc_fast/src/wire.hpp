@@ -8,6 +8,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <cstring>
 #include <string>
 
@@ -18,21 +19,29 @@ namespace pqcf {
 
 static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "big-endian hosts are not supported");
 
-enum Type : uint8_t { kInit = 1, kResponse = 2, kAuth = 3, kControl = 4, kData = 5, kAudit = 6, kWake = 7, kCookie = 8, kKeys = 9 };
-constexpr uint8_t kVersion = 2;
+enum Type : uint8_t { kInit = 1, kResponse = 2, kAuth = 3, kControl = 4, kData = 5, kAudit = 6, kWake = 7, kCookie = 8, kKeys = 9,
+                      kAlive = 10 };
+constexpr uint8_t kVersion = 3;
 constexpr int64_t kMs = 1'000'000;
 constexpr int64_t kSecond = 1'000'000'000;
 constexpr int64_t kHandshakeTimeout = 500 * kMs;
 constexpr int64_t kPendingLifetime = kSecond;
 constexpr int64_t kKeepalive = 100 * kMs;
 constexpr int64_t kPeerTimeout = 500 * kMs;
+constexpr int64_t kSenderTimeout = 5 * kSecond;   // the receiver drops the session of a sender that is gone
 constexpr int64_t kAuditTimeout = 5 * kSecond;    // later the receiver keeps the one-time signatures instead
 constexpr int64_t kClockTolerance = 20 * kMs;     // drift between the two clocks within one session
 constexpr size_t kMaxBatch = 256;
 constexpr size_t kKeyBatch = 64;     // one-time keys announced together
 constexpr size_t kKeySupply = 512;   // one-time keys the sender keeps announced
+constexpr uint64_t kLeaving = 1;       // in ALIVE: the sender is closing down
+constexpr size_t kMaxPublishers = 32;  // of one identity on one topic at the same time
 constexpr size_t kCookieBytes = 16;
 constexpr size_t kCookieOffset = 12;  // in INIT, after type, version, reserved and the sender's id
+
+// Chosen at random by each Sender. The nodes of a host share one identity, so the identity alone cannot tell whether a
+// session replaces an earlier one or belongs to another node.
+using Publisher = std::array<uint8_t, 16>;
 
 // Sent in clear, authenticated as AEAD associated data.
 struct __attribute__((packed)) Header {
@@ -114,7 +123,7 @@ class Reader {
 
 inline Hash context_hash(const std::string& scope, const std::string& topic, const std::string& type) {
   Writer w;
-  w.text("ros2-pqc-fast v2 X25519+ML-KEM-768 ML-DSA-44 LM-OTS-SHA256/192 AES-256-GCM").text(scope).text(topic).text(type);
+  w.text("ros2-pqc-fast v3 X25519+ML-KEM-768 ML-DSA-44 LM-OTS-SHA256/192 AES-256-GCM").text(scope).text(topic).text(type);
   return sha256({{w.out.data(), w.out.size()}});
 }
 

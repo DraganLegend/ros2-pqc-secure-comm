@@ -73,13 +73,15 @@ struct Sender::Impl {
     stop = true;
     worker.join();
     if (helper.joinable()) helper.join();
+    alive_step(now_ns(), kLeaving);
   }
 
   std::shared_ptr<Session> live() const {
     auto s = session;
     const int64_t now = now_ns();
     const bool ok = s && now - s->created < config.rekey_limit() &&
-                    now - s->last_control.load(std::memory_order_relaxed) < kPeerTimeout;
+                    now - s->last_control.load(std::memory_order_relaxed) < kPeerTimeout &&
+                    !(s->ring && large_payloads.load(std::memory_order_relaxed));
     return ok ? s : nullptr;
   }
 
@@ -119,7 +121,9 @@ struct Sender::Impl {
     // One path per session keeps the order.
     const size_t signature_size = s ? one_time_parameters(s->ring != nullptr).signature_size() : 0;
     if (s && s->ring && sizeof(Header) + len + signature_size + kTag > Ring::kMaxFrame) {
-      throw Error("payload does not fit shared memory; set shared_memory: false on the receiver");
+      large_payloads = true;  // datagrams take them; the worker replaces the session
+      live_until = 0;
+      return false;
     }
     // Refuse rather than outrun the signatures over what was sent.
     if (!s || s->leaves.size() >= kMaxLeaves || s->counter >= s->keys_ready) return false;
@@ -242,6 +246,7 @@ struct Sender::Impl {
         handshake_step(now);
         if (pending && pending->accepted) announce_keys(pending);
         if (session) announce_keys(session);
+        alive_step(now);
         audit_step(now);
       } catch (const std::exception& exc) {
         report(exc.what());
@@ -283,6 +288,12 @@ struct Sender::Impl {
         (void)!::send(socket.fd, auth_frame.data(), auth_frame.size(), 0);
       }
       return;
+    }
+    if (large_payloads && session && session->ring) {
+      flush_audit(session, true);
+      std::lock_guard<std::mutex> lock(mutex);
+      session.reset();
+      refresh_budget();
     }
     const auto s = session;
     if (s && now - s->created < config.rekey_s * kSecond && now - s->last_control < kPeerTimeout) return;
@@ -345,12 +356,12 @@ struct Sender::Impl {
     const auto ring_name = b.text();
     const auto* signature = b.raw(kSignature);
     b.end();
-    if (id.first != config.receiver_id) throw Error("reply came from " + id.first);
+    if (id.first != config.receiver_id) throw Error("reply came from " + printable(id.first));
     const auto key = trust.find(id);
     Writer signed_part;
     signed_part.raw(first.transcript.data(), 32).text(id.first).text(id.second).text(ring_name);
     if (key.empty() || !verify(key, "ros2-pqc-fast responder", signed_part.out, signature, kSignature)) {
-      throw Error("receiver (" + id.first + ", " + id.second + ") is not trusted or its signature is wrong");
+      throw Error("receiver (" + printable(id.first) + ", " + printable(id.second) + ") is not trusted or its signature is wrong");
     }
 
     // This delay counts towards the age of every command of the session, so start over if it was long.
@@ -367,14 +378,15 @@ struct Sender::Impl {
     pending->leaves.reserve(1024);
     pending_receiver = id;
     pending_key = key;
-    if (!ring_name.empty()) pending->ring = Ring::attach(ring_name);
+    if (!ring_name.empty() && config.shared_memory && !large_payloads) pending->ring = Ring::attach(ring_name);
 
     // The receiver learns that our clock read `clock` some time after it had sent its reply.
     const int64_t clock = now_ns();
     Writer to_sign;
     to_sign.raw(keys.transcript.data(), 32).number(clock).number<uint8_t>(pending->ring != nullptr);
+    to_sign.raw(publisher.data(), publisher.size());
     Writer auth;
-    auth.number(clock).number<uint8_t>(pending->ring != nullptr);
+    auth.number(clock).number<uint8_t>(pending->ring != nullptr).raw(publisher.data(), publisher.size());
     const auto own = sign(config.private_key, "ros2-pqc-fast initiator", to_sign.out);
     auth.raw(own.data(), own.size());
     auth_frame = seal_message(keys.auth, Header{kAuth, kVersion, 0, session_id, 0, 0, 0}, auth.out);
@@ -404,6 +416,7 @@ struct Sender::Impl {
     s->last_control = now_ns();
     Reader r(body.data(), body.size());
     const auto acknowledged = r.number<uint64_t>();
+    if (r.number<uint8_t>()) return on_closed(s);
     outbox.erase(std::remove_if(outbox.begin(), outbox.end(), [&](const Batch& b) { return b.id == acknowledged; }),
                  outbox.end());
     if (s != pending && s != session) return;
@@ -436,6 +449,35 @@ struct Sender::Impl {
       receiver_key = pending_key;
       std::lock_guard<std::mutex> lock(ready_mutex);
       ready_changed.notify_all();
+    }
+  }
+
+  // The receiver takes nothing more under this session. Without this message send() would report success until the
+  // keepalives are missed.
+  void on_closed(const std::shared_ptr<Session>& s) {
+    if (s == pending) pending.reset();
+    if (s != session) return;
+    live_until = 0;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      session.reset();
+      refresh_budget();
+    }
+    report(config.receiver_id + " closed the session; asking for a new one");
+  }
+
+  // The receiver forgets a publisher that it does not hear for some seconds.
+  void alive_step(int64_t now, uint64_t leaving = 0) {
+    if (now - last_alive < kSecond && !leaving) return;
+    last_alive = now;
+    for (const auto& s : {pending, session}) {
+      if (!s || !s->accepted) continue;
+      const Header header{kAlive, kVersion, 0, s->id, ++s->audit_counter, 0, 0};
+      uint8_t frame[sizeof header + sizeof leaving + kTag];
+      std::memcpy(frame, &header, sizeof header);
+      s->audit.seal(header.counter, frame, sizeof header, reinterpret_cast<const uint8_t*>(&leaving), sizeof leaving,
+                    frame + sizeof header);
+      (void)!::send(socket.fd, frame, sizeof frame, 0);
     }
   }
 
@@ -530,6 +572,11 @@ struct Sender::Impl {
   TrustStore trust;
   const Hash context;
   const unsigned opened_in = fork_generation();
+  const Publisher publisher = [] {
+    Publisher out;
+    random_bytes(out.data(), out.size());
+    return out;
+  }();
   Socket socket;
   sockaddr_in peer{};
 
@@ -548,6 +595,7 @@ struct Sender::Impl {
   } mailbox;
   Predictor predictor;
   std::atomic<int64_t> live_until{0};
+  std::atomic<bool> large_payloads{false};  // a command did not fit the shared memory
   std::mutex caller_mutex;  // taken before `mutex`
   std::mutex ready_mutex;
   std::condition_variable ready_changed;
@@ -562,7 +610,7 @@ struct Sender::Impl {
   int cookies_used = 0;
   int64_t init_sent = 0;
   Bytes init_frame, auth_frame;
-  int64_t started = 0, last_auth = 0, last_batch = 0, last_report_time = 0;
+  int64_t started = 0, last_auth = 0, last_batch = 0, last_alive = 0, last_report_time = 0;
   uint64_t batch_id = 0;
   std::deque<Batch> outbox;
   std::string last_report;

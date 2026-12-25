@@ -3,7 +3,9 @@
 #include <sys/stat.h>
 
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
+#include <limits>
 #include <fstream>
 #include <set>
 
@@ -77,7 +79,16 @@ bool TrustStore::reload_if_changed() {
   auto version = version_of(path_);
   // A key file that was replaced or removed counts as a change too.
   for (const auto& file : key_files_) version += "|" + version_of(file);
-  if (!version.empty() && version == version_) return false;
+  if (!version.empty() && version == version_) {
+    const int64_t now = std::time(nullptr);
+    bool expired = false;
+    for (auto it = keys_.begin(); it != keys_.end();) {
+      const bool ends = now >= it->second.not_after;
+      expired |= ends;
+      it = ends ? keys_.erase(it) : std::next(it);
+    }
+    return expired;
+  }
   const bool had_keys = !keys_.empty();
   key_files_.clear();
   keys_.clear();
@@ -103,7 +114,8 @@ void TrustStore::parse() {
   if (!entries || !entries.IsSequence()) throw Error("trust store needs a trusted_keys list");
   std::set<PeerId> seen;
   for (const auto& entry : entries) {
-    only_fields(entry, {"source_id", "key_id", "sig_scheme", "public_key_path", "enabled"}, "trust store entry");
+    only_fields(entry, {"source_id", "key_id", "sig_scheme", "public_key_path", "enabled", "not_after", "commands"},
+                "trust store entry");
     const PeerId id{text(entry, "source_id", "trust store entry"), text(entry, "key_id", "trust store entry")};
     const std::string where = "trust store entry (" + id.first + ", " + id.second + ")";
     if (!seen.insert(id).second) throw Error(where + " is defined more than once");
@@ -115,13 +127,21 @@ void TrustStore::parse() {
     const auto file = resolve(fs::path(path_).parent_path(), text(entry, "public_key_path", where));
     only_owner_writes(file);
     key_files_.push_back(file.string());
-    keys_[id] = read_file(file, kSigPublic);
+    Entry item{read_file(file, kSigPublic), std::numeric_limits<int64_t>::max(), true};
+    if (entry["not_after"]) item.not_after = entry["not_after"].as<int64_t>();
+    if (entry["commands"]) item.commands = entry["commands"].as<bool>();
+    if (std::time(nullptr) < item.not_after) keys_[id] = std::move(item);
   }
 }
 
 Bytes TrustStore::find(const PeerId& id) const {
   const auto found = keys_.find(id);
-  return found == keys_.end() ? Bytes{} : found->second;
+  return found == keys_.end() ? Bytes{} : found->second.key;
+}
+
+Bytes TrustStore::find_commander(const PeerId& id) const {
+  const auto found = keys_.find(id);
+  return found == keys_.end() || !found->second.commands ? Bytes{} : found->second.key;
 }
 
 Config Config::load(const std::string& requested, const std::string& topic) {
@@ -148,6 +168,9 @@ Config Config::load(const std::string& requested, const std::string& topic) {
       throw Error("private key " + key_path.string() + " must not be accessible by group or others");
     }
     out.private_key = read_file(key_path, kSigSecret);
+    if (stat(fs::canonical(key_path).parent_path().c_str(), &info) == 0) {
+      out.installation = std::to_string(info.st_dev) + ":" + std::to_string(info.st_ino);
+    }
     out.trust_store = resolve(base, text(root, "trust_store", "configuration")).string();
     out.scope = text(root, "scope", "configuration");
 
@@ -160,7 +183,7 @@ Config Config::load(const std::string& requested, const std::string& topic) {
     const auto ch = channels[topic];
     only_fields(ch,
                 {"receiver_id", "address", "interface", "listen", "ttl_ms", "wait", "spin_budget", "shared_memory", "rekey_s",
-                 "audit_period_ms", "audit_log"},
+                 "audit_period_ms", "audit_log", "audit_max_mb"},
                 "channel " + topic);
     if (ch["receiver_id"]) out.receiver_id = text(ch, "receiver_id", topic);
     if (ch["address"]) out.address = text(ch, "address", topic);
@@ -169,6 +192,7 @@ Config Config::load(const std::string& requested, const std::string& topic) {
     out.ttl_ms = number(ch["ttl_ms"], out.ttl_ms, 1, 60000, "ttl_ms");
     out.rekey_s = number(ch["rekey_s"], out.rekey_s, 1, 120, "rekey_s");
     out.audit_period_ms = number(ch["audit_period_ms"], out.audit_period_ms, 10, 2000, "audit_period_ms");
+    out.audit_max_mb = number(ch["audit_max_mb"], out.audit_max_mb, 0, 1'000'000, "audit_max_mb");
     if (ch["audit_log"]) out.audit_log = resolve(base, text(ch, "audit_log", topic)).string();
     if (ch["shared_memory"]) out.shared_memory = ch["shared_memory"].as<bool>();
     if (ch["spin_budget"]) out.spin_budget = ch["spin_budget"].as<double>();

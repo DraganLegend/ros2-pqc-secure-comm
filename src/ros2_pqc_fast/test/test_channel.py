@@ -3,17 +3,21 @@
 `Relay` sits between sender and receiver like an attacker on the network: it sees, drops, delays, changes
 and repeats datagrams.
 """
+import contextlib
 import hashlib
 import json
 import math
 import os
 import random as random_module
 import re
+import resource
+import shutil
 import signal
 import socket
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -22,9 +26,9 @@ import pytest
 from geometry_msgs.msg import Twist
 
 from ros2_pqc_fast import TWIST, Receiver, Sender, decode_twist, encode_twist
-from ros2_pqc_fast.evidence import check_line, check_log
+from ros2_pqc_fast.evidence import check_line, check_log, topic_of
 
-INIT, RESPONSE, AUTH, CONTROL, DATA, AUDIT, KEYS = 1, 2, 3, 4, 5, 6, 9
+INIT, RESPONSE, AUTH, CONTROL, DATA, AUDIT, KEYS, ALIVE = 1, 2, 3, 4, 5, 6, 9, 10
 AFTER_COOKIE = 28  # offset in INIT
 HEADER = 32
 SETUP = [sys.executable, '-m', 'ros2_pqc_fast.setup_cli']
@@ -214,7 +218,13 @@ def test_payload_sizes(world, shared_memory, size, too_large):
     assert commander.send(payload)
     assert robot.wait(1) == [payload]
     with pytest.raises(RuntimeError):
-        commander.send(bytes(too_large))
+        commander.send(bytes(60001))
+    if shared_memory:  # larger ones go by datagram; the first of them is lost and send() says so
+        assert commander.uses_shared_memory()
+        assert not commander.send(bytes(too_large))
+        assert commander.wait_ready(5) and commander.send(bytes(too_large))
+        assert robot.wait(2) == [payload, bytes(too_large)]
+        assert not commander.uses_shared_memory()
 
 
 def test_twist_values():
@@ -653,6 +663,15 @@ def test_setup_does_not_replace_a_trust_store(world):
               ok=False)
 
 
+def test_setup_leaves_the_files_of_pqc_fleet_alone(world):
+    """It would report success although nothing changes, or the next pqc_fleet command would undo it."""
+    w = world()
+    (w.robot / 'host.json').write_text('{}')
+    configure(w.robot, 'revoke', '--source-id', 'commander_1', ok=False)
+    (w.robot / 'versions/1').mkdir(parents=True)
+    configure(w.robot / 'versions/1', 'revoke', '--source-id', 'commander_1', ok=False)
+
+
 def test_key_rotation(world):
     w = world()
     robot, commander = connected(w)
@@ -669,6 +688,34 @@ def test_key_rotation(world):
 
 
 # ---- sessions over time ----
+
+def test_key_with_an_end_is_refused_afterwards(world):
+    w = world()
+    edit(w.robot / 'trust_store.yaml', lambda c: c['trusted_keys'][0].update(not_after=int(time.time()) + 4))
+    robot, commander = connected(w)
+    assert commander.send(command()) and robot.wait(1) == [command()]
+    time.sleep(5.5)  # nobody touches the file
+    count = len(robot.got)
+    for _ in range(50):
+        commander.send(command(2.0))
+        time.sleep(0.01)
+    assert len(robot.got) == count
+    assert not w.sender().wait_ready(1.5)
+
+
+def test_peer_that_only_receives_commands_cannot_send_any(world):
+    """A station trusts the robots it commands. That must not let them command a station which can move itself."""
+    w = world()
+    robot, commander = connected(w)  # control: with the default they may
+    commander.close()
+    edit(w.robot / 'trust_store.yaml', lambda c: c['trusted_keys'][0].update(commands=False))
+    time.sleep(1.5)
+    assert not w.sender().wait_ready(1.5)
+    edit(w.commander / 'trust_store.yaml', lambda c: c['trusted_keys'][0].update(commands=False))
+    edit(w.robot / 'trust_store.yaml', lambda c: c['trusted_keys'][0].update(commands=True))
+    time.sleep(1.5)
+    assert w.sender().wait_ready(5)  # the other direction does not need it
+
 
 @pytest.mark.parametrize('shared_memory', [True, False])
 def test_rekeying_loses_nothing(world, shared_memory):
@@ -694,6 +741,131 @@ def test_old_session_is_refused_after_rekeying(world):
     w.relay.to_receiver(w.relay.frames(DATA)[0])
     robot.stat('unknown_session')
     assert robot.wait(2, 0.3) == [command(2.0)]
+
+
+# ---- several nodes of one host command the same robot ----
+
+def publish(sender, value, rate, seconds, sent):
+    """Like a node with a timer. Appends the payloads that send() reported as sent."""
+    start = time.monotonic()
+    for i in range(int(rate * seconds)):
+        time.sleep(max(0.0, start + i / rate - time.monotonic()))
+        payload = struct.pack('<2d4d', value, i, 0, 0, 0, 0)
+        if sender.send(payload):
+            sent.append(payload)
+
+
+@pytest.mark.parametrize('shared_memory', [True, False])
+@pytest.mark.parametrize('nodes', [2, 3, 6])
+def test_publishers_with_the_same_identity_do_not_replace_each_other(world, nodes, shared_memory):
+    """The nodes of a host share its identity. Nav2 alone has six publishers of /cmd_vel."""
+    w = world(robot={'shared_memory': shared_memory}, commander={'rekey_s': 2})
+    robot = w.receiver()
+    senders = [w.sender() for _ in range(nodes)]
+    assert all(sender.wait_ready(5) for sender in senders)
+    sent = [[] for _ in senders]
+    threads = [threading.Thread(target=publish, args=(sender, float(k), 20, 6, sent[k])) for k, sender in enumerate(senders)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    got = robot.wait(120 * nodes)
+    for k in range(nodes):
+        assert len(sent[k]) == 120
+        assert [p for p in got if struct.unpack_from('<d', p)[0] == k] == sent[k]  # all of them, in order, once
+
+
+def test_rare_stop_commands_arrive_next_to_a_busy_node(world):
+    w = world(commander={'rekey_s': 2})
+    robot, driver, stopper = w.receiver(), w.sender(), w.sender()
+    assert driver.wait_ready(5) and stopper.wait_ready(5)
+    sent = []
+    thread = threading.Thread(target=publish, args=(driver, 1.0, 50, 12, sent))
+    thread.start()
+    for i in range(10):
+        time.sleep(1.1)
+        stop = struct.pack('<2d4d', 0, i, 0, 0, 0, 0)
+        assert stopper.send(stop)
+        limit = time.monotonic() + 0.3
+        while stop not in [item[0] for item in robot.got] and time.monotonic() < limit:
+            time.sleep(0.005)
+        assert stop in [item[0] for item in robot.got]
+    thread.join()
+    assert len(sent) == 600
+
+
+def test_a_busy_node_does_not_hold_up_the_others(world):
+    """The reader takes turns: commands of a slow node arrive while another node always has one waiting."""
+    w = world()
+    receiver = Receiver('/cmd_vel', TWIST, str(w.robot / 'fast.yaml'))
+    w.open.append(receiver)
+    robot = Reader(receiver)
+    busy, rare = w.sender(), w.sender()
+    assert busy.wait_ready(5) and rare.wait_ready(5)
+    robot.running = False
+    robot.thread.join()
+    for i in range(40):
+        assert busy.send(command(1.0))
+    assert rare.send(command(0.0))
+    first = [receiver.receive(0.2)[0] for _ in range(3)]
+    assert command(0.0) in first
+
+
+def test_sessions_of_ended_publishers_are_removed(world):
+    w = world(relay=True)
+    robot = w.receiver()
+    for _ in range(40):  # more than the limit for publishers at the same time
+        sender = Sender('/cmd_vel', TWIST, str(w.commander / 'fast.yaml'))
+        assert sender.wait_ready(5) and sender.send(command())
+        assert w.relay.frames(CONTROL)
+        sender.close()
+    assert len(robot.wait(40)) == 40
+    time.sleep(2)
+    w.relay.seen.clear()
+    time.sleep(0.5)
+    assert w.relay.frames(CONTROL) == []
+
+
+def test_session_of_a_silent_publisher_is_removed(world):
+    """A node that was killed cannot say goodbye."""
+    w = world(relay=True)
+    robot, commander = connected(w)
+    w.relay.filter = lambda f: None if f[0] == ALIVE else f
+    time.sleep(3)
+    assert commander.send(command()) and robot.wait(1) == [command()]
+    time.sleep(3.5)
+    assert robot.stat('handshakes', 2, 5) >= 2  # the old session was dropped, and the living node noticed at once
+    assert commander.wait_ready(2) and commander.send(command(2.0))
+    assert robot.wait(2)[-1] == command(2.0)
+
+
+def test_number_of_publishers_is_limited(world):
+    w = world()
+    robot = w.receiver()
+    senders = [w.sender() for _ in range(32)]
+    assert all(sender.wait_ready(15) for sender in senders)
+    extra = w.sender()
+    assert not extra.wait_ready(1.5) and not extra.send(command())
+    for i, sender in enumerate(senders):  # those that have a session keep it
+        assert sender.send(command(float(i)))
+    assert sorted(robot.wait(32)) == sorted(command(float(i)) for i in range(32))
+    senders[0].close()
+    assert extra.wait_ready(5) and extra.send(command(99.0))
+    assert robot.wait(33)[-1] == command(99.0)
+
+
+def test_sender_knows_at_once_that_its_session_was_closed(world):
+    w = world()
+    robot, commander = connected(w)
+    configure(w.robot, 'revoke', '--source-id', 'commander_1')
+    limit = time.monotonic() + 3
+    while commander.send(command()) and time.monotonic() < limit:
+        time.sleep(0.002)
+    refused = time.monotonic()
+    count = len(robot.got)
+    time.sleep(0.2)
+    assert refused < limit and len(robot.got) == count
+    assert robot.receiver.stats()['unknown_session'] <= 5
 
 
 # ---- signed evidence ----
@@ -741,6 +913,94 @@ def test_unwritable_audit_log_closes_the_session(world):
     time.sleep(1.5)
     assert not commander.send(command())
     assert len(robot.got) == 1
+
+
+def test_commands_are_accepted_again_once_evidence_can_be_written(world):
+    w = world(robot={'audit_log': 'audit.jsonl'}, commander={'audit_period_ms': 50})
+    log, key = w.robot / 'audit.jsonl', (w.commander / 'identity-1.pub').read_bytes()
+    robot, commander = connected(w)
+    commander.send(command(0.0))
+    robot.stat('audited')
+    soft, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (log.stat().st_size + 100, hard))  # the next line fits only in part
+    try:
+        assert commander.send(command(1.0))
+        time.sleep(1.5)
+        assert not commander.send(command(2.0)) and not commander.wait_ready(1)
+        assert log.read_text().endswith('}\n')  # nothing of that line is left
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (soft, hard))
+    assert commander.wait_ready(5) and commander.send(command(3.0))  # without a restart
+    assert robot.stat('audited', 2, 5) >= 2
+    robot.close()
+    accepted = [payload for *_, payload in check_log(log.read_text(), key)]
+    assert accepted == [command(0.0), command(1.0), command(3.0)] == [payload for payload, *_ in robot.got]
+
+
+@pytest.mark.skipif(shutil.disk_usage('/dev/shm').total > 100_000_000, reason='needs a small /dev/shm, as in a container')
+def test_oldest_evidence_makes_room_on_a_full_disk(world):
+    folder = Path(tempfile.mkdtemp(dir='/dev/shm'))
+    fill, log = folder / 'fill', folder / 'audit.jsonl'
+    w = world(robot={'audit_log': str(log), 'audit_max_mb': 1, 'shared_memory': False}, commander={'audit_period_ms': 50})
+    try:
+        robot, commander = connected(w)
+
+        def drive(n):
+            for _ in range(n):
+                assert commander.send(command())
+                time.sleep(0.001)
+        drive(1200)
+        robot.stat('audited', 1200)
+        before = sorted(folder.glob('audit.jsonl.*'))
+        assert len(before) > 2
+        with fill.open('wb', buffering=0) as handle, contextlib.suppress(OSError):
+            while handle.write(bytes(4096)):
+                pass
+        drive(600)
+        assert robot.stat('audited', 1800) == 1800 and robot.stat('accepted') == 1800
+        assert not before[0].exists() and shutil.disk_usage(folder).free < 1_000_000
+    finally:
+        for file in list(folder.iterdir()):
+            file.unlink()
+        folder.rmdir()
+
+
+@pytest.mark.skipif(os.geteuid() != 0, reason='needs root')
+@pytest.mark.parametrize('trap', ['fifo', 'link', 'numbered fifo', 'numbered link'])
+def test_owner_of_the_evidence_directory_cannot_trap_root(world, tmp_path, trap):
+    w = world(robot={'audit_log': 'audit.jsonl'})
+    path = w.robot / ('audit.jsonl.5' if 'numbered' in trap else 'audit.jsonl')
+    secret = tmp_path / 'secret'
+    secret.write_text('PIN 4711')
+    os.mkfifo(path) if 'fifo' in trap else path.symlink_to(secret)
+    begin = time.monotonic()
+    with pytest.raises(RuntimeError, match='cannot (open|read)'):
+        w.receiver()
+    assert time.monotonic() - begin < 5 and secret.read_text() == 'PIN 4711'
+
+
+def test_evidence_counts_once_and_for_its_own_topic(world):
+    w = world(robot={'audit_log': 'audit.jsonl'}, commander={'audit_period_ms': 50})
+    robot, commander = connected(w)
+    for i in range(3):
+        commander.send(command(float(i)))
+        time.sleep(0.01)
+    robot.stat('audited', 3)
+    line = (w.robot / 'audit.jsonl').read_text().splitlines()[0]
+    key = (w.commander / 'identity-1.pub').read_bytes()
+    assert topic_of(json.loads(line)) == '/cmd_vel'
+    with pytest.raises(ValueError, match='another topic'):
+        topic_of({**json.loads(line), 'topic_hex': b'/arm'.hex()})
+    with pytest.raises(ValueError, match='another topic'):
+        list(check_log(line.replace(b'/cmd_vel'.hex(), b'/e_stop'.hex()), key))
+    again = json.dumps({**json.loads(line), 'previous': hashlib.sha256(line.encode()).hexdigest()})
+    assert check_line(again, key)
+    with pytest.raises(ValueError, match='twice'):
+        list(check_log(f'{line}\n{again}\n', key))
+    entry = json.loads(line)
+    entry['records'] = entry['records'][:1] * 2
+    with pytest.raises(ValueError, match='twice'):
+        list(check_log(json.dumps(entry), key))
 
 
 @pytest.mark.parametrize('shared_memory', [True, False])
@@ -863,6 +1123,65 @@ def test_send_reports_success_only_for_commands_it_sends(world):
     assert commander.send(command())
     robot.wait(before + 1)
     assert robot.got[-1][3] == reported + 1  # the counter
+
+
+def test_audit_log_stays_below_its_limit(world):
+    w = world(robot={'audit_log': 'audit.jsonl', 'audit_max_mb': 1, 'shared_memory': False}, commander={'audit_period_ms': 100})
+    log, key = w.robot / 'audit.jsonl', (w.commander / 'identity-1.pub').read_bytes()
+
+    def parts():
+        full = sorted((p for p in w.robot.glob('audit.jsonl.*')), key=lambda p: int(p.suffix[1:]))
+        return [*full, log]
+    sent = []
+    for restart in range(2):  # the chain goes on after a restart
+        robot, commander = connected(w)
+        for i in range(2500):
+            sent.append(command(float(restart * 10000 + i)))
+            assert commander.send(sent[-1])
+            time.sleep(0.001)
+        assert robot.stat('audited', 2500) == 2500
+        commander.close()
+        robot.close()
+    files = parts()
+    assert len(files) == 8 and int(files[0].suffix[1:]) > 1  # the oldest parts were removed
+    assert sum(p.stat().st_size for p in files) <= 1_000_000
+    assert all(p.stat().st_mode & 0o077 == 0 for p in files)
+    lines = [line for p in files for line in p.read_text().splitlines()]
+    for before, line in zip(lines, lines[1:]):
+        assert json.loads(line)['previous'] == hashlib.sha256(before.encode()).hexdigest()
+    kept = [payload for line in lines for _, payload in check_line(line, key)]
+    assert kept == sent[-len(kept):] and len(kept) > 1000
+
+    # Half a line, as after a power cut: the next line is not appended to it.
+    with log.open('a') as handle:
+        handle.write('{"previous":"')
+    robot, commander = connected(w)
+    assert commander.send(command(5.0))
+    robot.stat('audited')
+    robot.close()
+    *_, broken, last = log.read_text().splitlines()
+    assert broken == '{"previous":"' and json.loads(last)['previous'] == hashlib.sha256(broken.encode()).hexdigest()
+    assert [payload for _, payload in check_line(last, key)] == [command(5.0)]
+
+
+def test_evidence_cannot_be_read_in_two_ways(world):
+    w = world(robot={'audit_log': 'audit.jsonl'}, commander={'audit_period_ms': 50})
+    robot, commander = connected(w)
+    commander.send(command(1.0))
+    robot.stat('audited')
+    line = (w.robot / 'audit.jsonl').read_text().splitlines()[0]
+    key = (w.commander / 'identity-1.pub').read_bytes()
+    record = json.loads(line)['records'][0]
+    assert check_line(line, key)
+    # The hash covers header and payload together, so their boundary must not be up to whoever keeps the log.
+    moved = line.replace(record['header'], record['header'] + record['payload'][:16]).replace(
+        f'"payload":"{record["payload"]}"', f'"payload":"{record["payload"][16:]}"')
+    assert moved != line
+    with pytest.raises(ValueError, match='header'):
+        check_line(moved, key)
+    twice = line.replace('"payload":', f'"payload":"{command(9.0).hex()}","payload":')
+    with pytest.raises(ValueError, match='repeated'):
+        check_line(twice, key)
 
 
 # ---- gateway for unmodified nodes ----
