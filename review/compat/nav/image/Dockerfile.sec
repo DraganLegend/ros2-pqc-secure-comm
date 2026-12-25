@@ -1,0 +1,6 @@
+FROM pqc-nav-base
+COPY src /ros2_ws/src
+WORKDIR /ros2_ws
+RUN source /opt/ros/humble/setup.bash && colcon build --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+COPY review/compat/bench /bench
+RUN source /opt/ros/humble/setup.bash && cmake -S /bench -B /bench/build -GNinja && cmake --build /bench/build

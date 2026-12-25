@@ -1,0 +1,30 @@
+https://github.com/BehaviorTree/BehaviorTree.CPP.git 9d624dc7797b4752e5f8616793ffcee4b540a185
+https://github.com/ros/bond_core.git 1e589099eb383e488e6078154018cd382a792ea8
+https://github.com/ros/diagnostics.git fd2cadb99587fbddbc9c566003b5b9270f7bd3ab
+https://github.com/ros-simulation/gazebo_ros_pkgs.git 59467572f89b22b273b9d6bc05484ccc7f6ec072
+https://github.com/ros-navigation/navigation2.git a097086719c88f781aa59788eca29ac6ca5e56db
+https://github.com/ROBOTIS-GIT/turtlebot3_simulations.git a35a56c8b04877dc89772b598084d8ce648a9023
+
+略過建置（COLCON_IGNORE）：
+./bond_core/bond_core/COLCON_IGNORE
+./bond_core/bondpy/COLCON_IGNORE
+./diagnostics/diagnostic_aggregator/COLCON_IGNORE
+./diagnostics/diagnostic_common_diagnostics/COLCON_IGNORE
+./diagnostics/diagnostic_remote_logging/COLCON_IGNORE
+./diagnostics/diagnostics/COLCON_IGNORE
+./diagnostics/pixi-ros/COLCON_IGNORE
+./diagnostics/self_test/COLCON_IGNORE
+./gazebo_ros_pkgs/.ros1_unported/COLCON_IGNORE
+./gazebo_ros_pkgs/gazebo_ros_control/COLCON_IGNORE
+./gazebo_ros_pkgs/gazebo_ros_pkgs/COLCON_IGNORE
+./navigation2/nav2_collision_monitor/COLCON_IGNORE
+./navigation2/nav2_constrained_smoother/COLCON_IGNORE
+./navigation2/nav2_graceful_controller/COLCON_IGNORE
+./navigation2/nav2_mppi_controller/COLCON_IGNORE
+./navigation2/nav2_regulated_pure_pursuit_controller/COLCON_IGNORE
+./navigation2/nav2_rotation_shim_controller/COLCON_IGNORE
+./navigation2/nav2_route/COLCON_IGNORE
+./navigation2/nav2_smac_planner/COLCON_IGNORE
+./navigation2/nav2_system_tests/COLCON_IGNORE
+./navigation2/nav2_theta_star_planner/COLCON_IGNORE
+./turtlebot3_simulations/COLCON_IGNORE

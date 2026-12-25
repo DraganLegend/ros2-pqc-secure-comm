@@ -1,0 +1,18 @@
+FROM osrf/ros:humble-desktop-full
+COPY proxy-ca.crt /usr/local/share/ca-certificates/proxy-ca.crt
+RUN update-ca-certificates
+# packages.ros.org 在雲端環境連不到，移除來源避免 apt 逾時
+RUN mkdir -p /etc/apt/off && mv /etc/apt/sources.list.d/ros2* /etc/apt/off/ ; ls /etc/apt/sources.list.d /etc/apt/off
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    gazebo libgazebo-dev libgraphicsmagick++1-dev libncurses-dev libzmq3-dev uuid-dev \
+    build-essential cmake ninja-build git python3-pip python3-pytest python3-yaml libssl-dev \
+    xvfb x11-apps imagemagick xdotool tcpdump iproute2 iputils-ping psmisc sysstat iperf3 python3-numpy libtinyxml2-dev ccache
+SHELL ["/bin/bash", "-c"]
+WORKDIR /opt
+RUN git clone -q --depth 1 --branch 0.14.0 https://github.com/open-quantum-safe/liboqs.git && \
+    cmake -S liboqs -B liboqs/build -GNinja -DBUILD_SHARED_LIBS=ON -DOQS_BUILD_ONLY_LIB=ON \
+      -DOQS_MINIMAL_BUILD="KEM_ml_kem_768;SIG_ml_dsa_44" && \
+    cmake --build liboqs/build && cmake --install liboqs/build && ldconfig
+ENV LD_LIBRARY_PATH=/usr/local/lib
+RUN git clone -q https://github.com/open-quantum-safe/liboqs-python.git && \
+    cd liboqs-python && git checkout -q 7a788e3fe4c50f5f96b2f0637cc469d85a5b0b71 && pip3 install .

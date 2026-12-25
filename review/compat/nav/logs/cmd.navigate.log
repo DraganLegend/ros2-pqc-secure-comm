@@ -1,0 +1,238 @@
+[INFO] [1798177429.483246163] [rcl]: Found security directory: /tmp/cmd/current/keystore/enclaves/robot_1
+[INFO] [1798177429.612179731] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177430.357179047] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.381111236] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.396832909] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.414191634] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.438651854] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.686210784] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.889158145] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.917086294] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177430.931124430] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.168422565] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.369171589] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.369645769] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.414772015] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.606021928] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.844416884] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.844730343] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177431.897166173] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.092260480] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.129815036] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.130487429] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.131098404] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.131654122] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.132066112] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.132577504] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.133015592] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.133402097] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.133876044] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.135245284] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.135676334] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.136155144] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.137397569] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.137810509] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.138268337] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.139377958] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.139791762] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.140300690] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.141425500] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.141840573] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.142283246] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.143501284] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.143888598] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.144314963] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.145330792] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.145747816] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.146178419] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.147219398] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.147656459] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.148132763] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.149313797] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.149768764] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.150298592] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.151482732] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.151869165] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.152332623] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.153485364] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.153876487] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.154332914] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.155876264] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.156283665] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.156763891] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.190375552] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.190858042] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.191340137] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.233316633] [basic_navigator]: Setting initial pose
+[INFO] [1798177432.233838671] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177432.234365443] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177432.334561427] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.335260243] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.368914061] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.575329170] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.818371826] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.818782558] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177432.859135331] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.043599399] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.250680475] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.251313804] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.363224402] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.483826983] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.717271954] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.717834408] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.825990794] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177433.937935740] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.160390951] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.161864257] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.294255937] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.402076494] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.615035869] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.615175384] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.736288129] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177434.871018972] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.076506328] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.076975629] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.193810371] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.310649671] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.552147618] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.552903564] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.697635135] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177435.815279247] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.038223526] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.041603506] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.179025688] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.320021750] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.542749632] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.543610002] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.667348957] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.800985268] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.948898188] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177436.949090206] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.171090443] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.291758763] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.426576429] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.426947942] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.673561737] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.795685131] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.916008806] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177437.916695120] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.150906437] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.252198769] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.371118777] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.371218347] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.520139750] [basic_navigator]: Nav2 is ready for use!
+[INFO] [1798177438.521184416] [basic_navigator]: Navigating to goal: 0.0 2.0...
+[INFO] [1798177438.594719684] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.726110608] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.827963904] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177438.830310308] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177439.168699362] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177439.300222727] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177439.300829651] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177439.610823601] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177439.743933289] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177439.744739645] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177440.078684124] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177440.186180738] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177440.188032957] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177440.522364693] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177440.654482206] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177440.659493947] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177440.967522390] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177441.094945320] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177441.095255098] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177441.436616689] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177441.548350201] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177441.552076681] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177441.875519823] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.012586953] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.013961054] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.362026137] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.503306160] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.503545975] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.838749851] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.986554194] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177442.986796217] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177443.254891816] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177443.464587525] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177443.466343265] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177443.669860440] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177443.880487186] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177443.884149775] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177444.092557219] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177444.295674760] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177444.296877741] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177444.513398937] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177444.716701002] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177444.716861075] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177444.921304035] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177445.140151798] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177445.144279727] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177445.345788227] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177445.618822731] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177445.619525601] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177445.823163659] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.027621197] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.027762947] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.239980153] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.450299250] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.450806394] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.657930856] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.866397670] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177446.868104520] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177447.074849283] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177447.295816173] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177447.298316942] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177447.496366109] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177447.702578873] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177447.802870252] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177447.926600434] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177448.173477111] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177448.275369082] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177448.376881350] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177448.604574181] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177448.708105877] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177448.852148739] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177449.101589092] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177449.213063493] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177449.333753849] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177449.576666872] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177449.718953965] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177449.841750077] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177450.058533144] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177450.199749508] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177450.341817721] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177450.470483625] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177450.684006473] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177450.823705517] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177450.969923560] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177451.097591175] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177451.306876112] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177451.451693511] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177451.596182586] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177451.721609080] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177451.956380873] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177452.075294108] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177452.223181275] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177452.364142019] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177452.582389179] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177452.705991785] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177452.803254837] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177453.040621900] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177453.158381522] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177453.278569206] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177453.479476180] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177453.618135260] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177453.732907578] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177453.964551219] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177454.107638601] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177454.238587510] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177454.450057713] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177454.594980833] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177454.734886881] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177454.863061685] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177455.077513357] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177455.221900452] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177455.353594336] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177455.487360260] [rmw_pqc_cpp]: session with robot_1 established, shared memory
+[INFO] [1798177455.702618692] [rmw_pqc_cpp]: session with robot_1 established, shared memory

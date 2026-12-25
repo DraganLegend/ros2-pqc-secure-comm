@@ -1,0 +1,145 @@
+[INFO] [1798177225.568386954] [rcl]: Found security directory: /tmp/naive/current/keystore/enclaves/robot_1
+[INFO] [1798177225.667358780] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177226.672017775] [basic_navigator]: amcl/get_state service not available, waiting...
+[INFO] [1798177227.674508157] [basic_navigator]: amcl/get_state service not available, waiting...
+[INFO] [1798177228.676963560] [basic_navigator]: amcl/get_state service not available, waiting...
+[INFO] [1798177232.941190753] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.941597604] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.942002214] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.942398388] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.942731499] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.943052214] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.943283854] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.943567252] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.943862206] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.944858131] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.945115825] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.945501663] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.946248190] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.946647782] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.946977553] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.947726777] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.947952644] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.948386599] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.949314737] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.949736125] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.950210374] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.951293777] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.951727564] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.952173289] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.953281534] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.953712811] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.954205855] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.955222840] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.955663559] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.956135149] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.957030132] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.957274301] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.957667622] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.958328419] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.958621791] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.958921583] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.959590315] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.959813630] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.960093047] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177232.970434979] [basic_navigator]: Setting initial pose
+[INFO] [1798177232.970746398] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177232.971038360] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177233.004747311] [basic_navigator]: Setting initial pose
+[INFO] [1798177233.005117901] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177233.005500328] [basic_navigator]: Waiting for amcl_pose to be received
+[ERROR] [1798177294.722345039] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177295.769176848] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177296.815282457] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177297.863591737] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177298.910153717] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177299.957035032] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177301.003177309] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177302.050829651] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177303.097708427] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177304.145030320] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177305.192273944] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177306.240776014] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177307.288857197] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177308.336714028] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177309.383761577] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177310.430402989] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177311.477518134] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177312.524195008] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177313.571419722] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177314.619454804] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177315.667171651] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177316.714718811] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177317.761605303] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177318.808833713] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177319.855911778] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177320.902705348] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177321.949606854] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177322.996929192] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177324.044262084] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177325.091994336] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177326.139969949] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177327.187274152] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177328.233096510] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177329.280782258] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177330.327881449] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177331.375372453] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177332.422481715] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177333.469324252] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177334.516491193] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177335.564254689] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177336.611366534] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177337.657826265] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177338.704111345] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177339.750985869] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177340.797749331] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177341.846050178] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177342.892937880] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177343.939425921] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177344.990271135] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177346.036873588] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177347.085420843] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177348.132543592] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177349.178725793] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177350.225585827] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177351.273077698] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177352.319528138] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177353.366095046] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177354.412849026] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177355.462179622] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177356.509148634] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177357.556635519] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177358.604265189] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177359.651761185] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177360.699012359] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177361.747254187] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177362.794103166] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177363.841239188] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177364.888558841] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177365.935636374] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177366.982535428] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177368.029933126] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177369.076596316] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177370.123796911] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177371.170692955] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177372.217864605] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177373.264652759] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177374.311996952] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177375.358232332] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177376.405705961] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177377.452411531] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177397.187496254] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177398.236410314] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177399.282428239] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177400.328682924] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177401.375230829] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177402.421791754] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177403.469033231] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177404.518114436] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177405.564832559] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177406.611680154] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177407.658749924] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177408.705134261] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177409.752290198] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177410.799073979] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)
+[ERROR] [1798177411.847277756] [rmw_pqc_cpp]: refused: key not trusted: (robot_1, mldsa44-74c4945eab39231266301f7abe66d60d)

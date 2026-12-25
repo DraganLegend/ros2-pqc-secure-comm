@@ -1,0 +1,48 @@
+[INFO] [1798177124.620823029] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.879431510] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.880015036] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.880509379] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.881073618] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.881507004] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.881945950] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.882336635] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.882728197] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.883159433] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.884522540] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.884974239] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.885490922] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.886879673] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.887537211] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.888195146] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.889736565] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.890095707] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.890561961] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.891594998] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.891949904] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.892596931] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.893781530] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.894145825] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.894601970] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.895617421] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.895985353] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.896390412] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.897555102] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.897947063] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.898393863] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.899487123] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.899888319] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.900329511] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.901427231] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.901862690] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.902286156] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.903309106] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.903725215] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.904128616] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.913694287] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.914082725] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.914712131] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177126.947080461] [basic_navigator]: Setting initial pose
+[INFO] [1798177126.947407770] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177126.947778865] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177133.050710553] [basic_navigator]: Nav2 is ready for use!
+[INFO] [1798177133.051746594] [basic_navigator]: Navigating to goal: 0.0 2.0...

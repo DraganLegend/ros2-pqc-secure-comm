@@ -1,0 +1,34 @@
+[INFO] [1798177170.835545279] [rcl]: Found security directory: /etc/ros2_pqc/current/keystore/enclaves/robot_1
+[INFO] [1798177170.978754117] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177173.244307776] [basic_navigator]: Setting initial pose
+[INFO] [1798177173.244727557] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177173.245208917] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177173.245602813] [basic_navigator]: Setting initial pose
+[INFO] [1798177173.245854642] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177173.246147834] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177173.246383212] [basic_navigator]: Setting initial pose
+[INFO] [1798177173.246652728] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177173.246927406] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177174.248075445] [basic_navigator]: Setting initial pose
+[INFO] [1798177174.248405523] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177174.248807295] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177174.635821734] [basic_navigator]: Setting initial pose
+[INFO] [1798177174.636193551] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177174.636589495] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177174.674098327] [basic_navigator]: Setting initial pose
+[INFO] [1798177174.674353826] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177174.674669509] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177174.706364468] [basic_navigator]: Setting initial pose
+[INFO] [1798177174.706722232] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177174.707234974] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177174.740414120] [basic_navigator]: Setting initial pose
+[INFO] [1798177174.741009738] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177174.741531463] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177174.773645463] [basic_navigator]: Setting initial pose
+[INFO] [1798177174.774053811] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177174.774621304] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177174.806847723] [basic_navigator]: Setting initial pose
+[INFO] [1798177174.807124309] [basic_navigator]: Publishing Initial Pose
+[INFO] [1798177174.807511423] [basic_navigator]: Waiting for amcl_pose to be received
+[INFO] [1798177180.834300249] [basic_navigator]: Nav2 is ready for use!
+[INFO] [1798177180.835264214] [basic_navigator]: Navigating to goal: 0.0 2.0...

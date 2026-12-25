@@ -1,0 +1,5 @@
+FROM pqc-nav-base
+WORKDIR /nav_ws
+COPY . src
+RUN source /opt/ros/humble/setup.bash && colcon build --merge-install --executor parallel --parallel-workers 4 \
+    --event-handlers console_direct- console_cohesion- --cmake-args -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DBUILD_EXAMPLES=OFF -DBUILD_UNIT_TESTS=OFF -DBUILD_TOOLS=OFF

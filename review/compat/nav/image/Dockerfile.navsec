@@ -1,0 +1,6 @@
+FROM pqc-nav
+COPY --from=pqc-dev /ros2_ws /ros2_ws
+COPY --from=pqc-dev /bench /bench
+COPY nav/src/turtlebot3_simulations/turtlebot3_gazebo/models /models
+COPY in.sh /in_plain.sh
+RUN ls /usr/share/gazebo-11 /usr/share/gazebo-11/models 2>/dev/null | head -20; ls /models
