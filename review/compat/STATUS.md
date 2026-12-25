@@ -18,7 +18,7 @@
 | 沒有保護（對照） | 到達。JSON 的 `ok: false` 是我的腳本把起點重複相加，已修正；以原始里程計換算，離目標 0.25 m |
 | `pqc_fleet secure`（SROS2） | 到達，離目標 0.17 m |
 | 只加 `--command /cmd_vel` | **無法啟動**：`/cmd_vel_nav` 被拒絕（`src/rmw_pqc_cpp/src/rmw.cpp:149`），錯誤訊息有寫修正方式 |
-| 再加 `--dds-only /cmd_vel_nav --dds-only /cmd_vel_teleop` | 到達，離目標 0.16 m，但導航後 session 每秒重建約 9 次。更早一次失敗，因為我前一個測試的程式仍占用埠 47800，不算產品問題 |
+| 再加 `--dds-only /cmd_vel_nav --dds-only /cmd_vel_teleop` | 到達，離目標 0.16 m。從啟動到導航結束，session 每秒重建約 6–10 次；日誌沒有命令送不出去的錯誤。更早一次失敗，因為我前一個測試的程式仍占用埠 47800，不算產品問題 |
 
 ## 多個 `/cmd_vel` 發布者
 
