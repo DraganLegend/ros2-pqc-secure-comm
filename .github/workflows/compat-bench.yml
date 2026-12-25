@@ -1,0 +1,58 @@
+# Measures what protection costs for large messages, between two simulated hosts, and in CPU time. Each entry of
+# review/compat/runs.json gets a machine of its own and takes up to an hour. Runs by hand, or when that file changes
+# on the branch below.
+name: Compatibility measurements
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-i50l5m]
+    paths: [review/compat/runs.json]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      names: ${{ steps.names.outputs.names }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: names
+        run: echo "names=$(jq -c keys review/compat/runs.json)" >> "$GITHUB_OUTPUT"
+  measure:
+    needs: plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(needs.plan.outputs.names) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host
+        run: |
+          mkdir out
+          { git rev-parse HEAD; uname -a; lscpu | head -25; free -h; sysctl net.core.rmem_max net.core.rmem_default; } | tee out/host.txt
+          sudo modprobe tun || true
+          sudo modprobe sch_netem || { sudo apt-get update -qq && sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" && sudo modprobe sch_netem; } || true
+      - name: Build
+        run: |
+          docker build -q -t ros2-pqc:base .
+          docker build -q -t measure -f review/compat/Dockerfile.measure .
+      - name: Measure
+        run: |
+          set -o pipefail
+          docker run -d --name bench --privileged --shm-size 2g measure sleep infinity
+          docker exec bench bash /compat/measure.sh '${{ matrix.name }}' /out | tee out/result.md
+      - name: Collect
+        if: always()
+        run: |
+          set -o pipefail
+          # Only results and node logs. The hosts/ folders hold private keys and stay in the container.
+          docker exec bench bash -c 'cd /out && tar c */*.txt */*.log */meta.json | xz -9e' > out/raw.tar.xz
+          echo "-----BEGIN RAW-----"; base64 -w 4000 out/raw.tar.xz; echo "-----END RAW-----"  # some clients can read only the log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "${{ matrix.name }}", path: out}

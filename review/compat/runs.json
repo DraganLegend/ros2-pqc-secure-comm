@@ -1,0 +1,23 @@
+{
+  "image-vga-best-effort": ["big.py --type image --width 640 --height 480 --rate 30 --qos best_effort"],
+  "image-vga-reliable": ["big.py --type image --width 640 --height 480 --rate 30 --qos reliable"],
+  "image-1080p-best-effort": ["big.py --type image --width 1920 --height 1080 --rate 30 --qos best_effort"],
+  "image-1080p-reliable": ["big.py --type image --width 1920 --height 1080 --rate 30 --qos reliable"],
+  "cloud-best-effort": ["big.py --type cloud --width 1024 --height 64 --rate 30 --qos best_effort"],
+  "cloud-reliable": ["big.py --type cloud --width 1024 --height 64 --rate 30 --qos reliable"],
+  "throughput": [
+    "big.py --type image --width 640 --height 480 --rate 0 --qos reliable",
+    "big.py --type cloud --width 1024 --height 64 --rate 0 --qos reliable",
+    "big.py --type image --width 1920 --height 1080 --rate 0 --qos reliable"
+  ],
+  "net-image-vga-classical": ["big.py --type image --width 640 --height 480 --rate 30 --qos reliable --cases net_plain net_classical"],
+  "net-image-vga-vpn": ["big.py --type image --width 640 --height 480 --rate 30 --qos reliable --cases net_plain net_vpn"],
+  "net-image-vga-best-effort": ["big.py --type image --width 640 --height 480 --rate 30 --qos best_effort --cases net_plain net_classical"],
+  "net-cloud-classical": ["big.py --type cloud --width 1024 --height 64 --rate 30 --qos reliable --cases net_plain net_classical"],
+  "net-commands": ["small.py --cases plain classical vpn classical_command vpn_command"],
+  "net-commands-delay": ["small.py --cases plain classical vpn classical_command vpn_command --netem 'delay 2ms 0.5ms loss 0.5%'"],
+  "local-commands-cpu": [
+    "small.py --cases plain_local sros2_local command_local",
+    "small.py --cases plain_local sros2_local command_local --rate 20 --count 2000"
+  ]
+}
