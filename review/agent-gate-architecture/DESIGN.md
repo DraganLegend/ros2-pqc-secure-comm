@@ -164,7 +164,7 @@ B 與 F 不夠，但 C 需要它們：B 負責關上其他入口，F 負責閘�
 - **文字由閘門依動作產生**，不使用 AI 寫的描述。AI 的理由另外顯示，標明「AI 自己寫的，未查證」。
   研究者已示範在 Claude Code 與 Copilot Chat 用填充文字與假描述偽造核准畫面（[Checkmarx，2025-12](https://checkmarx.com/zero-post/turning-ai-safeguards-into-weapons-with-hitl-dialog-forging/)）。
 - 核准的簽名涵蓋「核准或拒絕」與核准單**原始位元組**的雜湊。畫面顯示的內容從同一份位元組解析。
-- 不走 MCP 用戶端。MCP 的 elicitation 可以由用戶端的自動化代答，[規格](https://modelcontextprotocol.io/specification/2026-07-28/client/elicitation)也規定表單模式不得索取可授權交易的憑證。它只適合用來通知「有東西等你核准」。
+- 不走 MCP 用戶端。MCP 的 elicitation 可以由用戶端的自動化代答，[規格](https://github.com/modelcontextprotocol/modelcontextprotocol/blob/main/docs/specification/2026-07-28/client/elicitation.mdx)也規定表單模式不得索取可授權交易的憑證。它只適合用來通知「有東西等你核准」。
 
 這符合 OWASP [AISVS 1.01](https://github.com/OWASP/AISVS/blob/main/1.01/en/0x10-C09-Orchestration-and-Agentic-Action.md) 的 9.2.8 與 9.2.9：核准要以密碼學綁定參數、身分、情境與單次數值，而且核准金鑰要與 AI 的執行環境隔離。
 
@@ -204,7 +204,7 @@ B 與 F 不夠，但 C 需要它們：B 負責關上其他入口，F 負責閘�
 | 另一台裝置上的終端機工具，軟體金鑰 | 能，前提是 AI 不在那台裝置 | 可 | **第一版** |
 | 需要觸碰的硬體金鑰（FIDO2） | 能，但畫面可能被騙 | 目前不行（ES256） | 只有一台電腦時的選項 |
 | 手機通行金鑰，瀏覽器 | 能 | 還不行 | 不採用：WebAuthn 需要網域名稱，機器人常只有區域網路位址 |
-| 原生手機程式，安全晶片內的 ML-DSA | 能，而且最方便 | 可：[iOS 26](https://developer.apple.com/documentation/cryptokit/enhancing-your-app-s-privacy-and-security-with-quantum-secure-workflows) 與 [Android 17](https://blog.google/security/security-for-the-quantum-era-implementing-post-quantum-cryptography-in-android/) 已支援（文件記載，未測試） | 決定做產品之後 |
+| 原生手機程式，安全晶片內的 ML-DSA | 能，而且最方便 | 可：[iOS 26](https://developer.apple.com/tutorials/data/documentation/cryptokit/enhancing-your-app-s-privacy-and-security-with-quantum-secure-workflows.md) 與 [Android 17](https://blog.google/security/security-for-the-quantum-era-implementing-post-quantum-cryptography-in-android/) 已支援（文件記載，未測試） | 決定做產品之後 |
 | 聊天軟體按鈕 | 看平台帳號 | 不行 | 只可用來通知 |
 
 ## 7. 停止、斷線與撤銷
