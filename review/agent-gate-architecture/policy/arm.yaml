@@ -1,0 +1,95 @@
+# SKETCH for a MoveIt 2 (Humble) arm. NOT EVALUATED: nobody tried these values on an arm or in simulation.
+# `evaluated: false` makes the evaluator refuse everything except stop, so this file cannot be used by accident.
+version: 1
+robot: example-arm-01
+evaluated: false
+
+budget:
+  - {window_s: 600.0, distance_m: 0.0, seconds: 300.0, actions: 10}
+
+observe:
+  joint_states: {name: /joint_states, type: sensor_msgs/msg/JointState, enabled: true, sensitive: false, min_interval_s: 0.2, max_bytes: 8192}
+
+tools:
+  stop:       {class: stop, op: stop}
+  cancel_own: {class: stop, op: cancel_own}
+
+  named_pose: # the agent picks a name; the joint values come from this signed file and are shown in the ticket
+    op: goal
+    class: approve
+    name: /move_action
+    type: moveit_msgs/action/MoveGroup
+    args:
+      pose:
+        choice:
+          home:
+            - joint_constraints:
+                - {joint_name: joint1, position: 0.0, tolerance_above: 0.001, tolerance_below: 0.001, weight: 1.0}
+                - {joint_name: joint2, position: -0.785, tolerance_above: 0.001, tolerance_below: 0.001, weight: 1.0}
+          stow:
+            - joint_constraints:
+                - {joint_name: joint1, position: 1.571, tolerance_above: 0.001, tolerance_below: 0.001, weight: 1.0}
+                - {joint_name: joint2, position: -1.396, tolerance_above: 0.001, tolerance_below: 0.001, weight: 1.0}
+    guard: {distance_m: 0.0, seconds: 30.0}
+    fields:
+      request.workspace_parameters: {const: {}}
+      request.start_state: {const: {}}               # empty = the state the arm is in now
+      request.goal_constraints: {choice: pose}
+      request.path_constraints: {const: {}}
+      request.trajectory_constraints: {const: {}}
+      request.reference_trajectories: {const: []}
+      request.pipeline_id: {const: ""}
+      request.planner_id: {const: ""}
+      request.group_name: {const: arm}
+      request.num_planning_attempts: {const: 1}
+      request.allowed_planning_time: {const: 5.0}
+      request.max_velocity_scaling_factor: {const: 0.1}      # 0.0 or a value > 1 means FULL speed upstream
+      request.max_acceleration_scaling_factor: {const: 0.1}
+      request.cartesian_speed_end_effector_link: {const: ""}
+      request.max_cartesian_speed: {const: 0.0}
+      planning_options.planning_scene_diff: {const: {}}      # else the agent could delete obstacles
+      planning_options.plan_only: {const: false}
+      planning_options.look_around: {const: false}
+      planning_options.look_around_attempts: {const: 0}
+      planning_options.max_safe_execution_cost: {const: 0.0}
+      planning_options.replan: {const: false}                # a new plan would be a motion nobody approved
+      planning_options.replan_attempts: {const: 0}
+      planning_options.replan_delay: {const: 0.0}
+
+  gripper:
+    op: goal
+    class: approve
+    name: /gripper_controller/gripper_cmd
+    type: control_msgs/action/GripperCommand
+    args:
+      width: {min: 0.0, max: 0.08, unit: m}
+      effort: {min: 1.0, max: 20.0, unit: N}
+    guard: {distance_m: 0.0, seconds: 10.0}
+    fields:
+      command.position: {arg: width}
+      command.max_effort: {arg: effort}
+
+never:
+  - {match: "trajectory_msgs/*", why: "free trajectories: no collision check, no approval text a person can judge"}
+  - {match: "control_msgs/action/FollowJointTrajectory", why: "same"}
+  - {match: "moveit_msgs/action/ExecuteTrajectory", why: "same; the goal is a whole trajectory"}
+  - {match: "moveit_msgs/srv/ApplyPlanningScene", why: "deletes obstacles or allows collisions"}
+  - {match: "*/planning_scene*", why: "same, as a topic"}
+  - {match: "control_msgs/msg/JointJog", why: "MoveIt Servo stream"}
+  - {match: "*/servo_node/*", why: "same"}
+  - {match: "rcl_interfaces/srv/*", why: "parameters change limits and plugins"}
+  - {match: "*/set_parameters*", why: "same, by name"}
+  - {match: "lifecycle_msgs/*", why: "switches safety functions off"}
+  - {match: "*/change_state", why: "same, by name"}
+  - {match: "controller_manager_msgs/*", why: "swaps the controller that drives the motors"}
+  - {match: "*/controller_manager/*", why: "same, by name"}
+  - {match: "composition_interfaces/*", why: "loads any shared library into a running process"}
+  - {match: "*/load_node", why: "same, by name"}
+  - {match: "/clock", why: "moves the time of every node that uses sim time"}
+  - {match: "*/tf", why: "moves the arm in the scene without moving it"}
+  - {match: "*/tf_static", why: "same"}
+  - {match: "*/initialpose", why: "not needed by an arm; kept equal to the base"}
+  - {match: "*/_action/*", why: "raw services under an action; cancel with an empty id cancels goals of others"}
+  - {match: "*estop*", why: "only a person at the robot resets the E-stop"}
+  - {match: "*e_stop*", why: "same"}
+  - {match: "*emergency*", why: "same"}

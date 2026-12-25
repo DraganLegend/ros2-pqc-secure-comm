@@ -1,0 +1,147 @@
+# Example policy for a Nav2 (Humble) mobile base, TurtleBot size. DESIGN ARTEFACT, numbers are examples, not a safety case.
+# Deny by default: a tool that is not written here does not exist for the agent (class `never`).
+# Units: metres, seconds, radians, m/s, rad/s. All limits are inclusive. Loaded strictly by spec.py (unknown key = error).
+version: 1
+robot: example-base-01
+evaluated: true            # false = the evaluator refuses everything except stop
+
+map:
+  id: office-2f-2026-12    # compared with the id of the map that is loaded now
+  frame: map
+  margin_m: 0.35           # robot radius + localisation error; closer than this to an edge counts as outside
+  allowed:                 # outside = never, no approval helps
+    [[0.0, 0.0], [20.0, 0.0], [20.0, 12.0], [0.0, 12.0]]
+  free:                    # goal AND robot inside the same one = bounded; elsewhere in `allowed` = approve
+    corridor: [[1.0, 1.0], [19.0, 1.0], [19.0, 4.0], [1.0, 4.0]]
+    lab: [[1.0, 4.0], [7.0, 4.0], [7.0, 8.0], [4.0, 8.0], [4.0, 11.0], [1.0, 11.0]]
+
+# Checked when the request arrives AND again directly before the start. Always checked as well, without a switch here:
+# E-stop not pressed, operator not in control, no goal of somebody else active, map id equal.
+preconditions:
+  max_pose_age_s: 0.5            # age of the TF map->base_link. NOT of /amcl_pose: AMCL is silent while the robot stands
+  max_xy_std_m: 0.25             # sqrt(max(covariance[0], covariance[7])) of amcl_pose
+  max_yaw_std_rad: 0.20          # sqrt(covariance[35])
+  min_battery: 0.20              # BatteryState.percentage, 0..1; NaN (= "unmeasured") refuses
+  max_moved_since_ticket_m: 0.30
+
+# Every start reserves its full guard; settle() replaces that with the measured values when the motion has ended.
+# Budget used up = refuse ("wait"), it does not become a question to a person. Approved motion is counted, but not stopped.
+budget:
+  - {window_s: 60.0, distance_m: 15.0, seconds: 150.0, actions: 8}
+  - {window_s: 600.0, distance_m: 60.0, seconds: 400.0, actions: 40}
+
+observe:
+  odom:           {name: /odom, type: nav_msgs/msg/Odometry, enabled: true, sensitive: false, min_interval_s: 0.2, max_bytes: 4096}
+  amcl_pose:      {name: /amcl_pose, type: geometry_msgs/msg/PoseWithCovarianceStamped, enabled: true, sensitive: false, min_interval_s: 0.2, max_bytes: 4096}
+  battery_state:  {name: /battery_state, type: sensor_msgs/msg/BatteryState, enabled: true, sensitive: false, min_interval_s: 5.0, max_bytes: 4096}
+  diagnostics:    {name: /diagnostics, type: diagnostic_msgs/msg/DiagnosticArray, enabled: true, sensitive: false, min_interval_s: 1.0, max_bytes: 65536}
+  scan:           {name: /scan, type: sensor_msgs/msg/LaserScan, enabled: true, sensitive: false, min_interval_s: 1.0, max_bytes: 32768}
+  # Shows people and can carry text aimed at the agent. Off until somebody signs a policy with enabled: true.
+  camera:         {name: /camera/image_raw/compressed, type: sensor_msgs/msg/CompressedImage, enabled: false, sensitive: true, min_interval_s: 2.0, max_bytes: 524288}
+
+tools:
+  stop:       {class: stop, op: stop}         # cancel own goals (by the ids the gate made), zero twist, drop the lease
+  cancel_own: {class: stop, op: cancel_own}   # cancel own goals only
+
+  move:       # the gate publishes the stream itself and ends it with zeros; the agent never streams.
+    op: stream
+    area: here                                # the whole disc that the robot can reach has to be in the zone
+    name: /agent_gate/autonomy_twist          # the mux input, not /cmd_vel
+    type: geometry_msgs/msg/Twist
+    args:
+      linear: {min: -0.10, max: 0.15, unit: m/s}
+      angular: {min: -0.5, max: 0.5, unit: rad/s}
+      duration: {min: 0.1, max: 2.0, unit: s}
+    reach: [linear, duration]                 # largest |product| must fit into guard.distance_m
+    guard: {distance_m: 0.3, seconds: 2.0}
+    stream: {rate_hz: 20, seconds: duration}
+    fields:
+      linear.x: {arg: linear}
+      linear.y: {const: 0.0}
+      linear.z: {const: 0.0}
+      angular.x: {const: 0.0}
+      angular.y: {const: 0.0}
+      angular.z: {arg: angular}
+
+  navigate:   # the goal has no speed and no time field: the gate has to cancel at the guard, the mux limits the speed.
+    op: goal
+    area: goal
+    name: /navigate_to_pose
+    type: nav2_msgs/action/NavigateToPose
+    args:
+      x: {min: 0.0, max: 20.0, unit: m}
+      y: {min: 0.0, max: 12.0, unit: m}
+      yaw: {min: -3.141592653589793, max: 3.141592653589793, unit: rad}
+    guard: {distance_m: 12.0, seconds: 120.0} # travelled distance and time after which the gate cancels
+    fields:
+      pose.header.stamp.sec: {const: 0}       # 0 = "latest transform" in tf2; keeps ticket and goal identical
+      pose.header.stamp.nanosec: {const: 0}
+      pose.header.frame_id: {const: map}      # fixed; the agent cannot name a frame
+      pose.pose.position.x: {arg: x}
+      pose.pose.position.y: {arg: y}
+      pose.pose.position.z: {const: 0.0}
+      pose.pose.orientation.x: {const: 0.0}
+      pose.pose.orientation.y: {const: 0.0}
+      pose.pose.orientation.z: {half_sin: yaw}
+      pose.pose.orientation.w: {half_cos: yaw}
+      behavior_tree: {const: ""}              # a file name of a program for the navigator; always empty
+
+  spin:       # no speed field upstream: behavior_server.max_rotational_vel decides (default 1.0 rad/s)
+    op: goal
+    area: here
+    name: /spin
+    type: nav2_msgs/action/Spin
+    args:
+      angle: {min: -3.141592653589793, max: 3.141592653589793, unit: rad}
+    reach: []
+    guard: {distance_m: 0.0, seconds: 10.0}
+    fields:
+      target_yaw: {arg: angle}
+      time_allowance.sec: {const: 10}         # 0 would mean "no time limit" in nav2_behaviors
+      time_allowance.nanosec: {const: 0}
+
+  backup:     # Nav2 takes -|x| and -|speed|, so a negative speed is not "slow"; both limits are needed
+    op: goal
+    area: here
+    name: /backup
+    type: nav2_msgs/action/BackUp
+    args:
+      distance: {min: 0.05, max: 0.3, unit: m}
+      speed: {min: 0.025, max: 0.1, unit: m/s}
+    reach: [distance]
+    guard: {distance_m: 0.3, seconds: 12.0}
+    fields:
+      target.x: {arg: distance}
+      target.y: {const: 0.0}
+      target.z: {const: 0.0}
+      speed: {arg: speed}
+      time_allowance.sec: {const: 12}
+      time_allowance.nanosec: {const: 0}
+
+# Wins over everything: a tool or topic above whose ROS name or type matches is an error when the policy is loaded,
+# and it is looked at again for every decision. Shell patterns; * also matches "/".
+never:
+  - {match: "*/cmd_vel*", why: "passes by the mux; only the gate makes streams, on its own input"}
+  - {match: "rcl_interfaces/srv/*", why: "parameters change speed limits, footprints and plugins"}
+  - {match: "*/set_parameters*", why: "same, by name"}
+  - {match: "lifecycle_msgs/*", why: "can switch off localisation, collision checks or the gate's partners"}
+  - {match: "*/change_state", why: "same, by name"}
+  - {match: "*/manage_nodes", why: "nav2 lifecycle manager: shuts down or resets the whole stack"}
+  - {match: "controller_manager_msgs/*", why: "swaps the controller that drives the motors"}
+  - {match: "*/controller_manager/*", why: "same, by name"}
+  - {match: "composition_interfaces/*", why: "loads any shared library into a running process"}
+  - {match: "*/load_node", why: "same, by name"}
+  - {match: "/clock", why: "moves the time of every node that uses sim time"}
+  - {match: "*/tf", why: "moves the robot in the map without moving it"}
+  - {match: "*/tf_static", why: "same"}
+  - {match: "*/initialpose", why: "resets localisation; a goal in the zone is then somewhere else"}
+  - {match: "*/goal_pose", why: "bt_navigator also takes goals from this topic, without result or cancel"}
+  - {match: "*/_action/*", why: "raw services under an action; cancel with an empty id cancels goals of others"}
+  - {match: "trajectory_msgs/*", why: "raw trajectories"}
+  - {match: "control_msgs/action/FollowJointTrajectory", why: "raw trajectories"}
+  - {match: "*estop*", why: "only a person at the robot resets the E-stop"}
+  - {match: "*e_stop*", why: "same"}
+  - {match: "*emergency*", why: "same"}
+  - {match: "nav2_msgs/action/AssistedTeleop", why: "belongs to the operator"}
+  - {match: "nav2_msgs/srv/LoadMap", why: "changes what every coordinate in this file means"}
+  - {match: "nav2_msgs/srv/Clear*", why: "deletes obstacles from the costmap"}

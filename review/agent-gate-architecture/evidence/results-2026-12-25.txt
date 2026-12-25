@@ -1,0 +1,144 @@
+2026-12-25 05:40 UTC. Cloud VM (virtualisation: docker), Python: not a robot, not C++.
+Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, load 5.8 at the start, Linux 6.18.44-fc-v5705
+Python 3.13.18, cryptography 50.0.1, OpenSSL 4.0.2 25 Aug 2026
+
+One envelope with 1024 bytes of payload, 500 times, milliseconds, JSON and base64 included
+suite                        sign: median, p95   verify: median, p95  raw signature  envelope  public key
+ 1 ML-DSA-65+Ed25519             0.864   2.535         0.356   0.376           3373      5639        1984
+ 2 ML-DSA-44+Ed25519             0.515   1.491         0.281   0.301           2484      4455        1344
+ 3 ML-DSA-87                     0.969   2.483         0.340   0.360           4627      7308        2592
+16 ES256 FIDO2 (emulated)        0.046   0.062         0.133   0.153            239      1457          65
+
+Bytes per line, gate and agent ML-DSA-65+Ed25519, approver ES256 FIDO2 (emulated)
+  boot         20293
+  session       4825
+  request       9741  (of these 4764 the envelope of the agent)
+  ticket        5667
+  approval      5418  (of these 539 the envelope of the approver)
+  decision      5094
+  start         4966
+  result        4854
+  checkpoint    4842
+  one approved action = 6 lines, 35740 bytes (25518 with zlib)
+  countersigned checkpoint of the witness: 4741
+  audit of these 9 lines: 5.4 ms, problems: []
+
+Bytes per line, gate and agent ML-DSA-65+Ed25519, approver ML-DSA-65+Ed25519
+  boot         22869
+  session       4825
+  request       9741  (of these 4764 the envelope of the agent)
+  ticket        5667
+  approval      9606  (of these 4721 the envelope of the approver)
+  decision      5094
+  start         4966
+  result        4854
+  checkpoint    4842
+  one approved action = 6 lines, 39928 bytes (28730 with zlib)
+  countersigned checkpoint of the witness: 4741
+  audit of these 9 lines: 5.7 ms, problems: []
+
+Bytes per line, gate and agent ML-DSA-44+Ed25519, approver ML-DSA-44+Ed25519
+  boot         18277
+  session       3641
+  request       7373  (of these 3580 the envelope of the agent)
+  ticket        4483
+  approval      7238  (of these 3537 the envelope of the approver)
+  decision      3910
+  start         3782
+  result        3670
+  checkpoint    3658
+  one approved action = 6 lines, 30456 bytes (21453 with zlib)
+  countersigned checkpoint of the witness: 3557
+  audit of these 9 lines: 4.5 ms, problems: []
+
+Bytes per line, gate and agent ML-DSA-87, approver ML-DSA-87
+  boot         27702
+  session       6494
+  request      13073  (of these 6433 the envelope of the agent)
+  ticket        7336
+  approval     12938  (of these 6390 the envelope of the approver)
+  decision      6763
+  start         6635
+  result        6523
+  checkpoint    6511
+  one approved action = 6 lines, 53268 bytes (38797 with zlib)
+  countersigned checkpoint of the witness: 6410
+  audit of these 9 lines: 5.5 ms, problems: []
+
+took 2 s
+
+$ python3 -B -m pytest -q -p no:cacheprovider test_spec.py
+........................................................................ [ 87%]
+..........                                                               [100%]
+82 passed in 1.45s
+
+$ python3 -B mutate.py
+caught  label in the signed message: test_lengths_are_signed
+caught  length prefixes: test_every_suite_signs_and_verifies
+caught  suite id in the signed message: test_suite_id_is_signed
+caught  key id in the signed message: test_key_id_is_signed
+caught  role in the signed message: test_role_is_signed
+caught  kind in the signed message: test_signature_moved_to_another_kind
+caught  payload in the signed message: test_changed_payload
+caught  second half of a hybrid: test_one_half_of_a_hybrid_is_not_enough
+caught  first half of a hybrid: test_one_half_of_a_hybrid_is_not_enough
+caught  number of signatures: test_one_half_of_a_hybrid_is_not_enough
+caught  suite must be that of the key list: test_envelope_cannot_choose_its_suite
+caught  role of the key: test_agent_key_as_approver
+caught  role: only the envelope is asked: test_agent_key_as_approver
+caught  kind: test_signature_moved_to_another_kind
+caught  revocation: test_revoked_key
+caught  first version of a key: test_validity_in_versions
+caught  last version of a key: test_validity_in_versions
+caught  minimum suite: test_minimum_suite
+caught  envelope fields: test_malformed_envelope
+caught  duplicate names in JSON: test_strict_json
+caught  NaN in JSON: test_strict_json
+caught  FIDO2: challenge: test_changed_payload
+caught  FIDO2: origin: test_fido2_from_another_site
+caught  FIDO2: person present and checked: test_fido2_without_a_person
+caught  FIDO2: PIN or fingerprint: test_fido2_without_a_person
+caught  key list rollback: test_keylist_rollback
+caught  key list with the same number: test_keylist_rollback
+caught  key id belongs to the key: test_key_id_belongs_to_the_key
+caught  one key, one role: test_one_key_in_two_roles
+caught  revocation survives a new key list: test_revoked_key
+caught  witness: continuation only: test_witness_refuses_a_second_history
+caught  witness: checkpoint line of the gate: test_witness_wants_a_checkpoint_line
+caught  audit: complete last line: test_torn_last_line
+caught  audit: chain: test_line_removed_moved_or_changed
+caught  audit: signature of the gate: test_line_signed_by_somebody_else
+caught  audit: known kinds: test_unknown_kind
+caught  audit: epoch used before: test_clock_and_epoch
+caught  audit: epoch changes only at boot: test_keylist_rollback
+caught  audit: a boot ends old decisions: test_start_without_decision
+caught  audit: clock: test_clock_and_epoch
+caught  audit: signature of the agent: test_revoked_key
+caught  audit: request counter: test_replayed_request
+caught  audit: signature of the approver: test_agent_approves_itself_in_the_log
+caught  audit: a ticket lives once: test_ticket_written_again
+caught  audit: ticket epoch at the answer: test_ticket_from_another_epoch
+caught  audit: ticket epoch at the start: test_ticket_from_another_epoch
+caught  audit: late answer: test_ticket_written_again
+caught  audit: first answer counts: test_start_without_approval
+caught  audit: decision needs a request: test_decision_without_request
+caught  audit: start needs a decision: test_start_without_decision
+caught  audit: agent revoked before the start: test_revoked_key
+caught  audit: approver revoked before the start: test_revoked_key
+caught  audit: one start per request: test_approval_used_twice
+caught  audit: started what was decided: test_started_something_else
+caught  audit: approval needed: test_start_without_approval
+caught  audit: supervised needs approval too: test_start_without_approval
+caught  audit: the answer was yes: test_start_without_approval
+caught  audit: one use of an approval: test_approval_used_twice
+caught  audit: ticket belongs to the request: test_approval_used_twice
+caught  audit: ticket names this action: test_approved_something_else
+caught  audit: end of the ticket at the start: test_expiry_by_the_gates_clock
+caught  audit: 10 s after the answer: test_expiry_by_the_gates_clock
+caught  audit: count in a checkpoint line: test_wrong_count_in_a_checkpoint_line
+caught  audit: missing checkpoint: test_log_without_checkpoint
+caught  audit: signature of the witness: test_checkpoint_by_the_gate_alone
+caught  audit: missing tail: test_missing_tail
+caught  audit: head is the anchored one: test_forged_old_log_is_not_the_anchored_one
+caught  audit: newest known key list: test_forged_old_checkpoint
+68 of 68 mutants caught in 34 s
