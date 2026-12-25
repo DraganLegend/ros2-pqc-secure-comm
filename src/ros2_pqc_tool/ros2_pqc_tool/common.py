@@ -3,6 +3,7 @@ import base64
 import contextlib
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -20,7 +21,7 @@ with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()):  # li
 
 NAME = re.compile(r'[a-z][a-z0-9_]{0,62}')
 TOPIC = re.compile(r'(/[A-Za-z_][A-Za-z0-9_]*)+')
-ADDRESS = re.compile(r'\d{1,3}(\.\d{1,3}){3}')
+MAX_COMMANDS = 16  # per host, so that no member can fill the bundle or use up the ports
 
 # Named in every signed file. To change the algorithms, add an entry; old files keep naming the old one.
 ALGORITHM = 'ML-DSA-44+Ed25519'
@@ -49,6 +50,11 @@ class Files:
                 os.fchown(handle.fileno(), *cls.owner)
             os.fsync(handle.fileno())
         os.replace(temporary, path)
+
+
+def printable(text: str) -> str:
+    """For text that others wrote and that goes to a terminal."""
+    return ''.join(c if c.isprintable() else '?' for c in text)
 
 
 def fingerprint(data: bytes) -> str:
@@ -100,7 +106,7 @@ def unseal(kind: str, blob: str):
         return json.loads(body), (ml_dsa, ed25519)
     except InvalidSignature:
         raise Problem(f'not a valid {kind}: wrong Ed25519 signature') from None
-    except (ValueError, KeyError, TypeError) as exc:
+    except Exception as exc:  # the text comes from anybody; for example JSON nested too deeply is a RecursionError
         raise Problem(f'not a valid {kind}: {exc}') from None
 
 
@@ -108,10 +114,19 @@ def signer_id(keys) -> str:
     return fingerprint(ALGORITHM.encode() + b'\0' + b''.join(keys))
 
 
+def proof_of(request: str, blob: str) -> dict:
+    return {'request': hashlib.sha256(request.encode()).hexdigest(), 'bundle': hashlib.sha256(blob.encode()).hexdigest()}
+
+
 def check_member(name: str, address: str, commands) -> None:
     if not isinstance(name, str) or not NAME.fullmatch(name):
         raise Problem('the name must start with a lower-case letter and contain only a-z, 0-9 and _')
-    if address and not ADDRESS.fullmatch(address):
-        raise Problem('the address must be an IPv4 address')
-    if not all(isinstance(topic, str) and TOPIC.fullmatch(topic) for topic in commands):
+    try:
+        if address != '':
+            ipaddress.IPv4Address(str(address))
+    except ValueError:
+        raise Problem('the address must be an IPv4 address') from None
+    if not all(isinstance(topic, str) and len(topic) <= 200 and TOPIC.fullmatch(topic) for topic in commands):
         raise Problem('a command topic must be a full name such as /cmd_vel')
+    if len(set(commands)) > MAX_COMMANDS:
+        raise Problem(f'a host can have at most {MAX_COMMANDS} command topics')

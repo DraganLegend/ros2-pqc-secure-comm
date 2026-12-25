@@ -38,6 +38,7 @@
 #include <rmw/get_topic_endpoint_info.h>
 #include <rmw/get_topic_names_and_types.h>
 #include <rmw/rmw.h>
+#include <rosidl_typesupport_introspection_c/field_types.h>
 #include <rosidl_typesupport_introspection_c/identifier.h>
 #include <rosidl_typesupport_introspection_c/message_introspection.h>
 #include <rosidl_typesupport_introspection_cpp/identifier.hpp>
@@ -142,6 +143,28 @@ std::string type_name(const rosidl_message_type_support_t* support) {
   throw pqcf::Error("cannot tell the message type");  // refuse: it could be a command
 }
 
+template <typename Members>
+bool has_long_array(const Members* message) {
+  for (uint32_t i = 0; i < message->member_count_; ++i) {
+    const auto& field = message->members_[i];
+    if (field.is_array_ && (field.array_size_ == 0 || field.array_size_ > 64)) return true;
+    if (field.type_id_ == rosidl_typesupport_introspection_c__ROS_TYPE_MESSAGE &&
+        has_long_array(static_cast<const Members*>(field.members_->data))) return true;
+  }
+  return false;
+}
+
+// Trajectories, for example, may not fit the shared memory. Changing the path when the first one is sent would lose it.
+bool may_be_large(const rosidl_message_type_support_t* support) {
+  if (const auto* c = get_message_typesupport_handle(support, rosidl_typesupport_introspection_c__identifier)) {
+    return has_long_array(static_cast<const rosidl_typesupport_introspection_c__MessageMembers*>(c->data));
+  }
+  rcutils_reset_error();
+  const auto* c = get_message_typesupport_handle(support, rosidl_typesupport_introspection_cpp::typesupport_identifier);
+  if (!c) rcutils_reset_error();
+  return !c || has_long_array(static_cast<const rosidl_typesupport_introspection_cpp::MessageMembers*>(c->data));
+}
+
 bool is_command(const std::string& topic, const std::string& type) {
   const auto policy = load_policy();
   if (policy.channels.count(topic)) return true;
@@ -178,7 +201,7 @@ struct Buffer {
 
 struct SecurePublisher {
   SecurePublisher(const std::string& name, const std::string& type, const rosidl_message_type_support_t* ts)
-      : topic(name), twist(type == kTwist), support(ts), sender(pqcf::Config::load(config_path(), name), name, type, log) {}
+      : topic(name), twist(type == kTwist), support(ts), sender(config_for(name, ts), name, type, log) {}
 
   rmw_ret_t publish(const void* message) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -193,6 +216,11 @@ struct SecurePublisher {
   const std::string topic;
 
  private:
+  static pqcf::Config config_for(const std::string& name, const rosidl_message_type_support_t* ts) {
+    auto config = pqcf::Config::load(config_path(), name);
+    config.shared_memory = config.shared_memory && !may_be_large(ts);
+    return config;
+  }
   rmw_ret_t send(const rmw_serialized_message_t& m) {
     const uint8_t* data = m.buffer;
     size_t len = m.buffer_length;
@@ -232,6 +260,7 @@ struct SecurePublisher {
 };
 
 struct Command {
+  int64_t made;
   std::vector<uint8_t> cdr;
   rmw_message_info_t info;
 };
@@ -248,7 +277,16 @@ struct SecureSubscription {
       if (config.listen.empty()) {
         throw pqcf::Error("this host only sends commands on " + topic + "; subscribe to it on the robot");
       }
-      listen = config.listen;
+      const std::string separator(1, '\0');
+      const auto id = config.installation + separator + config.scope + separator + config.identity.first + separator + topic +
+                      separator + type;
+      const auto digest = pqcf::sha256({{id.data(), id.size()}});
+      channel = config.listen + "/";
+      for (size_t i = 0; i < 16; ++i) {
+        channel += "0123456789abcdef"[digest[i] >> 4];
+        channel += "0123456789abcdef"[digest[i] & 15];
+      }
+      ttl_ns = config.ttl_ms * 1'000'000LL;
       // Two that start at the same time: one gets the port, the other finds it a moment later.
       for (int attempt = 0; !attach(attempt == 20); ++attempt) std::this_thread::sleep_for(std::chrono::milliseconds(50));
     } catch (...) {
@@ -270,12 +308,25 @@ struct SecureSubscription {
   // The reader is polling because the next command of a periodic stream is due.
   bool due() const { return steady_ns() < due_until.load(std::memory_order_acquire); }
 
+  // A command must not be executed late because this node, or the process that receives for it, was busy or stopped.
   bool take(Command& out) {
-    std::lock_guard<std::mutex> lock(mutex);
-    if (queue.empty()) return false;
-    out = std::move(queue.front());
-    queue.pop_front();
-    return true;
+    uint64_t late = 0;
+    bool found = false;
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      const auto oldest = fan_out::boot_ns() - ttl_ns;
+      while (!queue.empty() && !found) {
+        out = std::move(queue.front());
+        queue.pop_front();
+        found = out.made >= oldest;
+        late += !found;
+      }
+    }
+    if (late) {
+      log(true, std::to_string(late) + " command(s) on " + name + " dropped: older than " + std::to_string(ttl_ns / 1'000'000) +
+                    " ms when the node took them");
+    }
+    return found;
   }
   rmw_ret_t take(void* message, bool* taken, rmw_message_info_t* info) {
     Command command;
@@ -284,8 +335,12 @@ struct SecureSubscription {
     rmw_serialized_message_t raw = rmw_get_zero_initialized_serialized_message();
     raw.buffer = command.cdr.data();
     raw.buffer_length = raw.buffer_capacity = command.cdr.size();
-    const auto result = BASE(rmw_deserialize)(&raw, support, message);
-    if (result != RMW_RET_OK) return result;
+    if (BASE(rmw_deserialize)(&raw, support, message) != RMW_RET_OK) {
+      // An error here would end most nodes.
+      rmw_reset_error();
+      log(true, "command on " + name + " dropped: it is not a " + type_label);
+      return RMW_RET_OK;
+    }
     if (info) *info = command.info;
     *taken = true;
     return RMW_RET_OK;
@@ -323,12 +378,12 @@ struct SecureSubscription {
         fan_out::Header header{};
         size_t len = 0;
         if (receiver) {
-          server->accept_waiting();
+          server->serve();
           pqcf::Received received;
-          if (!receiver->receive(payload.data(), payload.size(), received, 100, polling)) continue;
+          if (!receiver->receive(payload.data(), twist ? kTwistSize : payload.size(), received, 100, polling)) continue;
           len = received.len;
           header.counter = received.counter;
-          header.age_ns = received.age_ns;
+          header.made = fan_out::boot_ns() - received.age_ns;
           const auto id = pqcf::sha256({{received.source.first.data(), received.source.first.size()},
                                         {"", 1},
                                         {received.source.second.data(), received.source.second.size()}});
@@ -339,7 +394,15 @@ struct SecureSubscription {
             client.reset();
             if (!attach(false)) std::this_thread::sleep_for(std::chrono::milliseconds(50));
           }
-          if (result != fan_out::Client::kCommand) continue;
+          if (result != fan_out::Client::kCommand) {
+            const pid_t pid = client ? client->silent(1'000'000'000) : 0;
+            if (pid && steady_ns() - warned > 5'000'000'000) {
+              warned = steady_ns();
+              log(true, "no command on " + name + " can arrive: process " + std::to_string(pid) +
+                            ", which receives them for this host, does not respond. Continue or end it");
+            }
+            continue;
+          }
         }
         if (twist && (len != kTwistSize || !finite_twist(payload.data()))) {
           log(true, "command dropped: not a finite Twist");
@@ -355,10 +418,11 @@ struct SecureSubscription {
   }
   // Join the process that receives the commands on this host, or become it.
   bool attach(bool last_try) {
-    if ((client = fan_out::Client::connect(listen))) return true;
+    if ((client = fan_out::Client::connect(channel))) return true;
     try {
       receiver = std::make_unique<pqcf::Receiver>(pqcf::Config::load(config_path(), name), name, type_label, log);
-      server = std::make_unique<fan_out::Server>(listen);
+      server = std::make_unique<fan_out::Server>(channel);
+      if (!*server) log(true, "other nodes on this host cannot subscribe to " + name + ": its local address is taken");
       return true;
     } catch (const std::exception&) {
       if (last_try) throw;
@@ -371,10 +435,11 @@ struct SecureSubscription {
     command.cdr.insert(command.cdr.end(), data, data + len);
     command.info = rmw_get_zero_initialized_message_info();
     command.info.received_timestamp = wall_ns();
-    command.info.source_timestamp = command.info.received_timestamp - header.age_ns;
+    command.info.source_timestamp = command.info.received_timestamp - (fan_out::boot_ns() - header.made);
+    command.made = header.made;
     command.info.publication_sequence_number = header.counter;
     command.info.reception_sequence_number = RMW_MESSAGE_INFO_SEQUENCE_NUMBER_UNSUPPORTED;
-    command.info.publisher_gid.implementation_identifier = kName;
+    command.info.publisher_gid.implementation_identifier = BASE(rmw_get_implementation_identifier)();
     std::memcpy(command.info.publisher_gid.data, header.source,
                 std::min(sizeof header.source, sizeof command.info.publisher_gid.data));
     std::lock_guard<std::mutex> lock(mutex);
@@ -394,7 +459,9 @@ struct SecureSubscription {
   std::atomic<int64_t> due_until{0};
   std::atomic<bool> stop{false};
   const std::string name, type_label;
-  std::string listen;
+  std::string channel;
+  int64_t ttl_ns = 0;
+  int64_t warned = 0;
   // Either receiver and server, or client. Reader thread only, once it runs.
   std::unique_ptr<pqcf::Receiver> receiver;
   std::unique_ptr<fan_out::Server> server;
@@ -585,6 +652,24 @@ RMW_PUBLIC rmw_ret_t rmw_subscription_set_on_new_message_callback(rmw_subscripti
     return RMW_RET_OK;
   }
   return BASE(rmw_subscription_set_on_new_message_callback)(subscription, callback, user_data);
+}
+
+// Commands do not arrive through DDS, so it cannot tell whether one is overdue. A node that relies on it must not start.
+RMW_PUBLIC rmw_ret_t rmw_subscription_event_init(rmw_event_t* event, const rmw_subscription_t* subscription,
+                                                 rmw_event_type_t type) {
+  if (type == RMW_EVENT_REQUESTED_DEADLINE_MISSED && subscriptions.find(subscription)) {
+    RMW_SET_ERROR_MSG("no deadline events on command topics; use a timer in the node");
+    return RMW_RET_UNSUPPORTED;
+  }
+  return BASE(rmw_subscription_event_init)(event, subscription, type);
+}
+
+RMW_PUBLIC rmw_ret_t rmw_publisher_event_init(rmw_event_t* event, const rmw_publisher_t* publisher, rmw_event_type_t type) {
+  if (type == RMW_EVENT_OFFERED_DEADLINE_MISSED && publishers.find(publisher)) {
+    RMW_SET_ERROR_MSG("no deadline events on command topics; use a timer in the node");
+    return RMW_RET_UNSUPPORTED;
+  }
+  return BASE(rmw_publisher_event_init)(event, publisher, type);
 }
 
 RMW_PUBLIC rmw_ret_t rmw_subscription_set_content_filter(rmw_subscription_t* subscription,

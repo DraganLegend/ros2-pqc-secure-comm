@@ -10,7 +10,9 @@ namespace pqcf {
 
 using PeerId = std::pair<std::string, std::string>;  // (source_id, key_id)
 
-// Same file format and strictness as ros2_pqc_crypto.key_store.TrustStore.
+// Same file format and strictness as ros2_pqc_crypto.key_store.TrustStore, with two more optional fields per entry:
+//   not_after: seconds since 1970; the key is not trusted from then on
+//   commands:  false for a peer that we send commands to but do not take any from
 class TrustStore {
  public:
   explicit TrustStore(std::string path);
@@ -19,6 +21,8 @@ class TrustStore {
   bool reload_if_changed();
   // Empty if not trusted.
   Bytes find(const PeerId& id) const;
+  // The same for a peer that wants to send commands to us.
+  Bytes find_commander(const PeerId& id) const;
   const std::string& error() const { return error_; }
 
  private:
@@ -26,7 +30,12 @@ class TrustStore {
   std::string path_;
   std::string version_;
   std::string error_;
-  std::map<PeerId, Bytes> keys_;
+  struct Entry {
+    Bytes key;
+    int64_t not_after;
+    bool commands;
+  };
+  std::map<PeerId, Entry> keys_;
   std::vector<std::string> key_files_;
 };
 
@@ -42,6 +51,8 @@ struct Config {
 
   PeerId identity;
   Bytes private_key;
+  // Tells the installations on one machine apart, also if their names are equal. Stays the same when keys are replaced.
+  std::string installation;
   std::string trust_store;
   std::string scope;            // for example the robot's namespace
   std::string receiver_id;      // source_id of the only receiver a sender will talk to
@@ -55,6 +66,7 @@ struct Config {
   uint32_t rekey_s = 120;
   uint32_t audit_period_ms = 1000;
   std::string audit_log;        // receiver: append signed evidence here
+  uint32_t audit_max_mb = 0;    // disk space for the audit log; the oldest part is removed. 0: no limit
 
   // No session is used longer than this, even if replacing it keeps failing.
   int64_t rekey_limit() const { return (static_cast<int64_t>(rekey_s) + 60) * 1'000'000'000; }

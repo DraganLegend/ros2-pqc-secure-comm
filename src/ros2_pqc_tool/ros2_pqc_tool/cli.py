@@ -15,10 +15,10 @@ import sys
 import time
 from pathlib import Path
 
-from . import check, pairing
-from .authority import Authority
+from . import check, evidence, pairing
+from .authority import OVERLAP, Authority
 from .common import Files, Problem
-from .host import NETWORKS, Host
+from .host import EVIDENCE_MB, NETWORKS, Host
 
 
 STANDARD = Path('/etc/ros2_pqc')
@@ -36,12 +36,13 @@ def finish(host: Host, args):
               '  pqc_fleet network vpn --address <VPN address of this host>\n'
               'or accept DDS Security alone, which is not post-quantum:\n'
               '  pqc_fleet network classical --address <address of this host>')
+    check.low_space(host, print)
     print(f'New login shells are protected. In this shell, and in services, run first:\n  {line}\n'
           'Restart nodes that are already running, then run "pqc_fleet check".')
 
 
 def secure(args):
-    host = Host.create(args.dir, args.name, args.operator, args.command, args.address, args.network, args.dds_only)
+    host = Host.create(args.dir, args.name, args.operator, args.command, args.address, args.network, args.dds_only, args.evidence_mb)
     authority = Authority.create(args.dir / 'authority', args.fleet, args.domain, args.days)
     blob = authority.admit(host.request(), args.operator)
     host.info['fleet_key'] = authority.fingerprint()
@@ -61,7 +62,7 @@ def invite(args):
 
 
 def join(args):
-    host = Host.create(args.dir, args.name, args.operator, args.command, args.address, args.network, args.dds_only)
+    host = Host.create(args.dir, args.name, args.operator, args.command, args.address, args.network, args.dds_only, args.evidence_mb)
     pairing.join(host, args.authority, args.port, args.code)
     finish(host, args)
 
@@ -85,7 +86,7 @@ def update(args):
         try:
             changed = host.apply(pairing.fetch(host, *authority_address(host)))
             print(f"fleet version {host.info['version']}" + ('' if changed else ' (no change)'), flush=True)
-        except Problem as exc:
+        except (Problem, OSError, ValueError, KeyError, TypeError) as exc:  # with --every, try again later
             if not args.every:
                 raise
             print(f'pqc_fleet: {exc}', file=sys.stderr, flush=True)
@@ -95,21 +96,39 @@ def update(args):
 
 
 def renew(args):
-    host = Host(args.dir)
-    if args.command:
-        host.info['commands'] = args.command
-    renewal = host.renewal()
-    if (args.dir / 'authority').exists():
-        host.apply(authority_of(args).renew(renewal))
-    else:
-        host.apply(pairing.ask(*authority_address(host), {'op': 'renew', 'request': renewal})['bundle'])
-    print('New keys are in use. Restart the nodes of this host; other hosts keep running.')
+    host, local = Host(args.dir), (args.dir / 'authority').exists()
+    before, environment, present = host.info['commands'], host.environment(), host.info['keys']
+    unknown = set(args.remove_command or []) - set(before)
+    if unknown:
+        raise Problem(f'not a command topic of this host: {", ".join(sorted(unknown))}')
+    host.info['commands'] = [t for t in dict.fromkeys([*before, *(args.command or [])]) if t not in (args.remove_command or [])]
+    if local:  # whoever runs this may change the fleet
+        authority_of(args).allow(host.info['name'], [t for t in host.info['commands'] if t not in before])
+    renewal = host.renewal(args.revoke_old)
+    host.apply(authority_of(args).renew(renewal) if local else
+               pairing.ask(*authority_address(host), {'op': 'renew', 'request': renewal}).get('bundle', ''))
+    if host.info['keys'] == present:
+        raise Problem('the answer does not contain the new keys; the present ones stay in use')
+    print('New keys are in use. Restart the nodes of this host now; the nodes of other hosts keep running.')
+    if host.environment() != environment:
+        print(f'The environment of the nodes has changed. In every shell and service that starts them, run first:\n  {host.profile()}')
+    print('Then run "pqc_fleet update" on the other hosts. ' + (
+        'From then on they refuse the old keys.' if args.revoke_old else
+        f'They accept commands signed with the old key until {time.strftime("%H:%M", time.localtime(time.time() + OVERLAP))}, '
+        'so that running nodes are not cut off.\nIf somebody may have copied the old keys, use "pqc_fleet renew --revoke-old" instead.'))
+
+
+def allow(args):
+    authority_of(args).allow(args.name, args.topic)
+    print(f'{args.name} may take {", ".join(args.topic)}. Now run there: pqc_fleet renew' + ''.join(f' --command {t}' for t in args.topic) +
+          f'\nFrom then on operator stations send these topics to {args.name} only.')
 
 
 def revoke(args):
     host = Host(args.dir)
     if args.name == host.info['name']:
-        raise Problem('this host holds the authority and cannot remove itself')
+        raise Problem('this host holds the authority and cannot remove itself. If somebody may have copied its keys, use '
+                      '"pqc_fleet renew --revoke-old"')
     host.apply(authority_of(args).revoke(args.name))
     print(f'{args.name} is removed. Now run "pqc_fleet update" on the other hosts:\n'
           '  signed command topics refuse it within about a second;\n'
@@ -127,15 +146,18 @@ def network(args):
     host.refresh()
     print(f'network: {host.network_mode()}. Restart the nodes.')
     if args.address:
-        renew(argparse.Namespace(dir=args.dir, command=None))  # tells the others the new address
+        renew(argparse.Namespace(dir=args.dir, command=None, remove_command=None, revoke_old=False))  # tells the others
 
 
 def as_root(args):
     """/etc/ros2_pqc belongs to root. sudo drops the workspace from the environment, so it is handed over by name."""
-    if os.geteuid() == 0 or args.dir != STANDARD or args.verb == 'check':
+    if os.geteuid() == 0 or args.dir != STANDARD and args.verb != 'check' or args.verb == 'check' and not args.root:
         return
-    keep = [f'{k}={os.environ[k]}' for k in ('PATH', 'PYTHONPATH', 'LD_LIBRARY_PATH', 'ROS_DOMAIN_ID') if k in os.environ]
-    print(f'{STANDARD} belongs to root; continuing with sudo', flush=True)
+    if args.verb == 'evidence' and os.access(args.dir / 'evidence', os.R_OK | os.X_OK):
+        return
+    names = ('PATH', 'PYTHONPATH', 'LD_LIBRARY_PATH', 'ROS_DOMAIN_ID', 'ROS2_PQC_DIR', *(check.SHELL if args.verb == 'check' else ()))
+    keep = [f'{k}={os.environ[k]}' for k in names if k in os.environ]
+    print('continuing with sudo' if args.verb == 'check' else f'{STANDARD} belongs to root; continuing with sudo', flush=True)
     try:
         os.execvp('sudo', ['sudo', 'env', *keep, *sys.argv])
     except OSError:
@@ -143,7 +165,11 @@ def as_root(args):
 
 
 def check_command(args):
-    sys.exit(1 if check.run(Host(args.dir)) else 0)
+    sys.exit(check.run(Host(args.dir)))
+
+
+def evidence_command(args):
+    sys.exit(1 if evidence.run(Host(args.dir), args.print) else 0)
 
 
 def main():
@@ -157,6 +183,8 @@ def main():
         p.add_argument('--command', action='append', default=[], metavar='TOPIC', help='topic that moves this robot: sign every message')
         p.add_argument('--operator', action='store_true', help='this host sends commands to robots')
         p.add_argument('--dds-only', action='append', default=[], metavar='TOPIC', help='topic with a command type that needs no signature per message')
+        p.add_argument('--evidence-mb', type=int, default=EVIDENCE_MB, metavar='MB',
+                       help='disk space per command topic for the signed commands that were accepted; 0: keep none (default: %(default)s)')
         p.add_argument('--address', default='', help='address at which other hosts reach this one')
         p.add_argument('--network', choices=NETWORKS, default='auto', help='auto: use --address if it belongs to a VPN, else stay on this host')
 
@@ -176,7 +204,12 @@ def main():
     p.add_argument('code')
     member(p)
     p.set_defaults(run=join)
-    verbs.add_parser('check', help='find what is not protected').set_defaults(run=check_command)
+    p = verbs.add_parser('check', help='find what is not protected. Exit code 1: something is not, 2: not everything could be checked')
+    p.add_argument('--root', action='store_true', help='use sudo, to see the nodes of all users')
+    p.set_defaults(run=check_command)
+    p = verbs.add_parser('evidence', help='check the signatures of the commands that this host accepted')
+    p.add_argument('--print', action='store_true', help='show every command')
+    p.set_defaults(run=evidence_command)
     p = verbs.add_parser('network', help='choose how DDS leaves this host')
     p.add_argument('mode', choices=NETWORKS)
     p.add_argument('--address', default='')
@@ -185,8 +218,14 @@ def main():
     p.add_argument('--every', type=float, metavar='SECONDS', help='keep running')
     p.set_defaults(run=update)
     p = verbs.add_parser('renew', help='replace all keys of this host')
-    p.add_argument('--command', action='append', metavar='TOPIC', help='replaces the list of command topics')
+    p.add_argument('--command', action='append', metavar='TOPIC', help='one more topic that moves this robot')
+    p.add_argument('--remove-command', action='append', metavar='TOPIC', help='no longer protect this topic with signatures')
+    p.add_argument('--revoke-old', action='store_true', help='do not accept the old keys any more, because somebody may have copied them')
     p.set_defaults(run=renew)
+    p = verbs.add_parser('allow', help='let a member take a new command topic')
+    p.add_argument('name')
+    p.add_argument('topic', nargs='+')
+    p.set_defaults(run=allow)
     p = verbs.add_parser('revoke', help='remove a host from the fleet')
     p.add_argument('name')
     p.set_defaults(run=revoke)

@@ -159,6 +159,9 @@ def main() -> int:
     p.add_argument('--address')
     p.set_defaults(run=channel)
     args = parser.parse_args()
+    for folder in (Path(args.dir), Path(args.dir).resolve().parent.parent):
+        if (folder / 'host.json').exists():  # it would write the files again, or not read ours at all
+            raise SystemExit(f'{folder} belongs to pqc_fleet; use "pqc_fleet renew" and "pqc_fleet revoke"')
     args.run(Path(args.dir), args)
     return 0
 
