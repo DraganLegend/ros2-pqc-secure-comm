@@ -1,0 +1,84 @@
+# The smallest first version (DESIGN.md section 6): three tools, named places, no approval. DESIGN ARTEFACT, example numbers.
+# What is not written here does not exist for the agent. Units: metres, seconds, radians.
+version: 1
+robot: example-base-01
+ros: jazzy
+evaluated: true
+approvals: false           # nobody is asked: outside the limits means refused
+
+map:
+  id: office-2f-2026-12
+  frame: map
+  margin_m: 0.95           # 0.585 reaction distance (../motion, 0.3 m/s) + 0.18 robot radius + about 0.2 localisation error
+  allowed: [[0.0, 0.0], [20.0, 0.0], [20.0, 12.0], [0.0, 12.0]]
+  free:
+    whole_floor: [[0.0, 0.0], [20.0, 0.0], [20.0, 12.0], [0.0, 12.0]]
+
+preconditions:
+  max_pose_age_s: 0.5
+  max_xy_std_m: 0.25
+  max_yaw_std_rad: 0.20
+  min_battery: 0.20
+  max_moved_since_ticket_m: 0.0   # no tickets in this version
+
+budget:
+  - {window_s: 60.0, distance_m: 30.0, seconds: 150.0, actions: 3}
+  - {window_s: 3600.0, distance_m: 300.0, seconds: 1800.0, actions: 30}
+
+observe:
+  amcl_pose:      {name: /amcl_pose, type: geometry_msgs/msg/PoseWithCovarianceStamped, enabled: true, sensitive: false, min_interval_s: 0.5, max_bytes: 4096}
+  battery_state:  {name: /battery_state, type: sensor_msgs/msg/BatteryState, enabled: true, sensitive: false, min_interval_s: 5.0, max_bytes: 4096}
+
+tools:
+  stop: {class: stop, op: stop}
+
+  navigate:
+    op: goal
+    area: goal
+    name: /navigate_to_pose
+    type: nav2_msgs/action/NavigateToPose
+    args:
+      to:
+        place:             # x, y, yaw. A place outside `allowed` minus the margin is an error when the file is loaded.
+          dock: [1.0, 1.0, 0.0]
+          printer: [12.0, 2.5, 1.5707963267948966]
+          lab_door: [6.0, 9.0, 3.141592653589793]
+    guard: {distance_m: 25.0, seconds: 120.0}
+    fields:
+      pose.header.stamp.sec: {const: 0}
+      pose.header.stamp.nanosec: {const: 0}
+      pose.header.frame_id: {const: map}
+      pose.pose.position.x: {arg: x}
+      pose.pose.position.y: {arg: y}
+      pose.pose.position.z: {const: 0.0}
+      pose.pose.orientation.x: {const: 0.0}
+      pose.pose.orientation.y: {const: 0.0}
+      pose.pose.orientation.z: {half_sin: yaw}
+      pose.pose.orientation.w: {half_cos: yaw}
+      behavior_tree: {const: ""}
+
+never:
+  - {match: "*/cmd_vel*", why: "passes by the mux; only the gate makes streams, on its own input"}
+  - {match: "rcl_interfaces/srv/*", why: "parameters change speed limits, footprints and plugins"}
+  - {match: "*/set_parameters*", why: "same, by name"}
+  - {match: "lifecycle_msgs/*", why: "can switch off localisation, collision checks or the gate's partners"}
+  - {match: "*/change_state", why: "same, by name"}
+  - {match: "*/manage_nodes", why: "nav2 lifecycle manager: shuts down or resets the whole stack"}
+  - {match: "controller_manager_msgs/*", why: "swaps the controller that drives the motors"}
+  - {match: "*/controller_manager/*", why: "same, by name"}
+  - {match: "composition_interfaces/*", why: "loads any shared library into a running process"}
+  - {match: "*/load_node", why: "same, by name"}
+  - {match: "/clock", why: "moves the time of every node that uses sim time"}
+  - {match: "*/tf", why: "moves the robot in the map without moving it"}
+  - {match: "*/tf_static", why: "same"}
+  - {match: "*/initialpose", why: "resets localisation; a goal in the zone is then somewhere else"}
+  - {match: "*/goal_pose", why: "bt_navigator also takes goals from this topic, without result or cancel"}
+  - {match: "*/_action/*", why: "raw services under an action; cancel with an empty id cancels goals of others"}
+  - {match: "trajectory_msgs/*", why: "raw trajectories"}
+  - {match: "control_msgs/action/FollowJointTrajectory", why: "raw trajectories"}
+  - {match: "*estop*", why: "only a person at the robot resets the E-stop"}
+  - {match: "*e_stop*", why: "same"}
+  - {match: "*emergency*", why: "same"}
+  - {match: "nav2_msgs/action/AssistedTeleop", why: "belongs to the operator"}
+  - {match: "nav2_msgs/srv/LoadMap", why: "changes what every coordinate in this file means"}
+  - {match: "nav2_msgs/srv/Clear*", why: "deletes obstacles from the costmap"}

@@ -1,5 +1,5 @@
-"""Switch off one protection of spec.py at a time and check that a test notices. Works in temporary directories only."""
-import os, pathlib, re, shutil, subprocess, sys, tempfile, time
+"""Switch off one protection of spec.py at a time and check that a test notices. Writes no files."""
+import os, pathlib, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = pathlib.Path(__file__).parent
@@ -19,7 +19,7 @@ MUTANTS = [  # protection, text that occurs exactly once in spec.py, replacement
     ("argument only into number fields", 'leaves[path] in ("float64", "float32") and', ''),
     ("frame equals map frame", 'ok = v == policy["map"]["frame"] if', 'ok = True if'),
     ("time allowance not 0", '"positive": lambda v: type(v) is int and v > 0', '"positive": lambda v: type(v) is int'),
-    ("unused argument", 'want(used == set(t["args"])', 'want(True'),
+    ("unused argument", 'want(used == (numbers', 'want(True or used == (numbers'),
     ("reach fits guard", 'want(far <= t["guard"]["distance_m"]', 'want(True'),
     ("stream fits guard", 'lim["max"] <= t["guard"]["seconds"]', 'True'),
     ("class or area", 'want(("class" in t) != ("area" in t)', 'want(True'),
@@ -74,19 +74,30 @@ MUTANTS = [  # protection, text that occurs exactly once in spec.py, replacement
     ("stop before everything", 'if tool and tool.get("class") == "stop":', 'if tool and tool.get("class") == "stop" and not check_envelope(req) and not budget.tick(now):'),
     ("approval needed", 'if cls != "bounded" and approval is None:', 'if False:'),
     ("approval for this action", 'need(approval["digest"] == digest(action)', 'need(True'),
+    ("newer Nav2 fields", 'if policy["ros"] == "lyrical" else {}', 'if False else {}'),
+    ("places inside the area", 'want(inside(policy["map"]["allowed"], at[0]', 'want(True or inside(policy["map"]["allowed"], at[0]'),
+    ("place has three numbers", 'len(at) == 3 and all(map(number, at))', 'True'),
+    ("place is the only argument", 'want(not given or set(t["args"]) == given', 'want(True or set(t["args"]) == given'),
+    ("known place", 'v in rule["place"]', 'v'),
+    ("no approvals in this policy", 'need(cls == "bounded" or policy["approvals"]', 'need(True'),
     ("robot has not moved", '<= policy["preconditions"]["max_moved_since_ticket_m"]', '< math.inf'),
 ]
 
 
+RUN = """import sys, types
+sys.path.insert(0, '.')
+spec = sys.modules['spec'] = types.ModuleType('spec')
+exec(compile(sys.stdin.buffer.read().decode(), 'spec.py', 'exec'), spec.__dict__)
+import pytest
+sys.exit(pytest.main(['-x', '-q', '--tb=line', '-p', 'no:cacheprovider', 'test_spec.py']))"""
+
+
 def pytest_in(source):
-    with tempfile.TemporaryDirectory(prefix="gate-mutant-") as d:
-        for f in ("test_spec.py", "mobile_base.yaml", "arm.yaml"):
-            shutil.copy(HERE / f, d)
-        pathlib.Path(d, "spec.py").write_text(source, encoding="utf-8")
-        r = subprocess.run([sys.executable, "-B", "-m", "pytest", "-x", "-q", "--tb=line", "-p", "no:cacheprovider"], cwd=d,
-                           capture_output=True, text=True, timeout=50)
-        failed = re.search(r"^(?:FAILED|ERROR) \S*?::(.*)$", r.stdout, re.M)
-        return r.returncode, failed[1][:90] if failed else r.stdout[-200:]
+    """The changed text goes to the test process through a pipe. Nothing is written, so nothing has to be deleted."""
+    r = subprocess.run([sys.executable, "-B", "-c", RUN], input=source, cwd=HERE, capture_output=True, text=True, timeout=50,
+                       encoding="utf-8", env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    failed = re.search(r"^(?:FAILED|ERROR) \S*?::(.*)$", r.stdout, re.M)
+    return r.returncode, failed[1][:90] if failed else (r.stdout + r.stderr)[-200:]
 
 
 def one(m):

@@ -3,7 +3,9 @@
 # Units: metres, seconds, radians, m/s, rad/s. All limits are inclusive. Loaded strictly by spec.py (unknown key = error).
 version: 1
 robot: example-base-01
+ros: humble                # field lists differ: lyrical has disable_collision_checks in Spin and BackUp
 evaluated: true            # false = the evaluator refuses everything except stop
+approvals: true             # false = what needs an approval is refused (first version)
 
 map:
   id: office-2f-2026-12    # compared with the id of the map that is loaded now

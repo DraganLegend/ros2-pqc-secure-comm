@@ -15,7 +15,7 @@ import yaml
 
 MAX_BYTES, MAX_WHY, MAX_INT = 4096, 200, 2**53 - 1
 
-# Every leaf field of the Humble types that a tool may use. A field that the policy forgets is an error, because the
+# Every leaf field of the ROS types that a tool may use, as in Humble and Jazzy. A field that the policy forgets is an error, because the
 # zero value is often the most permissive one (time_allowance 0 = no limit, max_velocity_scaling_factor 0 = full speed).
 UPSTREAM = {t: dict(f.split(":") for f in fields.split()) for t, fields in {
     "geometry_msgs/msg/Twist": "linear.x:float64 linear.y:float64 linear.z:float64 "
@@ -38,6 +38,12 @@ UPSTREAM = {t: dict(f.split(":") for f in fields.split()) for t, fields in {
         "planning_options.look_around_attempts:int planning_options.max_safe_execution_cost:float64 "
         "planning_options.replan:no planning_options.replan_attempts:int planning_options.replan_delay:float64",
 }.items()}
+# Kilted and Lyrical add a switch that turns the collision check of a behavior off.
+LATER = {t: {"disable_collision_checks": "no"} for t in ("nav2_msgs/action/Spin", "nav2_msgs/action/BackUp")}
+
+
+def leaves_of(policy, ros_type):
+    return {**UPSTREAM[ros_type], **(LATER.get(ros_type, {}) if policy["ros"] == "lyrical" else {})}
 
 
 class PolicyError(Exception): pass
@@ -106,14 +112,23 @@ def check_tool(policy, name, t):
     keys(t["guard"], f"{name}.guard", "distance_m seconds")
     want(all(number(v, 0) for v in t["guard"].values()) and t["guard"]["seconds"] > 0, f"{name}: guard")
     want(type(t["args"]) is dict, f"{name}.args")
+    given = {a for a, r in t["args"].items() if type(r) is dict and "place" in r}
+    want(not given or set(t["args"]) == given and len(given) == 1 and t.get("area") == "goal", f"{name}: a place is the only argument")
     for a, r in t["args"].items():
-        if type(r) is dict and "choice" in r:
+        if a in given:
+            keys(r, f"{name}.{a}", "place")
+            want(type(r["place"]) is dict and r["place"], f"{name}.{a}: place")
+            for spot, at in r["place"].items():
+                want(type(spot) is str and type(at) is list and len(at) == 3 and all(map(number, at)), f"{name}.{a}: place {spot}")
+                want(inside(policy["map"]["allowed"], at[0], at[1], policy["map"]["margin_m"]), f"{name}: {spot} is outside the allowed area")
+        elif type(r) is dict and "choice" in r:
             keys(r, f"{name}.{a}", "choice")
             want(type(r["choice"]) is dict and all(type(k) is str for k in r["choice"]), f"{name}.{a}: choice")
         else:
             keys(r, f"{name}.{a}", "min max unit")  # a number without both limits is an error
             want(number(r["min"]) and number(r["max"]) and r["min"] <= r["max"], f"{name}.{a}: limits")
-    leaves, used = UPSTREAM[t["type"]], set()
+    leaves, used = leaves_of(policy, t["type"]), set()
+    numbers = {"x", "y", "yaw"} if given else {a for a, r in t["args"].items() if "min" in r}
     want(type(t["fields"]) is dict and set(t["fields"]) == set(leaves), f"{name}: fields differ from {t['type']}")
     for path, src in t["fields"].items():
         want(type(src) is dict and len(src) == 1, f"{name}.{path}: one source")
@@ -122,9 +137,8 @@ def check_tool(policy, name, t):
             ok = v == policy["map"]["frame"] if leaves[path] == "frame" else CONST_OK[leaves[path]](v)
         else:
             used.add(v)
-            ok = v in t["args"] and (
-                kind == "choice" and leaves[path] == "table" and "choice" in t["args"][v]
-                or kind in ("arg", "half_sin", "half_cos") and leaves[path] in ("float64", "float32") and "min" in t["args"][v])
+            ok = (kind == "choice" and leaves[path] == "table" and "choice" in t["args"].get(v, {})
+                  or kind in ("arg", "half_sin", "half_cos") and leaves[path] in ("float64", "float32") and v in numbers)
         want(ok, f"{name}.{path}: {src} not allowed for a {leaves[path]} field")
     if t["op"] == "stream":
         keys(t.get("stream"), f"{name}.stream", "rate_hz seconds")
@@ -133,19 +147,20 @@ def check_tool(policy, name, t):
         want(number(t["stream"]["rate_hz"], 1) and 0 < lim.get("min", 0) and lim["max"] <= t["guard"]["seconds"], f"{name}: stream")
     else:
         want(t["op"] == "goal" and "stream" not in t, f"{name}: op")
-    want(used == set(t["args"]), f"{name}: argument is checked but not used")  # else the ticket text would mislead
+    want(used == (numbers if given else set(t["args"])), f"{name}: argument is checked but not used")  # else the ticket text would mislead
     if t.get("area") == "here":
         r = t.get("reach")
         want(type(r) is list and all(a in t["args"] for a in r), f"{name}: reach")
         far = math.prod(max(abs(t["args"][a]["min"]), abs(t["args"][a]["max"])) for a in r) if r else 0
         want(far <= t["guard"]["distance_m"], f"{name}: can go farther than its guard")
     elif t.get("area") == "goal":
-        want({"x", "y"} <= set(t["args"]), f"{name}: goal area needs x and y")
+        want({"x", "y"} <= numbers, f"{name}: goal area needs x and y")
 
 
 def check(p):
-    keys(p, "policy", "version robot evaluated budget observe tools never", "map preconditions")
+    keys(p, "policy", "version robot ros evaluated approvals budget observe tools never", "map preconditions")
     want(p["version"] == 1 and type(p["evaluated"]) is bool and type(p["robot"]) is str, "version, robot or evaluated")
+    want(p["ros"] in ("humble", "jazzy", "lyrical") and type(p["approvals"]) is bool, "ros or approvals")
     want(("map" in p) == ("preconditions" in p), "map and preconditions belong together")
     want(type(p["never"]) is list and p["never"], "never: empty")
     for n in p["never"]:
@@ -180,9 +195,13 @@ def check(p):
     return p
 
 
+def parse(text):
+    return check(yaml.load(text, Loader))
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
-        return check(yaml.load(f, Loader))
+        return parse(f.read())
 
 
 # ---------------------------------------------------------------- request
@@ -238,7 +257,10 @@ def check_args(tool, args):
     out = {}
     for name, rule in tool["args"].items():
         v = args[name]
-        if "choice" in rule:
+        if "place" in rule:
+            need(type(v) is str and v in rule["place"], f"args: {name}")
+            out.update(zip(("x", "y", "yaw"), map(float, rule["place"][v])))
+        elif "choice" in rule:
             need(type(v) is str and v in rule["choice"], f"args: {name}")
             out[name] = v
         else:
@@ -296,14 +318,14 @@ def f32(v):
     return near if abs(near) <= abs(v) else struct.unpack("<f", struct.pack("<I", bits - 1))[0]
 
 
-def build(tool, a):
-    fields = {}
+def build(policy, tool, a):
+    fields, leaves = {}, leaves_of(policy, tool["type"])
     for path, src in tool["fields"].items():
         (kind, v), = src.items()
         if kind != "const":
             v = {"arg": lambda: a[v], "half_sin": lambda: math.sin(a[v] / 2), "half_cos": lambda: math.cos(a[v] / 2),
                  "choice": lambda: tool["args"][v]["choice"][a[v]]}[kind]()
-        if UPSTREAM[tool["type"]][path] == "float32":
+        if leaves[path] == "float32":
             v = f32(v)
         *parents, leaf = path.split(".")
         d = fields
@@ -378,9 +400,10 @@ def decide(policy, raw, state, budget, now, approval=None):
         cls = tool.get("class") or area_class(policy["map"], tool, a, state)
         if cls == "never":
             return Decision("never", "outside the allowed area", None)
-        action = build(tool, a)
+        action = build(policy, tool, a)
         if tool.get("area") == "goal":
             need(math.dist(state["pose"], (a["x"], a["y"])) <= tool["guard"]["distance_m"], "goal is farther than the guard")
+        need(cls == "bounded" or policy["approvals"], "needs an approval, and this policy has none")
         if cls != "bounded" and approval is None:
             return Decision(cls, "ticket", action)
         if cls != "bounded":

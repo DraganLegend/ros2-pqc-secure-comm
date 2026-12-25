@@ -2,7 +2,9 @@
 # `evaluated: false` makes the evaluator refuse everything except stop, so this file cannot be used by accident.
 version: 1
 robot: example-arm-01
+ros: humble                # field lists differ: lyrical has disable_collision_checks in Spin and BackUp
 evaluated: false
+approvals: true             # false = what needs an approval is refused (first version)
 
 budget:
   - {window_s: 600.0, distance_m: 0.0, seconds: 300.0, actions: 10}

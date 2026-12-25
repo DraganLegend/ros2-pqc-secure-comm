@@ -9,10 +9,11 @@
 | 檔案 | 內容 |
 |---|---|
 | `mobile_base.yaml` | Nav2 移動底盤的範例政策。沒寫到的一律不准。數值是範例，不是安全論證 |
+| `first_version.yaml` | 建議的最小第一版：只有 `navigate(具名地點)`、讀取與停止，不做人工核准 |
 | `arm.yaml` | MoveIt 2 手臂的草稿，**未評估**。檔內 `evaluated: false`，除了停止以外全部拒絕 |
 | `spec.py` | 參考判斷程式：嚴格載入政策、嚴格解析請求、判斷類別、算額度、組出 ROS 訊息 |
 | `test_spec.py` | 正常用法與攻擊的對照表，每列一句說明 |
-| `mutate.py` | 每次關掉 `spec.py` 的一項保護，確認至少有一個測試會失敗。只在暫存目錄裡改 |
+| `mutate.py` | 每次關掉 `spec.py` 的一項保護，確認至少有一個測試會失敗。不寫入檔案 |
 
 ## 執行
 
@@ -25,8 +26,8 @@ python3 -B mutate.py
 
 ## 實際看到的結果（2026-12-25）
 
-- Python 3.13.18：154 個測試通過，約 1 秒。Python 3.10（Humble 使用的版本）：同樣 154 個通過。
-- 變異檢查：70 個變異全部被測試抓到，約 25 秒（4 核心）。
+- Python 3.13.18：169 個測試通過，約 1 秒。Python 3.10（Humble 使用的版本）：較早的版本 154 個通過，後來加的 15 個沒有在 3.10 重跑。
+- 變異檢查：76 個變異全部被測試抓到，約 9 秒（4 核心）。
   第一次跑時是 69 個抓到 68 個。漏掉的是「JSON 巢狀太深」：Python 3.11 會丟出 `RecursionError`，3.13 不會，所以原本的測試在 3.13 看不出差別，後來補了一個測試。
 - 用到的 6 個 ROS 型別，欄位名稱與型別已和 Humble 分支的原始定義逐一比對，沒有差異（另外做的一次性檢查，需要網路，不在測試裡）。
 
@@ -39,6 +40,7 @@ python3 -B mutate.py
 
 - `NavigateToPose` 沒有速度欄位，也沒有時間欄位。閘門必須自己計時、計距離並取消；速度只能由 mux 或 Nav2 參數限制。
 - `Spin`、`BackUp` 的 `time_allowance` 填 0 代表**沒有時間限制**，不是「立刻結束」。
+- Kilted 與 Lyrical 的 `Spin`、`BackUp` 多了 `disable_collision_checks`，填 true 會關掉碰撞檢查。政策的 `ros: lyrical` 要求寫明這個欄位，而且只能是 false。
 - `BackUp` 會取速度的絕對值，所以只檢查上限時，`-5` 會變成 5 m/s 倒車。
 - MoveIt 的 `max_velocity_scaling_factor` 填 0 代表**全速**。因此政策漏寫任何一個上游欄位都算錯誤，不會默默補 0。
 - Humble 預設的 `navigation_launch.py` 會把控制器的輸出改接到平滑器，但**沒有**改接 `behavior_server`：`Spin`、`BackUp` 直接發布到 `/cmd_vel`。接 mux 時這一個也要改接，否則會繞過租約。

@@ -1,10 +1,8 @@
-"""Switches off one protection of spec.py at a time, in a temporary copy, and expects the tests to notice each time."""
+"""Switches off one protection of spec.py at a time and expects the tests to notice each time."""
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -91,15 +89,20 @@ MUTANTS = [  # (what is switched off, text in spec.py, replacement)
 ]
 
 
+RUN = """import sys, types
+sys.path.insert(0, '.')
+spec = sys.modules['spec'] = types.ModuleType('spec')
+exec(compile(sys.stdin.buffer.read().decode(), 'spec.py', 'exec'), spec.__dict__)
+import pytest
+sys.exit(pytest.main(['-q', '--tb=no', '-x', '-p', 'no:cacheprovider', 'test_spec.py']))"""
+
+
 def run(source: str) -> tuple:
-    """(exit code of pytest, name of the first test that failed)"""
-    with tempfile.TemporaryDirectory(prefix='mutant-') as folder:
-        Path(folder, 'spec.py').write_text(source)
-        shutil.copy(HERE / 'test_spec.py', folder)
-        done = subprocess.run([sys.executable, '-B', '-m', 'pytest', '-q', '--tb=no', '-x', '-p', 'no:cacheprovider', 'test_spec.py'],
-                              cwd=folder, capture_output=True, text=True, timeout=50,
-                              env={**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1'})
-        return done.returncode, sorted(set(re.findall(r'^FAILED test_spec\.py::(\w+)', done.stdout, re.M)))
+    """(exit code of pytest, names of the tests that failed). The changed text goes to the test process through a pipe;
+    nothing is written, so nothing has to be deleted."""
+    done = subprocess.run([sys.executable, '-B', '-c', RUN], input=source, cwd=HERE, capture_output=True, text=True,
+                          encoding='utf-8', timeout=50, env={**os.environ, 'PYTEST_DISABLE_PLUGIN_AUTOLOAD': '1'})
+    return done.returncode, sorted(set(re.findall(r'^FAILED test_spec\.py::(\w+)', done.stdout, re.M)))
 
 
 def main() -> int:

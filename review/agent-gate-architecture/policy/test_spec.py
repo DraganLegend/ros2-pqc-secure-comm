@@ -7,7 +7,7 @@ import yaml
 import spec
 
 HERE = pathlib.Path(__file__).parent
-BASE, ARM = spec.load(HERE / "mobile_base.yaml"), spec.load(HERE / "arm.yaml")
+BASE, ARM, FIRST = (spec.load(HERE / f"{f}.yaml") for f in ("mobile_base", "arm", "first_version"))
 UP = lambda v: math.nextafter(v, math.inf)
 DOWN = lambda v: math.nextafter(v, -math.inf)
 OK = dict(estop=False, operator=False, foreign_goal=False, map_id="office-2f-2026-12", pose=(10.0, 2.0),
@@ -371,12 +371,66 @@ def test_bad_policy_does_not_load(change, message, why):
         spec.check(p)
 
 
-def test_duplicate_yaml_key_does_not_load(tmp_path):
-    f = tmp_path / "p.yaml"
-    f.write_text((HERE / "mobile_base.yaml").read_text() + "\nnever:\n  - {match: /x, why: y}\n")
-    assert yaml.safe_load(f.read_text())["never"] == [{"match": "/x", "why": "y"}]  # plain PyYAML: the last one wins, silently
+def test_duplicate_yaml_key_does_not_load():
+    text = (HERE / "mobile_base.yaml").read_text() + "\nnever:\n  - {match: /x, why: y}\n"
+    assert yaml.safe_load(text)["never"] == [{"match": "/x", "why": "y"}]  # plain PyYAML: the last one wins, silently
     with pytest.raises(spec.PolicyError, match="duplicate"):
-        spec.load(f)
+        spec.parse(text)
+
+
+def test_collision_check_switch_of_newer_nav2_has_to_be_named():
+    """Kilted and Lyrical have `disable_collision_checks` in Spin and BackUp; the field list for Humble does not know it."""
+    p = copy.deepcopy(BASE)
+    p["ros"] = "lyrical"
+    with pytest.raises(spec.PolicyError, match="fields differ"):
+        spec.check(p)
+    for tool, value in (("spin", False), ("backup", True)):
+        p["tools"][tool]["fields"]["disable_collision_checks"] = {"const": value}
+    with pytest.raises(spec.PolicyError, match="disable_collision_checks"):
+        spec.check(p)
+    p["tools"]["backup"]["fields"]["disable_collision_checks"] = {"const": False}
+    assert ask(req("spin", {"angle": 1.0}), policy=spec.check(p)).action["fields"]["disable_collision_checks"] is False
+
+
+# ---- first version: named places, nobody is asked
+
+GO = req("navigate", {"to": "printer"})
+
+
+@pytest.mark.parametrize("r,state,cls,reason,why", [
+    (GO, {}, "bounded", "ok", "named place"),
+    (req("stop"), {}, "stop", "ok", "stop"),
+    (req("navigate", {"to": "Printer"}), {}, "refuse", "args: to", "other spelling"),
+    (req("navigate", {"to": ["printer"]}), {}, "refuse", "args: to", "list instead of a name"),
+    (req("navigate", {"to": "printer", "x": 1.0}), {}, "refuse", "unknown", "coordinate beside the name"),
+    (req("navigate", NAV), {}, "refuse", "unknown", "coordinates instead of a name"),
+    (req("move", MOVE), {}, "never", "not in the policy", "no free motion in this version"),
+    (GO, {"pose": (0.3, 0.3)}, "refuse", "has none", "robot is too close to the edge: would need a person"),
+], ids=lambda v: v if type(v) is str and " " in v else "")
+def test_first_version(r, state, cls, reason, why):
+    d = ask(r, state, policy=FIRST)
+    assert d.cls == cls and reason in d.reason, why
+
+
+def test_first_version_never_asks_and_no_approval_helps():
+    real = ask(GO, policy=FIRST).action
+    assert real["fields"]["pose"]["pose"]["position"] == {"x": 12.0, "y": 2.5, "z": 0.0}
+    d = ask(GO, {"pose": (0.3, 0.3)}, policy=FIRST, approval={"digest": spec.digest(real), "pose": (0.3, 0.3)})
+    assert d.cls == "refuse" and d.action is None
+
+
+@pytest.mark.parametrize("change,message,why", [
+    (lambda t: t["args"]["to"]["place"].update(roof=[0.5, 5.0, 0.0]), "roof is outside", "place inside the margin"),
+    (lambda t: t["args"]["to"]["place"].update(roof=[5.0, 5.0]), "place roof", "place without a heading"),
+    (lambda t: t["args"]["to"]["place"].update(roof=[5.0, math.nan, 0.0]), "place roof", "NaN in a place"),
+    (lambda t: t["args"].update(x={"min": 0, "max": 1, "unit": "m"}), "only argument", "coordinate beside the place"),
+    (lambda t: t["fields"].update({"pose.pose.position.x": {"const": 1.0}}), "not used", "x of the place is ignored"),
+], ids=lambda v: v if type(v) is str and " " in v else "")
+def test_bad_place_does_not_load(change, message, why):
+    p = copy.deepcopy(FIRST)
+    change(p["tools"]["navigate"])
+    with pytest.raises(spec.PolicyError, match=message):
+        spec.check(p)
 
 
 def test_random_requests_keep_the_limits():
