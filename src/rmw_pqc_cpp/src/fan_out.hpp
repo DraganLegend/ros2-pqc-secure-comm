@@ -6,6 +6,7 @@
 #include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -37,39 +38,54 @@ class Descriptor {
   int fd_;
 };
 
-inline bool same_user(int fd) {
-  ucred peer{};
-  socklen_t size = sizeof peer;
-  return getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size) == 0 && peer.uid == geteuid();
+// CLOCK_BOOTTIME is the same for all processes of the host, never steps and keeps running during suspend.
+inline int64_t boot_ns() {
+  timespec t;
+  clock_gettime(CLOCK_BOOTTIME, &t);
+  return t.tv_sec * 1'000'000'000LL + t.tv_nsec;
 }
 
+inline ucred other_end(int fd) {
+  ucred peer{0, static_cast<uid_t>(-1), 0};
+  socklen_t size = sizeof peer;
+  (void)!getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &size);
+  return peer;
+}
+inline bool same_user(int fd) { return other_end(fd).uid == geteuid(); }
+
 // An abstract address lives as long as the socket and, like the UDP port, belongs to one network namespace.
-inline std::pair<sockaddr_un, socklen_t> address(const std::string& listen) {
+// `channel` tells robots, fleets, topics and types on one host apart: none may get the commands of another.
+inline std::pair<sockaddr_un, socklen_t> address(const std::string& channel) {
   sockaddr_un out{};
   out.sun_family = AF_UNIX;
-  const std::string name = "ros2-pqc/" + std::to_string(geteuid()) + "/" + listen;
+  const std::string name = "ros2-pqc/" + std::to_string(geteuid()) + "/" + channel;
   const size_t length = std::min(name.size(), sizeof out.sun_path - 1);
   std::memcpy(out.sun_path + 1, name.data(), length);
   return {out, static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + 1 + length)};
 }
 
+// Without a payload it only says that the receiving process is alive.
 struct Header {
   uint64_t counter;
-  int64_t age_ns;
+  int64_t made;  // boot_ns() at which the command was sent, or a little earlier
   uint8_t source[16];
 };
 
 class Server {
  public:
-  explicit Server(const std::string& listen) : socket_(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0)) {
-    const auto where = address(listen);
+  explicit Server(const std::string& channel) : socket_(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0)) {
+    const auto where = address(channel);
     if (bind(socket_.get(), reinterpret_cast<const sockaddr*>(&where.first), where.second) != 0 ||
         ::listen(socket_.get(), 16) != 0) {
       socket_ = Descriptor();  // the others cannot join; this subscription works
     }
   }
   explicit operator bool() const { return static_cast<bool>(socket_); }
-  void accept_waiting() {
+  void serve() {
+    if (!clients_.empty() && boot_ns() - alive_ > 200'000'000) {
+      alive_ = boot_ns();
+      send(Header{}, nullptr, 0);
+    }
     while (socket_) {
       Descriptor client(accept4(socket_.get(), nullptr, nullptr, SOCK_CLOEXEC | SOCK_NONBLOCK));
       if (!client) return;
@@ -90,15 +106,16 @@ class Server {
  private:
   Descriptor socket_;
   std::vector<Descriptor> clients_;
+  int64_t alive_ = 0;
 };
 
 class Client {
  public:
-  // Empty if nobody serves this topic on this host.
-  static std::optional<Client> connect(const std::string& listen) {
+  // Empty if nobody serves this channel on this host.
+  static std::optional<Client> connect(const std::string& channel) {
     Client out;
-    out.socket_ = Descriptor(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0));
-    const auto where = address(listen);
+    out.socket_ = Descriptor(::socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0));  // it may be stopped
+    const auto where = address(channel);
     if (::connect(out.socket_.get(), reinterpret_cast<const sockaddr*>(&where.first), where.second) != 0 ||
         !same_user(out.socket_.get())) return std::nullopt;
     return out;
@@ -107,6 +124,7 @@ class Client {
   Result receive(Header& header, std::vector<uint8_t>& data, size_t& len, int timeout_ms) {
     pollfd p{socket_.get(), POLLIN, 0};
     if (poll(&p, 1, timeout_ms) <= 0) return kNothing;
+    heard_ = boot_ns();
     iovec parts[2] = {{&header, sizeof header}, {data.data(), data.size()}};
     msghdr message{};
     message.msg_iov = parts;
@@ -116,11 +134,14 @@ class Client {
     if (got == 0) return kEnded;
     if (static_cast<size_t>(got) < sizeof header || (message.msg_flags & MSG_TRUNC)) return kNothing;
     len = static_cast<size_t>(got) - sizeof header;
-    return kCommand;
+    return len ? kCommand : kNothing;
   }
+  // The process that receives the commands, if it has been silent for this long; otherwise 0.
+  pid_t silent(int64_t ns) const { return boot_ns() - heard_ > ns ? other_end(socket_.get()).pid : 0; }
 
  private:
   Descriptor socket_;
+  int64_t heard_ = boot_ns();
 };
 
 }  // namespace fan_out
