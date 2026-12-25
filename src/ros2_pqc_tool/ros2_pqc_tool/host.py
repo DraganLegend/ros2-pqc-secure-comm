@@ -27,6 +27,10 @@ MARK = Path('/var/lib/ros2_pqc/protected')  # kept apart from STANDARD, so that 
 NETWORKS = ('auto', 'off', 'vpn', 'classical')
 
 
+def distro() -> str:
+    return os.environ.get('ROS_DISTRO', '')
+
+
 def interfaces() -> dict:
     """IPv4 address -> interface name."""
     out = {}
@@ -98,6 +102,7 @@ class Host:
         Files.write(folder / f'dds-{number}.key', private_pem(dds), 0o600)
         Files.write(folder / f'ed25519-{number}.key', private_pem(Ed25519PrivateKey.generate()), 0o600)
         content = {k: self.info[k] for k in ('name', 'operator', 'address', 'commands')}
+        content['distro'] = distro()
         content['csr'] = make_csr(self.info['name'], dds)
         return seal('request', content, *self._keys(number))
 
@@ -182,9 +187,8 @@ class Host:
                'ROS_SECURITY_KEYSTORE': self.current() / 'keystore', 'ROS_SECURITY_ENCLAVE_OVERRIDE': f'/{name}',
                'ROS_DOMAIN_ID': bundle['domain'], 'RMW_IMPLEMENTATION': 'rmw_pqc_cpp' if commands_used else 'rmw_fastrtps_cpp',
                'ROS2_PQC_CONFIG': self.current() / 'fast.yaml', **reach(network == 'off'),
-               # Holds if a setup file resets the variables above. Fast DDS 3 (Lyrical) reads the second name.
-               'FASTRTPS_DEFAULT_PROFILES_FILE': self.current() / 'dds.xml',
-               'FASTDDS_DEFAULT_PROFILES_FILE': self.current() / 'dds.xml'}
+               # Holds if a setup file resets the variables above. Fast DDS 3 warns about the old name.
+               ('FASTRTPS' if distro() in ('humble', 'jazzy') else 'FASTDDS') + '_DEFAULT_PROFILES_FILE': self.current() / 'dds.xml'}
         peers = [m['address'] for n, m in members.items() if n != name and m['address']]
         Files.write(target / 'dds.xml', dds_profile([] if network == 'off' else [self.info['address']],
                                                     [] if network == 'off' else peers))
@@ -231,6 +235,13 @@ class Host:
     def environment(self) -> dict:
         return dict(re.findall(r'^export (\w+)="(.*)"$', (self.current() / 'env').read_text(), re.M))
 
+    def cut_off(self) -> list:
+        """Members whose DDS Security does not work with ours. Fast DDS 2.6 (Humble) names the algorithm of the fleet's
+        certificates "ECDSA-SHA256" and later ones "EC-prime256v1", and each refuses a name that is not its own."""
+        members = self.bundle()['members']
+        own = members[self.info['name']].get('distro')
+        return [n for n, m in members.items() if own and m.get('distro') and (m['distro'] == 'humble') != (own == 'humble')]
+
     def certificate_end(self) -> datetime.datetime:
         own = self.bundle()['members'][self.info['name']]
         return x509.load_pem_x509_certificate(own['certificate'].encode(), default_backend()).not_valid_after
@@ -255,9 +266,10 @@ def leave(root: Path):
 
 
 def reach(local: bool) -> dict:
-    """How far discovery goes. Humble knows only the first variable; later distributions warn if it is 1."""
-    humble = os.environ.get('ROS_DISTRO', 'humble') == 'humble'
-    return {'ROS_LOCALHOST_ONLY': int(local and humble), 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST' if local else 'SUBNET'}
+    """How far discovery goes. Later distributions warn about the variable of Humble, whatever its value."""
+    if distro() == 'humble':
+        return {'ROS_LOCALHOST_ONLY': int(local)}
+    return {'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST' if local else 'SUBNET'}
 
 
 def dds_profile(addresses, peers) -> str:

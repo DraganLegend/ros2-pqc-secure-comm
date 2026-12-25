@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-BASE = {k: v for k, v in os.environ.items() if not k.startswith(('ROS_SECURITY', 'ROS2_PQC', 'RMW_', 'FASTRTPS'))}
+BASE = {k: v for k, v in os.environ.items() if not k.startswith(('ROS_SECURITY', 'ROS2_PQC', 'RMW_', 'FASTRTPS', 'FASTDDS'))}
 DOMAIN = 60 + os.getpid() % 40
 BASE['ROS_DOMAIN_ID'] = str(DOMAIN)
 PORT = 20000 + os.getpid() % 20000
@@ -242,7 +242,8 @@ def test_several_subscribers_on_the_robot(start, two):
     first.wait('up')
     echo = start(['ros2', 'topic', 'echo', '/cmd_vel', 'geometry_msgs/msg/Twist'], {**env_of(robot), 'PYTHONUNBUFFERED': '1'})
     bag = robot / 'bag'
-    record = start(['ros2', 'bag', 'record', '-o', bag, '/cmd_vel', '/chat'], env_of(robot))
+    option = [] if os.environ.get('ROS_DISTRO') == 'humble' else ['--topics']
+    record = start(['ros2', 'bag', 'record', '-o', bag, *option, '/cmd_vel', '/chat'], env_of(robot))
     start(node('station'), env_of(station))
     first.wait('cmd 0.25')
     echo.wait('x: 0.25')
@@ -392,6 +393,16 @@ def test_robot_cannot_become_operator(start, two):
     host.info['operator'] = True
     with pytest.raises(Problem, match='operator'):
         Authority(station / 'authority').renew(host.renewal())
+
+
+def test_mixed_distributions_are_reported(start, tmp_path, monkeypatch):
+    """DDS Security of Humble and later distributions refuse each other, which would otherwise look like a dead network."""
+    for ours, theirs, warned in (('humble', 'jazzy', True), ('jazzy', 'lyrical', False)):
+        monkeypatch.setitem(BASE, 'ROS_DISTRO', ours)
+        fleet(tmp_path / ours, 'secure', '--name', 'station', '--operator')
+        monkeypatch.setitem(BASE, 'ROS_DISTRO', theirs)
+        text, _ = pair(start, tmp_path / ours, tmp_path / f'{theirs}-robot', '--name', 'robot_1')
+        assert ('only signed command topics' in text) == warned
 
 
 def test_old_or_foreign_renewal_is_refused(two):

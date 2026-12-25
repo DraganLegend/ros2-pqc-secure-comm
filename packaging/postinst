@@ -1,5 +1,10 @@
 #!/bin/sh
 set -e
-if [ "$1" = configure ] && [ -z "$2" ] && [ ! -e /var/lib/ros2_pqc/protected ]; then
+MARK=/var/lib/ros2_pqc/protected
+if [ "$1" = configure ] && [ -L /etc/ros2_pqc/current ] && [ ! -e $MARK ]; then  # set up by an earlier version
+  mkdir -p /var/lib/ros2_pqc
+  echo 'ROS 2 nodes on this host must be protected. Remove with "pqc_fleet leave".' >$MARK
+fi
+if [ "$1" = configure ] && [ -z "$2" ] && [ ! -e $MARK ]; then
   echo 'Nothing has changed for ROS 2 nodes yet. To protect this host: "pqc_fleet secure --name NAME" (new fleet) or "pqc_fleet join ..." (existing fleet).'
 fi

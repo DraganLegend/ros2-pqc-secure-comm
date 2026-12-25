@@ -23,6 +23,10 @@ from .host import leave as give_up
 from .host import require as must_be_protected
 
 
+CUT_OFF = ('WARNING: only signed command topics (--command) work between this host and {}. DDS Security of ROS 2 Humble does not '
+           'work together with later distributions.')
+
+
 def authority_of(args) -> Authority:
     return Authority(args.dir / 'authority')
 
@@ -35,6 +39,8 @@ def finish(host: Host, args):
               '  pqc_fleet network vpn --address <VPN address of this host>\n'
               'or accept DDS Security alone, which is not post-quantum:\n'
               '  pqc_fleet network classical --address <address of this host>')
+    if host.cut_off():
+        print(CUT_OFF.format(', '.join(host.cut_off())))
     print(f'Shells and services that load ROS 2 from now on are protected. For this shell, run:\n  {line}\n'
           'Restart nodes that are already running, then run "pqc_fleet check".')
 

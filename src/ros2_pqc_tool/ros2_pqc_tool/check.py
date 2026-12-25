@@ -104,6 +104,8 @@ def run(host, say=print) -> int:
     if not host:
         return problems
 
+    for name in host.cut_off():
+        say(f'NO CONNECTION  {name} runs another ROS 2 distribution: only signed command topics work between Humble and later ones')
     end = host.certificate_end()
     left = (end - datetime.datetime.utcnow()).days
     if left < 30:

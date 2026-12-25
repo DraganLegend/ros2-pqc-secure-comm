@@ -4,6 +4,7 @@ import fcntl
 import functools
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -175,6 +176,9 @@ class Authority:
     def _issue(self, request: dict, keys, old) -> str:
         name, address, commands = request['name'], request['address'], request['commands']
         check_member(name, address, commands)
+        distro = request.get('distro', '')
+        if not isinstance(distro, str) or not re.fullmatch('[a-z]{0,20}', distro):
+            raise Problem('invalid name of a ROS 2 distribution')
         csr = x509.load_pem_x509_csr(request['csr'].encode(), default_backend())
         if not csr.is_signature_valid or not isinstance(csr.public_key(), ec.EllipticCurvePublicKey):
             raise Problem('invalid certificate request')
@@ -197,7 +201,7 @@ class Authority:
         key = pack(keys[0])
         self.state['members'][name] = {
             'signer': signer_id(keys), 'previous': old['signer'] if old else None,
-            'operator': bool(request['operator']), 'address': address, 'commands': ports,
+            'operator': bool(request['operator']), 'address': address, 'commands': ports, 'distro': distro,
             # Members apply the change at different times, so the previous key stays until the next one.
             'keys': [key] + ([k for k in old['keys'] if k != key][:1] if old else []),
             'serial': cert.serial_number, 'issued': self.state['version'] + 1, 'certificate': pem(cert),
@@ -227,7 +231,7 @@ class Authority:
             'fleet': state['fleet'], 'version': state['version'], 'domain': state['domain'], 'dds_ca': pem(ca_cert),
             'dds_crl': pem(crl.sign(ca_key, hashes.SHA256(), default_backend())),
             'dds_governance': self._smime(GOVERNANCE.format(domain=state['domain'])),
-            'members': {name: {k: m[k] for k in fields} for name, m in state['members'].items()}}, ml_dsa, ed25519)
+            'members': {name: {'distro': m.get('distro', ''), **{k: m[k] for k in fields}} for name, m in state['members'].items()}}, ml_dsa, ed25519)
         Files.write(self.root / 'fleet.json', json.dumps(state, indent=1), 0o600)
         Files.write(self.root / 'fleet.bundle', blob)
         return blob
