@@ -1,0 +1,11 @@
+#!/bin/sh
+# Without this package, new shells of a protected host would talk in plain text. Nobody should get that by removing a
+# package, or by removing something that this package depends on.
+set -e
+if [ "$1" = remove ] && [ -e /var/lib/ros2_pqc/protected ]; then
+  echo 'This host is protected by pqc_fleet. Give that up first, then remove the package:' >&2
+  echo '  sudo pqc_fleet leave --yes' >&2
+  echo 'If pqc_fleet does not run any more: sudo rm /var/lib/ros2_pqc/protected' >&2
+  exit 1
+fi
+if [ "$1" = remove ] && command -v py3clean >/dev/null; then py3clean -p "$DPKG_MAINTSCRIPT_PACKAGE"; fi

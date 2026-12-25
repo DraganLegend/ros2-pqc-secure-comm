@@ -29,6 +29,14 @@
 #include <vector>
 
 #include <rcutils/logging_macros.h>
+#if __has_include(<rmw/dynamic_message_type_support.h>)  // since Iron
+#define AFTER_HUMBLE
+#include <rmw/dynamic_message_type_support.h>
+#endif
+#if __has_include(<rmw/get_service_endpoint_info.h>)  // since Lyrical
+#define AFTER_JAZZY
+#include <rmw/get_service_endpoint_info.h>
+#endif
 #include <rmw/error_handling.h>
 #include <rmw/event.h>
 #include <rmw/features.h>
@@ -577,6 +585,23 @@ RMW_PUBLIC rmw_ret_t rmw_take_serialized_message_with_info(const rmw_subscriptio
   if (const auto secure = subscriptions.find(subscription)) return secure->take_serialized(message, taken, info);
   return BASE(rmw_take_serialized_message_with_info)(subscription, message, taken, info, allocation);
 }
+
+#ifdef AFTER_HUMBLE
+// Only DDS data can be taken this way, and that must not reach the node on a command topic.
+RMW_PUBLIC rmw_ret_t rmw_take_dynamic_message(const rmw_subscription_t* subscription,
+                                              rosidl_dynamic_typesupport_dynamic_data_t* message, bool* taken,
+                                              rmw_subscription_allocation_t* allocation) {
+  if (subscriptions.find(subscription)) return RMW_RET_UNSUPPORTED;
+  return BASE(rmw_take_dynamic_message)(subscription, message, taken, allocation);
+}
+
+RMW_PUBLIC rmw_ret_t rmw_take_dynamic_message_with_info(const rmw_subscription_t* subscription,
+                                                        rosidl_dynamic_typesupport_dynamic_data_t* message, bool* taken,
+                                                        rmw_message_info_t* info, rmw_subscription_allocation_t* allocation) {
+  if (subscriptions.find(subscription)) return RMW_RET_UNSUPPORTED;
+  return BASE(rmw_take_dynamic_message_with_info)(subscription, message, taken, info, allocation);
+}
+#endif
 
 RMW_PUBLIC rmw_ret_t rmw_subscription_set_on_new_message_callback(rmw_subscription_t* subscription,
                                                                   rmw_event_callback_t callback, const void* user_data) {

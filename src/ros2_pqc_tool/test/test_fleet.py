@@ -124,11 +124,54 @@ def two(start, tmp_path):
     return station, robot
 
 
+HOOK = '. "$(ros2 pkg prefix ros2_pqc_tool)/share/ros2_pqc_tool/environment/secure_default.sh"; '
+
+
+def shell(command, **env):
+    """What a new shell gets, and what it is told."""
+    done = subprocess.run(['bash', '-c', HOOK + command], env={**BASE, **env}, capture_output=True, text=True, timeout=30, check=True)
+    return done.stdout.split(), done.stderr
+
+
+@pytest.mark.skipif(any(map(os.path.exists, ('/etc/ros2_pqc', '/var/lib/ros2_pqc/protected'))), reason='this host is set up')
+def test_host_that_was_never_set_up_is_left_alone():
+    """The package alone changes nothing, but says so."""
+    out, told = shell('env | grep -E "^(ROS_|RMW_|FAST)" | sort')
+    assert out == sorted(f'{k}={v}' for k, v in BASE.items() if re.match('ROS_|RMW_|FAST', k))
+    assert 'NOT protected' in told
+    assert shell('true', ROS_SECURITY_ENABLE='false')[1] == ''  # somebody decided it
+
+
+def test_protected_host_stays_protected(two):
+    robot = two[1]
+    enabled = 'echo "$ROS_SECURITY_ENABLE $ROS_SECURITY_STRATEGY $ROS_SECURITY_KEYSTORE"'
+    wanted = ['true', 'Enforce', str(robot / 'current/keystore')]
+    assert shell(enabled, ROS2_PQC_DIR=str(robot)) == (wanted, '')
+    assert shell(enabled, ROS2_PQC_DIR=str(robot), ROS_SECURITY_ENABLE='') == (wanted, '')  # empty is no decision
+    assert 'PLAIN TEXT' in shell('true', ROS2_PQC_DIR=str(robot), ROS_SECURITY_ENABLE='false')[1]
+    (robot / 'current').rename(robot / 'lost')
+    out, told = shell(enabled, ROS2_PQC_DIR=str(robot))
+    assert out == wanted and 'must be protected' in told
+
+
+def test_leave(two):
+    station, robot = two
+    assert 'nothing was changed' in fleet(robot, 'leave', ok=False)
+    assert (robot / 'current/env').exists()
+    text = fleet(robot, 'leave', '--yes')
+    assert 'PLAIN TEXT' in text and 'pqc_fleet revoke robot_1' in text
+    assert not robot.exists()
+    kept, = robot.parent.glob('robot.left-*')
+    kept.rename(robot)
+    assert 'authority' in fleet(station, 'leave', ok=False)
+    assert fleet(robot, 'network', 'off')  # usable again
+
+
 def test_not_set_up_means_no_node(start, tmp_path):
-    hook = 'unset ROS_SECURITY_ENABLE; . "$(ros2 pkg prefix ros2_pqc_tool)/share/ros2_pqc_tool/environment/secure_default.sh"; exec "$@"'
+    """Where protection is demanded, here by ROS2_PQC_DIR."""
     for name in ('rmw_fastrtps_cpp', 'rmw_pqc_cpp'):
         env = {**BASE, 'ROS2_PQC_DIR': str(tmp_path / 'none'), 'RMW_IMPLEMENTATION': name}
-        p = start(['bash', '-c', hook, '-', *node('robot')], env)
+        p = start(['bash', '-c', HOOK + 'exec "$@"', '-', *node('robot')], env)
         assert p.process.wait(20) != 0
         assert 'up' not in p.text().splitlines()
     p = start(node('robot'), {**BASE, 'RMW_IMPLEMENTATION': 'rmw_pqc_cpp'})  # not even the hook

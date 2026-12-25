@@ -13,8 +13,6 @@
 #include <fcntl.h>
 #include <unistd.h>
 
-#include <oqs/oqs.h>
-
 #include "ros2_pqc_fast/channel.hpp"
 
 namespace {
@@ -256,16 +254,16 @@ void write_new(const char* path, const uint8_t* data, size_t len, mode_t mode) {
 PyObject* generate_keys(PyObject*, PyObject* args) {
   const char *private_path, *public_path;
   if (!PyArg_ParseTuple(args, "ss", &private_path, &public_path)) return nullptr;
-  pqcf::Bytes pub(pqcf::kSigPublic), secret(pqcf::kSigSecret);
+  pqcf::SigningKey key;
   PyObject* result = Py_None;
   try {
-    if (OQS_SIG_ml_dsa_44_keypair(pub.data(), secret.data()) != OQS_SUCCESS) throw pqcf::Error("key generation failed");
-    write_new(private_path, secret.data(), secret.size(), 0600);
-    write_new(public_path, pub.data(), pub.size(), 0644);
+    key = pqcf::generate_signing_key();
+    write_new(private_path, key.secret.data(), key.secret.size(), 0600);
+    write_new(public_path, key.public_key.data(), key.public_key.size(), 0644);
   } catch (const std::exception& exc) {
     result = raise(exc);
   }
-  pqcf::wipe(secret.data(), secret.size());
+  pqcf::wipe(key.secret.data(), key.secret.size());
   Py_XINCREF(result);
   return result;
 }
@@ -279,6 +277,32 @@ PyObject* verify_signed(PyObject* args, const char* label) {
   return PyBool_FromLong(pqcf::verify(pqcf::Bytes(key, key + key_len), label,
                                       pqcf::Bytes(message, message + message_len), signature,
                                       static_cast<size_t>(signature_len)));
+}
+
+PyObject* sign_message(PyObject*, PyObject* args) {
+  const uint8_t *key, *message;
+  Py_ssize_t key_len, message_len;
+  if (!PyArg_ParseTuple(args, "y#y#", &key, &key_len, &message, &message_len)) return nullptr;
+  pqcf::Bytes secret(key, key + key_len);
+  PyObject* result = nullptr;
+  try {
+    const auto sig = pqcf::sign_raw(secret, pqcf::Bytes(message, message + message_len));
+    result = PyBytes_FromStringAndSize(reinterpret_cast<const char*>(sig.data()), static_cast<Py_ssize_t>(sig.size()));
+  } catch (const std::exception& exc) {
+    raise(exc);
+  }
+  pqcf::wipe(secret.data(), secret.size());
+  return result;
+}
+
+PyObject* verify_message(PyObject*, PyObject* args) {
+  const uint8_t *key, *message, *signature;
+  Py_ssize_t key_len, message_len, signature_len;
+  if (!PyArg_ParseTuple(args, "y#y#y#", &key, &key_len, &message, &message_len, &signature, &signature_len)) {
+    return nullptr;
+  }
+  return PyBool_FromLong(pqcf::verify_raw(pqcf::Bytes(key, key + key_len), pqcf::Bytes(message, message + message_len),
+                                          signature, static_cast<size_t>(signature_len)));
 }
 
 PyObject* verify_audit(PyObject*, PyObject* args) { return verify_signed(args, "ros2-pqc-fast audit"); }
@@ -299,6 +323,10 @@ PyMethodDef receiver_methods[] = {
     {"close", close_channel<pqcf::Receiver>, METH_NOARGS, "close()"},
     {}};
 PyMethodDef functions[] = {{"generate_keys", generate_keys, METH_VARARGS, "generate_keys(private_path, public_path)"},
+                           {"sign_message", sign_message, METH_VARARGS,
+                            "sign_message(private_key, message) -> bytes. ML-DSA-44. Put the purpose into the message."},
+                           {"verify_message", verify_message, METH_VARARGS,
+                            "verify_message(public_key, message, signature) -> bool"},
                            {"verify_audit", verify_audit, METH_VARARGS, "verify_audit(public_key, message, signature)"},
                            {"verify_one_time_keys", verify_one_time_keys, METH_VARARGS,
                             "verify_one_time_keys(public_key, message, signature)"},

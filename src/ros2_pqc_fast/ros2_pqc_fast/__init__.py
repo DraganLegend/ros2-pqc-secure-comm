@@ -8,9 +8,10 @@ from typing import Tuple
 
 from geometry_msgs.msg import Twist
 
-from ros2_pqc_fast._native import Receiver, Sender, generate_keys, verify_audit
+from ros2_pqc_fast._native import Receiver, Sender, generate_keys, sign_message, verify_audit, verify_message
 
-__all__ = ['Receiver', 'Sender', 'generate_keys', 'verify_audit', 'encode_twist', 'decode_twist', 'TWIST']
+__all__ = ['Receiver', 'Sender', 'generate_keys', 'sign_message', 'verify_message', 'verify_audit',
+           'encode_twist', 'decode_twist', 'TWIST']
 
 TWIST = 'geometry_msgs/msg/Twist'
 _TWIST = struct.Struct('<6d')

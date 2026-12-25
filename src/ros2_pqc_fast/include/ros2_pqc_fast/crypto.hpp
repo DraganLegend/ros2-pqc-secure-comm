@@ -76,6 +76,13 @@ Encapsulated encapsulate(const uint8_t* peer_x, const uint8_t* kem_public);
 constexpr size_t kSigPublic = 1312;   // ML-DSA-44, FIPS 204
 constexpr size_t kSigSecret = 2560;
 constexpr size_t kSignature = 2420;
+struct SigningKey {
+  Bytes public_key, secret;
+};
+SigningKey generate_signing_key();
+// The message as it is. The caller must make sure that a message for one purpose cannot be taken for another.
+Bytes sign_raw(const Bytes& secret, const Bytes& message);
+bool verify_raw(const Bytes& public_key, const Bytes& message, const uint8_t* sig, size_t len);
 Bytes sign(const Bytes& secret, const std::string& label, const Bytes& message);
 bool verify(const Bytes& public_key, const std::string& label, const Bytes& message, const uint8_t* sig, size_t len);
 

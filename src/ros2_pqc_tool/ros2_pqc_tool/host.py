@@ -21,7 +21,9 @@ from ros2_pqc_fast.setup_cli import key_id_of
 from .authority import make_csr
 from .common import Files, Problem, check_member, private_pem, seal, signer_id, unpack, unseal
 
+STANDARD = Path('/etc/ros2_pqc')
 PROFILE = Path('/etc/profile.d/ros2_pqc.sh')
+MARK = Path('/var/lib/ros2_pqc/protected')  # kept apart from STANDARD, so that losing that directory is noticed
 NETWORKS = ('auto', 'off', 'vpn', 'classical')
 
 
@@ -45,6 +47,12 @@ def is_vpn(interface: str) -> bool:
         return (base / 'tun_flags').exists() or 'DEVTYPE=wireguard' in (base / 'uevent').read_text()
     except OSError:
         return False
+
+
+def require():
+    """From now on nodes do not start here without protection, even if the configuration is missing."""
+    MARK.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    Files.write(MARK, 'ROS 2 nodes on this host must be protected. Remove with "pqc_fleet leave".\n')
 
 
 class Host:
@@ -173,14 +181,18 @@ class Host:
         env = {'ROS_SECURITY_ENABLE': 'true', 'ROS_SECURITY_STRATEGY': 'Enforce',
                'ROS_SECURITY_KEYSTORE': self.current() / 'keystore', 'ROS_SECURITY_ENCLAVE_OVERRIDE': f'/{name}',
                'ROS_DOMAIN_ID': bundle['domain'], 'RMW_IMPLEMENTATION': 'rmw_pqc_cpp' if commands_used else 'rmw_fastrtps_cpp',
-               'ROS2_PQC_CONFIG': self.current() / 'fast.yaml', 'ROS_LOCALHOST_ONLY': 1 if network == 'off' else 0,
-               'FASTRTPS_DEFAULT_PROFILES_FILE': self.current() / 'dds.xml'}  # holds if a setup file resets ROS_LOCALHOST_ONLY
+               'ROS2_PQC_CONFIG': self.current() / 'fast.yaml', **reach(network == 'off'),
+               # Holds if a setup file resets the variables above. Fast DDS 3 (Lyrical) reads the second name.
+               'FASTRTPS_DEFAULT_PROFILES_FILE': self.current() / 'dds.xml',
+               'FASTDDS_DEFAULT_PROFILES_FILE': self.current() / 'dds.xml'}
         peers = [m['address'] for n, m in members.items() if n != name and m['address']]
         Files.write(target / 'dds.xml', dds_profile([] if network == 'off' else [self.info['address']],
                                                     [] if network == 'off' else peers))
         Files.write(target / 'env', ''.join(f'export {k}="{v}"\n' for k, v in env.items()))
         self._command_channel(target, bundle, number, network)
 
+        if self.root == STANDARD:
+            require()
         # Everything changes at once. Running nodes read trust_store.yaml through this link.
         link = self.root / f'.current-{os.getpid()}'
         os.symlink(Path('versions') / str(generation), link)
@@ -225,9 +237,27 @@ class Host:
 
     def profile(self) -> str:
         """Make login shells use the protection. Only for the standard location."""
-        if os.geteuid() == 0 and self.root == Path('/etc/ros2_pqc') and PROFILE.parent.is_dir():
+        if os.geteuid() == 0 and self.root == STANDARD and PROFILE.parent.is_dir():
             Files.write(PROFILE, f'[ -r {self.current()}/env ] && . {self.current()}/env\n')
         return f'. {self.current()}/env'
+
+
+def leave(root: Path):
+    """Give up the protection. Returns the new place of the configuration, which is kept, or None if there was none."""
+    kept = None
+    if root.exists():
+        kept = root.with_name(f'{root.name}.left-{datetime.datetime.now(datetime.timezone.utc):%Y%m%dT%H%M%SZ}')
+        root.rename(kept)
+    if root == STANDARD:
+        PROFILE.unlink(missing_ok=True)
+        MARK.unlink(missing_ok=True)  # last: nodes refuse to start until here
+    return kept
+
+
+def reach(local: bool) -> dict:
+    """How far discovery goes. Humble knows only the first variable; later distributions warn if it is 1."""
+    humble = os.environ.get('ROS_DISTRO', 'humble') == 'humble'
+    return {'ROS_LOCALHOST_ONLY': int(local and humble), 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST' if local else 'SUBNET'}
 
 
 def dds_profile(addresses, peers) -> str:

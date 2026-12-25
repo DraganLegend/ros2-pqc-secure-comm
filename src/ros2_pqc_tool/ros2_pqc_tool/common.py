@@ -1,22 +1,17 @@
 """Files, fingerprints and the hybrid signature of the fleet authority."""
 import base64
-import contextlib
 import hashlib
-import io
 import json
 import os
 import re
 import tempfile
-import warnings
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
 
-with warnings.catch_warnings(), contextlib.redirect_stdout(io.StringIO()):  # liboqs-python reports its version
-    warnings.simplefilter('ignore')
-    from ros2_pqc_crypto.oqs_backend import OqsMlDsa44Backend
+from ros2_pqc_fast import sign_message, verify_message
 
 NAME = re.compile(r'[a-z][a-z0-9_]{0,62}')
 TOPIC = re.compile(r'(/[A-Za-z_][A-Za-z0-9_]*)+')
@@ -79,7 +74,7 @@ def seal(kind: str, content: dict, ml_dsa: tuple, ed25519: Ed25519PrivateKey) ->
     secret, public = ml_dsa
     return json.dumps({'kind': kind, 'algorithm': ALGORITHM, 'body': body,
                        'public_keys': [pack(public), pack(raw_public(ed25519.public_key()))],
-                       'signatures': [pack(OqsMlDsa44Backend().sign(secret, message)), pack(ed25519.sign(message))]})
+                       'signatures': [pack(sign_message(secret, message)), pack(ed25519.sign(message))]})
 
 
 def unseal(kind: str, blob: str):
@@ -94,7 +89,7 @@ def unseal(kind: str, blob: str):
         message = f'{ALGORITHM}\0{kind}\0{body}'.encode()
         ml_dsa, ed25519 = map(unpack, outer['public_keys'])
         first, second = map(unpack, outer['signatures'])
-        if not OqsMlDsa44Backend().verify(ml_dsa, message, first):
+        if not verify_message(ml_dsa, message, first):
             raise ValueError('wrong ML-DSA signature')
         Ed25519PublicKey.from_public_bytes(ed25519).verify(second, message)
         return json.loads(body), (ml_dsa, ed25519)

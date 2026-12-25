@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 from .common import Problem
+from .host import reach
 
 SECURITY = ('ROS_SECURITY_ENABLE', 'ROS_SECURITY_STRATEGY', 'ROS_SECURITY_KEYSTORE')
 LISTENER = '''
@@ -52,11 +53,11 @@ def unprotected(environment: dict) -> str:
 
 def listen_in_plain_text(environment: dict) -> list:
     """Names of the nodes that an outsider without any key can see, from this host and from the network."""
-    skip = (*SECURITY, 'ROS_SECURITY_ENCLAVE_OVERRIDE', 'FASTRTPS_DEFAULT_PROFILES_FILE')
+    skip = (*SECURITY, 'ROS_SECURITY_ENCLAVE_OVERRIDE', 'FASTRTPS_DEFAULT_PROFILES_FILE', 'FASTDDS_DEFAULT_PROFILES_FILE')
     plain = {k: v for k, v in environment.items() if k not in skip}
     running = [subprocess.Popen([sys.executable, '-c', LISTENER], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                env={**plain, 'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp', 'ROS_LOCALHOST_ONLY': local})
-               for local in '01']
+                                env={**plain, 'RMW_IMPLEMENTATION': 'rmw_fastrtps_cpp', **{k: str(v) for k, v in reach(local).items()}})
+               for local in (False, True)]
     names = set()
     for process in running:
         out, error = process.communicate(timeout=30)
@@ -67,7 +68,7 @@ def listen_in_plain_text(environment: dict) -> list:
 
 
 def run(host, say=print) -> int:
-    """Returns the number of problems."""
+    """Returns the number of problems. host is None if this host is not set up."""
     problems = 0
 
     def bad(text, fix):
@@ -75,8 +76,10 @@ def run(host, say=print) -> int:
         problems += 1
         say(f'NOT PROTECTED  {text}\n               fix: {fix}')
 
-    environment = host.environment()
-    source = f'. {host.current()}/env'
+    environment = host.environment() if host else {}
+    source = f'. {host.current()}/env' if host else ''
+    if not host:
+        bad('this host is not set up', 'pqc_fleet secure for a new fleet, or pqc_fleet join for an existing one; then restart the nodes')
     for pid, command, env in ros_processes():
         if env is None:
             if 'ros' in command:
@@ -87,17 +90,19 @@ def run(host, say=print) -> int:
         if reason:
             daemon = 'ros2cli.daemon' in command
             bad(f'process {pid} ({command[:70]}): {reason}', 'ros2 daemon stop' if daemon else
-                f'stop it, run "{source}" in its shell or service, and start it again')
-        elif env.get('ROS_SECURITY_KEYSTORE') != environment['ROS_SECURITY_KEYSTORE']:
+                f'stop it, run "{source}" in its shell or service, and start it again' if host else 'as above')
+        elif host and env.get('ROS_SECURITY_KEYSTORE') != environment['ROS_SECURITY_KEYSTORE']:
             say(f'OTHER FLEET    process {pid} ({command[:70]}) uses keystore {env.get("ROS_SECURITY_KEYSTORE")}')
         else:
             say(f'ok             process {pid} ({command[:70]})')
 
     reason = unprotected(dict(os.environ))
-    if reason:
+    if reason and host:
         bad(f'this shell: {reason}', source)
     for name in listen_in_plain_text({**os.environ, **environment}):
         bad(f'node {name} is visible without any key', 'find its host and set it up with "pqc_fleet join"')
+    if not host:
+        return problems
 
     end = host.certificate_end()
     left = (end - datetime.datetime.utcnow()).days

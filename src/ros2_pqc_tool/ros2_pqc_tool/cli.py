@@ -18,10 +18,9 @@ from pathlib import Path
 from . import check, pairing
 from .authority import Authority
 from .common import Files, Problem
-from .host import NETWORKS, Host
-
-
-STANDARD = Path('/etc/ros2_pqc')
+from .host import MARK, NETWORKS, STANDARD, Host
+from .host import leave as give_up
+from .host import require as must_be_protected
 
 
 def authority_of(args) -> Authority:
@@ -36,7 +35,7 @@ def finish(host: Host, args):
               '  pqc_fleet network vpn --address <VPN address of this host>\n'
               'or accept DDS Security alone, which is not post-quantum:\n'
               '  pqc_fleet network classical --address <address of this host>')
-    print(f'New login shells are protected. In this shell, and in services, run first:\n  {line}\n'
+    print(f'Shells and services that load ROS 2 from now on are protected. For this shell, run:\n  {line}\n'
           'Restart nodes that are already running, then run "pqc_fleet check".')
 
 
@@ -116,6 +115,36 @@ def revoke(args):
           '  DDS refuses it once the nodes of a host are restarted. Hosts can be restarted one after the other.')
 
 
+def require(args):
+    if args.dir != STANDARD:
+        raise Problem(f'this applies to {STANDARD} only. For another directory, setting ROS2_PQC_DIR has the same effect.')
+    must_be_protected()
+    print('ROS 2 nodes do not start on this host until it is set up with "pqc_fleet secure" or "pqc_fleet join".')
+
+
+def leave(args):
+    known = (args.dir / 'host.json').exists()
+    if not known and not (args.dir == STANDARD and MARK.exists()):
+        raise Problem('this host is not set up')
+    warnings = ['ROS 2 nodes started on this host from now on talk in PLAIN TEXT.']
+    if known:
+        name = Host(args.dir).info['name']
+        if (args.dir / 'authority').exists():
+            warnings.append('This host holds the authority of the fleet: without it no host can join, renew its keys or be revoked.')
+        else:
+            warnings.append(f'The keys of this host stay valid until "pqc_fleet revoke {name}" is run where the authority is.')
+    if not args.yes:
+        raise Problem('nothing was changed. This would happen:\n  ' + '\n  '.join(warnings) + '\nTo go on, add --yes.')
+    try:
+        kept = give_up(args.dir)
+    except OSError as exc:
+        raise Problem(f'cannot rename {args.dir}: {exc.strerror}. Nothing was changed.') from None
+    print('\n'.join(warnings))
+    if kept:
+        print(f'The configuration and the private keys are kept in {kept}. To undo this: mv {kept} {args.dir}')
+    print('Shells that are open now keep their settings; use new ones. Restart running nodes.')
+
+
 def network(args):
     host = Host(args.dir)
     host.info['network'] = args.mode
@@ -143,7 +172,7 @@ def as_root(args):
 
 
 def check_command(args):
-    sys.exit(1 if check.run(Host(args.dir)) else 0)
+    sys.exit(1 if check.run(Host(args.dir) if (args.dir / 'current').exists() else None) else 0)
 
 
 def main():
@@ -190,6 +219,10 @@ def main():
     p = verbs.add_parser('revoke', help='remove a host from the fleet')
     p.add_argument('name')
     p.set_defaults(run=revoke)
+    verbs.add_parser('require', help='refuse to start nodes until this host is set up, for example in an image').set_defaults(run=require)
+    p = verbs.add_parser('leave', help='give up the protection of this host')
+    p.add_argument('--yes', action='store_true', help='really do it')
+    p.set_defaults(run=leave)
     verbs.add_parser('serve', help='answer "update" and "renew" of other hosts').set_defaults(run=serve)
     for name in ('invite', 'join', 'serve'):
         verbs.choices[name].add_argument('--port', type=int, default=pairing.PORT)

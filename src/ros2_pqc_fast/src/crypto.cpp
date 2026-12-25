@@ -151,21 +151,33 @@ Encapsulated encapsulate(const uint8_t* peer_x, const uint8_t* kem_public) {
   return out;
 }
 
-Bytes sign(const Bytes& secret, const std::string& label, const Bytes& message) {
+SigningKey generate_signing_key() {
+  SigningKey out{Bytes(kSigPublic), Bytes(kSigSecret)};
+  check(OQS_SIG_ml_dsa_44_keypair(out.public_key.data(), out.secret.data()) == OQS_SUCCESS, "ml-dsa keygen");
+  return out;
+}
+
+Bytes sign_raw(const Bytes& secret, const Bytes& message) {
   if (secret.size() != kSigSecret) throw Error("ML-DSA-44 private key has the wrong length");
-  const Bytes input = labelled(label, message);
   Bytes sig(kSignature);
   size_t len = 0;
-  check(OQS_SIG_ml_dsa_44_sign(sig.data(), &len, input.data(), input.size(), secret.data()) == OQS_SUCCESS &&
+  check(OQS_SIG_ml_dsa_44_sign(sig.data(), &len, message.data(), message.size(), secret.data()) == OQS_SUCCESS &&
             len == kSignature,
         "ml-dsa sign");
   return sig;
 }
 
-bool verify(const Bytes& public_key, const std::string& label, const Bytes& message, const uint8_t* sig, size_t len) {
+bool verify_raw(const Bytes& public_key, const Bytes& message, const uint8_t* sig, size_t len) {
   if (public_key.size() != kSigPublic || len != kSignature) return false;
-  const Bytes input = labelled(label, message);
-  return OQS_SIG_ml_dsa_44_verify(input.data(), input.size(), sig, len, public_key.data()) == OQS_SUCCESS;
+  return OQS_SIG_ml_dsa_44_verify(message.data(), message.size(), sig, len, public_key.data()) == OQS_SUCCESS;
+}
+
+Bytes sign(const Bytes& secret, const std::string& label, const Bytes& message) {
+  return sign_raw(secret, labelled(label, message));
+}
+
+bool verify(const Bytes& public_key, const std::string& label, const Bytes& message, const uint8_t* sig, size_t len) {
+  return verify_raw(public_key, labelled(label, message), sig, len);
 }
 
 }  // namespace pqcf

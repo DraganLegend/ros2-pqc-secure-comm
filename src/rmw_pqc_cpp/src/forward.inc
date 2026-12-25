@@ -71,3 +71,15 @@ X(rmw_ret_t, rmw_take_loaned_message_with_info, (const rmw_subscription_t * subs
 X(rmw_ret_t, rmw_take_request, (const rmw_service_t * service, rmw_service_info_t * request_header, void * ros_request, bool * taken), (service, request_header, ros_request, taken))
 X(rmw_ret_t, rmw_take_response, (const rmw_client_t * client, rmw_service_info_t * request_header, void * ros_response, bool * taken), (client, request_header, ros_response, taken))
 X(rmw_ret_t, rmw_trigger_guard_condition, (const rmw_guard_condition_t * guard_condition), (guard_condition))
+
+#ifdef AFTER_HUMBLE
+X(rmw_ret_t, rmw_count_clients, (const rmw_node_t * node, const char * service_name, size_t * count), (node, service_name, count))
+X(rmw_ret_t, rmw_count_services, (const rmw_node_t * node, const char * service_name, size_t * count), (node, service_name, count))
+X(bool, rmw_event_type_is_supported, (rmw_event_type_t rmw_event_type), (rmw_event_type))
+X(rmw_ret_t, rmw_get_gid_for_client, (const rmw_client_t * client, rmw_gid_t * gid), (client, gid))
+X(rmw_ret_t, rmw_serialization_support_init, (const char * serialization_lib_name, rcutils_allocator_t * allocator, rosidl_dynamic_typesupport_serialization_support_t * serialization_support), (serialization_lib_name, allocator, serialization_support))
+#endif
+#ifdef AFTER_JAZZY
+X(rmw_ret_t, rmw_get_clients_info_by_service, (const rmw_node_t * node, rcutils_allocator_t * allocator, const char * service_name, bool no_mangle, rmw_service_endpoint_info_array_t * clients_info), (node, allocator, service_name, no_mangle, clients_info))
+X(rmw_ret_t, rmw_get_servers_info_by_service, (const rmw_node_t * node, rcutils_allocator_t * allocator, const char * service_name, bool no_mangle, rmw_service_endpoint_info_array_t * servers_info), (node, allocator, service_name, no_mangle, servers_info))
+#endif
