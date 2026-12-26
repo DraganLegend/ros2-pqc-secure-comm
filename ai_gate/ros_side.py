@@ -1,5 +1,5 @@
 """ROS side of ai-gate. Each verb runs in its own process, under one identity (see ros_run), and prints one line of JSON."""
-import json, math, os, signal, sys, threading, time
+import contextlib, json, math, os, signal, socket, sys, threading, time
 from collections import deque
 
 import rclpy
@@ -114,9 +114,29 @@ def entrance(server, *args):
         recent.append(now)
         on_message(self, message)
     RosbridgeWebSocket.on_message = limited
+    if core := os.environ.get('AI_GATE_CORE'):
+        say_here(core)
     sys.argv = [server, *args]
     runpy.run_path(server, run_name='__main__')
     sys.exit()
+
+
+def say_here(path):
+    """Tells the navigation core twice a second that the loop that serves the clients runs. When that ends, the AI cannot say stop any more."""
+    from tornado.httpserver import HTTPServer
+    from tornado.ioloop import PeriodicCallback
+    add_sockets, s = HTTPServer.add_sockets, socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    s.setblocking(False)
+
+    def here():
+        with contextlib.suppress(OSError):  # the core is not there, or does not read
+            s.sendto(b'here', path)
+
+    def and_say_here(self, sockets):
+        add_sockets(self, sockets)
+        self.here = PeriodicCallback(here, 500)
+        self.here.start()
+    HTTPServer.add_sockets = and_say_here
 
 
 def base_test(cmd_vel, teleop, base_cmd_vel, stamped, odom, speed, max_stop, limiter):

@@ -1,0 +1,11 @@
+[Unit]
+Description=ai-gate: restart the navigation
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+# UNIT=... of the navigation, without the localisation. Written by root only.
+EnvironmentFile=/etc/ai-gate/navigation.env
+ExecStart=/usr/bin/python3 -I /opt/ai-gate/restart_navigation.py ${UNIT}
+RuntimeDirectory=ai-gate-restart
+RuntimeDirectoryPreserve=yes

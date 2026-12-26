@@ -1,0 +1,39 @@
+# The navigation core. It runs always in the mode "navigate": without it the robot's own navigation does not move the base either.
+[Unit]
+Description=ai-gate: named places for the AI, watched all the way
+Requires=ai-gate-core.socket
+After=network.target ai-gate-core.socket
+StartLimitIntervalSec=0
+
+[Service]
+User=aigate-core
+WorkingDirectory=/
+ExecStart=/opt/ai-gate/ros_run core python3 /opt/ai-gate/nav_core.py /etc/ai-gate/core.json
+Restart=always
+RestartSec=0.1
+TimeoutStopSec=5
+# For the start. The program itself then asks for 5 s.
+WatchdogSec=60
+WatchdogSignal=SIGKILL
+NotifyAccess=main
+OOMScoreAdjust=-900
+# Its files: which goals may still be active, and where the robot was. If they are deleted, a person has to confirm the position again.
+StateDirectory=ai-gate-core
+StateDirectoryMode=0700
+RuntimeDirectory=ai-gate-core
+RuntimeDirectoryPreserve=restart
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+UMask=0077
+Environment=AI_GATE_LOG_DIR=/tmp/ros
+
+[Install]
+WantedBy=multi-user.target

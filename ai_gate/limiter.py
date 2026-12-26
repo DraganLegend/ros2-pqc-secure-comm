@@ -6,8 +6,8 @@ Only motion that the AI causes is limited. When a person takes over, the AI stay
 One thread and one loop. It polls, so that nothing that arrives can keep it from sending. Times are CLOCK_MONOTONIC at the moment
 of reading; the time stamps in messages may come from another clock and are ignored.
 
-The class Limiter holds the rules and knows neither ROS nor sockets. "navigate" is the mode for a later navigation core: the AI then
-sends no speeds; the core says over a socket whether the robot's own navigation follows a goal of the AI. "ai-gate" does not install it yet.
+The class Limiter holds the rules and knows neither ROS nor sockets. "navigate" is the mode for the navigation core (nav_core.py): the AI
+then sends no speeds; the core says over a socket whether the robot's own navigation follows a goal of the AI. "ai-gate" does not install it yet.
 """
 import json, math, os, signal, socket, stat, struct, sys, time
 from pathlib import Path
@@ -20,6 +20,7 @@ LEASE_S = 0.50    # how long a word of the core counts, from the moment when the
 DEAF_S = 3.0      # so long may a thread of the DDS library not move although a message waits for it ...
 CLOCK_S = 10.0    # ... and its thread with the clock in any case. After that the library counts as hanging
 SWITCH_S = 5.0    # after so long with somebody else's goal, the speeds are no longer left over from the goal of the AI
+AFTER_S = 0.5     # so long after the end of somebody else's goal its speeds still count, because the robot slows down
 X, Y, TURN = 0, 1, 5  # linear.x, linear.y, angular.z in a speed of six numbers
 ZERO = (0.0,) * 6
 
@@ -29,7 +30,7 @@ class Lease(NamedTuple):
     made: float          # when the core decided it, not when it arrived
     valid: bool          # False = stop now
     clear: bool          # no goal of the AI is active, and none can still become active
-    other: bool = False  # somebody else's goal is active
+    other: bool = False  # somebody else's goal is active: the only thing that lets speeds pass that are not the AI's
 
 
 class Input(NamedTuple):
@@ -44,14 +45,18 @@ def finite(values):
 
 class Limiter:
     """`took`: the AI is blocked. True at the start, because nobody knows whether a person had the robot before the last crash.
-    `free`: the speeds of the robot's own navigation do not come from a goal of the AI any more (only in the mode "navigate")."""
+    Only in the mode "navigate": `ended`: the speeds that the last goal of the AI left behind have ended. `free`: the speeds of the
+    robot's own navigation that come now are somebody else's."""
 
     def __init__(self, limits, navigate=False, idle_zeros=False, veto=False):
         self.limits, self.navigate, self.idle_zeros, self.veto = dict(zip((X, Y, TURN), limits)), navigate, idle_zeros, veto
         self.took, self.why = True, 'the limiter has started; it does not know who had control before'
         self.person = self.auto = self.agent = self.way = None  # the latest input of each kind
-        self.lease, self.free, self.moved, self.other = None, False, None, None
+        self.lease, self.free, self.ended = None, False, False
+        self.moved = self.stray = None  # when a speed that was left over came last; since when such speeds come without a pause
+        self.other = self.theirs = None  # since when somebody else's goal is active; when it last was
         self.cycle, self.settled, self.longest, self.gaps, self.blocks = None, None, 0.0, 0, 0
+        self.speed, self.metres, self.radians = ZERO, 0.0, 0.0  # what the base got last, and how far all of it moves a base that obeys
 
     # ---- what comes in
 
@@ -76,8 +81,14 @@ class Limiter:
     def on_autonomy(self, now, speed, frame=''):
         """The robot's own navigation. Whose goal it follows, only the core knows."""
         self.release(now)
+        if not any(speed) or not (self.auto and now - self.auto.at <= INPUT_S):
+            self.stray = None
         if not self.free and any(speed):
-            self.moved = now
+            self.stray = now if self.stray is None else self.stray
+            if now - self.stray > INPUT_S:  # not just the first speeds of a person's goal that the core has not reported yet
+                self.ended = False
+            if not self.ended:
+                self.moved = now
         self.auto = Input(now, speed, frame)
 
     def on_agent(self, now, speed, frame=''):
@@ -90,20 +101,25 @@ class Limiter:
     def on_lease(self, now, lease, from_core):
         if from_core and lease.made <= now and (not self.lease or lease.made >= self.lease.made):
             if not lease.clear:
-                self.free, self.moved = False, now
+                self.free, self.ended, self.moved = False, False, now
             self.other = (now if self.other is None else self.other) if lease.other else None
+            self.theirs = now if lease.other else self.theirs
             self.lease = lease
 
     def on_core_gone(self):
         """The next core has to say everything again."""
-        self.lease, self.other, self.free, self.moved = None, None, False, None
+        self.lease, self.other, self.theirs, self.free, self.ended, self.moved = None, None, None, False, False, None
 
     def release(self, now):
-        """The end of the AI's goal is not the end of its speeds: Nav2 slows down first, and after a crash its controller goes on for
-        seconds. So they count as the person's only after INPUT_S of zeros or silence, or SWITCH_S of somebody else's goal."""
+        """Speeds count as somebody else's only while the core sees somebody else's goal. What nobody stands behind is a zero, however late
+        it comes: the controller of Nav2 can begin long after the AI's goal has ended. And the end of that goal is not the end of its
+        speeds: Nav2 slows down first, and after a crash its controller goes on. So these must have ended before, by INPUT_S of zeros or
+        silence, or somebody else's goal must have been active for SWITCH_S."""
         self.moved = now if self.moved is None else self.moved
+        theirs = self.theirs is not None and now - self.theirs <= AFTER_S
         if self.fresh(now) and self.lease.clear:
-            self.free = self.free or now - self.moved > INPUT_S or self.other is not None and now - self.other > SWITCH_S
+            self.ended = self.ended or now - self.moved > INPUT_S or self.other is not None and now - self.other > SWITCH_S
+            self.free = self.ended and theirs
 
     def fresh(self, now):
         return bool(self.lease and self.lease.valid and now - self.lease.made <= LEASE_S)
@@ -136,6 +152,14 @@ class Limiter:
 
     def output(self, now):
         """Once per PERIOD, also without any input: (speed, frame) for the base."""
+        since = min(now - self.cycle, 2 * GAP_S) if self.cycle is not None else 0.0  # the base has its own timeout
+        speed, frame = self.choose(now)
+        self.metres += math.hypot(*self.speed[:2]) * since
+        self.radians += abs(self.speed[TURN]) * since
+        self.speed = speed
+        return speed, frame
+
+    def choose(self, now):
         if self.cycle is not None:
             self.longest = max(self.longest, now - self.cycle)
             if now - self.cycle > GAP_S + 1e-9:
@@ -267,7 +291,8 @@ class Core:
     def write(self):
         if self.connection:
             try:
-                self.connection.send(json.dumps({'at': time.monotonic_ns(), 'took': self.rules.took}).encode())
+                self.connection.send(json.dumps({'at': time.monotonic_ns(), 'took': self.rules.took, 'metres': round(self.rules.metres, 4),
+                                                 'radians': round(self.rules.radians, 4)}).encode())
             except BlockingIOError:
                 pass  # it does not read; it has to notice that itself
             except OSError:
@@ -330,12 +355,12 @@ class Ears:
 # ---------------------------------------------------------------- program
 
 
-def still_here():
+def still_here(text=b'WATCHDOG=1'):
     """To the service manager, which ends this process if it does not hear that for too long."""
     path = os.environ.get('NOTIFY_SOCKET', '')
     with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
         try:
-            s.sendto(b'WATCHDOG=1', socket.MSG_DONTWAIT, path.replace('@', '\0', 1))
+            s.sendto(text, socket.MSG_DONTWAIT, path.replace('@', '\0', 1))
         except OSError:
             pass
 

@@ -1,5 +1,5 @@
-"""The tests of the design (spec.py, test_spec.py, replay.py and nav2/, copied unchanged) against ../../limiter.py in place of the
-Limiter of spec.py. The navigation core is still the one of spec.py, because there is no other yet. Needs no ROS.
+"""The tests of the design (spec.py, test_spec.py, replay.py and nav2/, copied unchanged) against ../../limiter.py and ../../nav_core.py
+in place of the classes of spec.py. Needs no ROS.
 
   python3 -B on_product.py pytest [OPTIONS]      python3 -B on_product.py replay [--limiter]
 """
@@ -8,10 +8,16 @@ import pathlib, runpy, sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[1])]
 import limiter  # noqa: E402
+import nav_core  # noqa: E402
 import spec  # noqa: E402
 
-for name, theirs in (('GAP_S', spec.GAP_S), ('INPUT_S', spec.INPUT_S), ('LEASE_S', spec.LEASE_S), ('SWITCH_S', spec.SWITCH_S), ('PERIOD', spec.LIMITER_S)):
-    assert getattr(limiter, name) == theirs, f'{name} differs from the design'
+for name in ('GAP_S', 'INPUT_S', 'LEASE_S', 'SWITCH_S', 'AFTER_S'):
+    assert getattr(limiter, name) == getattr(spec, name), f'{name} differs from the design'
+assert limiter.PERIOD == spec.LIMITER_S
+for name in ('CORE_S', 'LINK_S', 'SETTLE_S', 'PART_S', 'CANCEL_S', 'KEEP_S', 'READY_S', 'RESTART_S'):
+    assert getattr(nav_core, name) == getattr(spec, name), f'{name} differs from the design'
+for name in ('Core', 'Locator', 'Fix', 'Goal', 'Trust', 'TRUST', 'Limits', 'Lease', 'reaction', 'finite'):
+    setattr(spec, name, getattr(nav_core, name))
 
 
 class Two(limiter.Limiter):
