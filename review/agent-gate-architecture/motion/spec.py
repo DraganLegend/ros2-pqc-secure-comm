@@ -18,6 +18,7 @@ LEASE_S = 0.50       # life of a lease
 INPUT_S = 0.30       # life of a speed, a teleop message and a "way is free"; also the pause that separates two goals
 LINK_S = 2.0         # the entrance may be gone this long
 SETTLE_S = 5.0       # an unanswered goal can still start for this long; a new navigation server has this long to report its goals
+PART_S = 2.0         # after the agent's last goal, its parts may still begin for this long: until then nobody else's navigation
 SWITCH_S = 5.0       # after this long with somebody else's goal, the speeds are no longer left over from the agent's; 4.3 measured
 
 
@@ -177,13 +178,15 @@ class Core:
 
     What `seen` holds: server = identity of the navigation server that is there now (the GID of its status publisher), None = none.
     active = ids that this server lists as active, None = it has not sent any status; Nav2 sends none before its first goal.
-    ended = ids that it lists as ended. lost = what Locator says. The other names speak for themselves."""
+    ended = ids that it lists as ended. parts = the active ids of the actions underneath that move the robot (follow_path, spin,
+    backup, ...), None = no status yet. Those go on, or even begin, after the goal above them has ended. lost = what Locator says. The other names speak for themselves."""
 
     def __init__(self, limits, inside, disk):
         self.limits, self.inside, self.disk, self.goal = limits, inside, disk, None
         self.sent, self.first = {}, None        # when each goal was sent, and when this process looked for the first time
         self.server, self.since = None, None    # the navigation server, and since when it is there
         self.accepted, self.over = set(), set()
+        self.parts, self.known, self.latest = set(), set(), None  # parts of our goals; all parts seen; when we last had a goal
 
     def look(self, now, seen):
         self.first = now if self.first is None else self.first
@@ -191,10 +194,17 @@ class Core:
             self.server, self.since = seen['server'], now
         self.accepted |= (seen['active'] or set()) & set(self.disk)
         self.over |= seen['ended'] & set(self.disk)
+        active, parts = seen['active'] or set(), seen['parts'] or set()
+        if self.latest is None or self.goal or not self.settled() or active & set(self.disk):
+            self.latest = now
+        # A new part is ours if it can come from our goal: that one is the last that Nav2 had, and it was there SETTLE_S ago or less.
+        if not active - set(self.disk) and now - self.latest <= SETTLE_S:
+            self.parts |= parts - self.known
+        self.known |= parts
 
     def active(self, now, seen):
         """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S has never had a goal."""
-        if seen['server'] is None or seen['active'] is None and now - self.since <= SETTLE_S:
+        if seen['server'] is None or None in (seen['active'], seen['parts']) and now - self.since <= SETTLE_S:
             return None
         return seen['active'] or set()
 
@@ -205,7 +215,7 @@ class Core:
         goal = Goal(goal_id, now, seen['travelled'], seen['server'])
         if not goal_id.strip('0'):
             return 'this id means "all goals" when it is cancelled'
-        why = 'busy' if self.active(now, seen) or not self.settled() else self.wrong(now, seen, goal)  # the same checks as for a running goal
+        why = 'busy' if self.active(now, seen) or seen['parts'] or not self.settled() else self.wrong(now, seen, goal)  # the same checks as for a running goal
         if not why:
             self.disk.append(goal_id)
             self.goal, self.sent[goal_id] = goal, now
@@ -255,7 +265,7 @@ class Core:
 
     def tick(self, now, seen):
         """Every CORE_S, in the same loop that takes the decisions. Returns (lease, ids to cancel, reason). The ids go to the
-        cancel service one by one, and its answers to answer(): that stops a goal, and it is also the question whether it exists."""
+        cancel service of their action one by one, and its answers to answer(): that stops a goal, and it is also the question whether it exists."""
         self.look(now, seen)
         if self.goal and self.goal.id in self.over:
             self.goal = None
@@ -264,7 +274,9 @@ class Core:
             self.goal = None  # it stays on disk, so it is refused until the navigation stack says that it has ended
         active = self.active(now, seen) or set()
         stray = (active | set(self.disk) - self.over) & set(self.disk) - ({self.goal.id} if self.goal else set())
-        clear = not why and not self.goal and not stray
+        if not self.goal:
+            stray |= (seen['parts'] or set()) & self.parts  # the goal has ended, the robot may still drive
+        clear = not why and not self.goal and not stray and now - self.latest > PART_S
         return Lease(now, clear or bool(self.goal) and not stray, clear, clear and bool(active)), stray, why
 
 

@@ -1,10 +1,12 @@
 """Speeds and goal states that the real Nav2 1.3.14 sent (nav2/, recorded with nav2_loopback_sim, no SROS2) through Core and Limiter
 of spec.py. At the mark a person takes over while the agent's goal drives; in kill.json bt_navigator is killed there instead. Prints
-what still reaches the base. Counter-check: `--v3` uses the rule of the third version. Usage: python3 -B replay.py [--v3]"""
+what still reaches the base. Two protections hold it back: the core waits PART_S, and the limiter waits for the end of the speeds.
+`--limiter` leaves only the second one, `--v3` is the rule of the third version. Usage: python3 -B replay.py [--limiter | --v3]"""
 import json
 import pathlib
 import sys
 
+import spec
 from spec import CORE_S, LIMITER_S, Core, Limiter, Limits, Goal
 
 LIMITS = Limits(v=0.3, w=10.0, brake=0.5, driver=0.5, pose_age=0.5, seconds=300.0, distance=100.0, error=0.4)
@@ -28,15 +30,17 @@ class Third(Limiter):
 def replay(events, mark, phase, limiter, kill):
     """(speeds that passed after the mark plus one lease, time until zero after the mark, was it driving before)"""
     goal = [e[2] for e in events if e[1] == 'accepted' and e[0] < mark][-1]
-    queue = [e for e in events if mark - 1 < e[0] < mark + SECONDS and (e[1] == 'cmd_vel' or e[1] == 'status' and e[2] == 'navigate_to_pose')]
+    queue = [e for e in events if mark - 1 < e[0] < mark + SECONDS and (e[1] == 'cmd_vel' or e[1] == 'status')]
     core, lim = Core(LIMITS, lambda x, y, gap: True, [goal]), limiter(LIMITS.v, LIMITS.w)
     core.goal, core.sent[goal] = Goal(goal, mark - 1, 0.0, 'nav'), mark - 1
-    states, step, t, before, after, lim.took = {goal: 2}, 0, mark - 1 + phase, False, [], False
+    states, paths, step, t, before, after, lim.took = {goal: 2}, {}, 0, mark - 1 + phase, False, [], False
     while t < mark + SECONDS:
         while queue and queue[0][0] <= t:
             e = queue.pop(0)
-            if e[1] == 'status':
+            if e[1] == 'status' and e[2] == 'navigate_to_pose':
                 states = e[3]
+            elif e[1] == 'status' and limiter is not Third:
+                paths = e[3]
             else:
                 lim.on_autonomy(e[0], e[2], e[3])
         if t >= mark and not kill:
@@ -44,7 +48,7 @@ def replay(events, mark, phase, limiter, kill):
         if step % round(CORE_S / LIMITER_S) == 0:
             gone = kill and t >= mark
             look = dict(server=None if gone else 'nav', active=None if gone else {g for g, s in states.items() if s in (1, 2, 3)}, estop=False,
-                        ended={g for g, s in states.items() if s > 3}, lost=None, took=lim.took, link=t, pose_at=t, pose=(0.0, 0.0),
+                        ended={g for g, s in states.items() if s > 3}, lost=None, parts={g for g, s in paths.items() if s in (1, 2, 3)}, took=lim.took, link=t, pose_at=t, pose=(0.0, 0.0),
                         speed=0.0, travelled=0.0)
             lim.on_lease(t, core.tick(t, look)[0], True)
         speed = lim.output(t)
@@ -57,6 +61,8 @@ def replay(events, mark, phase, limiter, kill):
 
 if __name__ == '__main__':
     limiter = Third if '--v3' in sys.argv else Limiter
+    if len(sys.argv) > 1:
+        spec.PART_S = -1.0
     failed = 0
     for name in ('cancel-default', 'cancel-slow', 'kill'):
         events = json.loads((pathlib.Path(__file__).parent / 'nav2' / f'{name}.json').read_text())

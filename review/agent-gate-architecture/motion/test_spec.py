@@ -5,7 +5,7 @@ import random
 import pytest
 
 import spec
-from spec import (CORE_S, ENDED, GAP_S, INPUT_S, LEASE_S, LIMITER_S, REJECTED, SETTLE_S, SWITCH_S, UNKNOWN, ACCEPTED, Core, Fix, Lease,
+from spec import (CORE_S, ENDED, GAP_S, INPUT_S, LEASE_S, LIMITER_S, REJECTED, PART_S, SETTLE_S, SWITCH_S, UNKNOWN, ACCEPTED, Core, Fix, Lease,
                   Limiter, Limits, Locator, Trust, reaction)
 
 LIMITS = Limits(v=0.3, w=1.0, brake=0.5, driver=0.5, pose_age=0.5, seconds=60.0, distance=15.0, error=0.4)
@@ -18,7 +18,7 @@ def inside(x, y, gap):
 
 
 def seen(**change):
-    return {**dict(server='nav', lost=None, estop=False, took=False, active=set(), ended=set(), link=0.0, pose=(5.0, 5.0), pose_at=0.0, speed=0.0, travelled=0.0), **change}
+    return {**dict(server='nav', lost=None, parts=set(), estop=False, took=False, active=set(), ended=set(), link=0.0, pose=(5.0, 5.0), pose_at=0.0, speed=0.0, travelled=0.0), **change}
 
 
 def driving(now=0.0):
@@ -473,7 +473,51 @@ def test_unknown_after_it_was_accepted_means_over():
     core.tick(0.1, seen(active={'g1'}))
     core.tick(0.2, seen(took=True))
     core.answer(0.2, 'g1', UNKNOWN)
-    assert core.tick(0.3, seen())[0].clear
+    assert core.settled() and core.tick(0.2 + PART_S + 0.1, seen())[0].clear
+
+
+def test_part_that_goes_on_after_the_goal():
+    """Seen with the real Nav2: navigate_to_pose has ended, follow_path still drives."""
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    lease, cancel, _ = core.tick(0.1, seen(active={'g1'}, parts={'path1'}, link=0.1, pose_at=0.1))
+    assert lease == Lease(0.1, True, False) and not cancel  # normal
+    after = lambda *parts: seen(ended={'g1'}, parts=set(parts))
+    assert core.tick(0.2, after('path1'))[:2] == (Lease(0.2, False, False), {'path1'}) and core.start(0.2, 'g2', after('path1')) == 'busy'
+    assert core.tick(60.0, after('path1'))[0].valid is False
+    assert core.tick(60.1, after())[0].clear
+
+
+def test_part_that_begins_after_the_goal():
+    """The same when follow_path was asked for before the goal was cancelled, and starts later."""
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(0.1, seen(active={'g1'}))
+    after = lambda *parts: seen(ended={'g1'}, parts=set(parts))
+    assert core.tick(0.2, after())[0] == Lease(0.2, False, False), 'not yet: it would pass as the motion of a person'
+    assert core.tick(3.0, after())[0].clear
+    assert core.tick(4.0, after('path1'))[:2] == (Lease(4.0, False, False), {'path1'})
+
+
+def test_parts_of_a_goal_of_a_person_are_left_alone():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(0.1, seen(active={'g1'}))
+    theirs = seen(ended={'g1'}, active={'operator'}, parts={'path2'})
+    assert core.tick(0.2, theirs)[1] == set() and core.tick(2.3, theirs)[:2] == (Lease(2.3, True, True, True), set())
+    assert core.tick(2.4, {**theirs, 'active': set()})[1] == set(), 'known to be theirs, also when their goal has ended'
+    assert core.tick(5.4, seen(ended={'g1'}, parts={'spin1'}))[:2] == (Lease(5.4, True, True), set()), 'a spin from RViz, long after our goal'
+    assert core.start(5.4, 'g2', seen(ended={'g1'}, parts={'spin1'})) == 'busy'
+
+
+def test_restarted_core_stops_a_part_without_a_goal():
+    core = Core(LIMITS, inside, ['g1'])
+    assert core.tick(0.0, seen(ended={'g1'}, parts={'path1'}))[:2] == (Lease(0.0, False, False), {'path1'})
+
+
+def test_silent_parts_are_waited_for():
+    core = Core(LIMITS, inside, [])
+    assert not core.tick(0.0, seen(parts=None))[0].valid and 'has not said' in core.start(0.1, 'g1', seen(parts=None)) and core.tick(5.1, seen(parts=None))[0].clear
 
 
 def test_no_answer_blocks_for_ever():
@@ -502,14 +546,14 @@ def test_after_a_restart_only_own_goals_are_cancelled():
     core = Core(LIMITS, inside, ['g1'])
     lease, cancel, _ = core.tick(0.0, seen(active={'g1', 'operator'}))
     assert cancel == {'g1'} and not lease.valid
-    lease, cancel, _ = core.tick(0.1, seen(active={'operator'}, ended={'g1'}))
-    assert cancel == set() and lease == Lease(0.1, True, True, True)
+    assert core.tick(0.1, seen(active={'operator'}, ended={'g1'}))[1] == set()
+    assert core.tick(2.2, seen(active={'operator'}, ended={'g1'}))[0] == Lease(2.2, True, True, True)
 
 
 def test_next_goal_after_the_end_of_the_last():
     core = Core(LIMITS, inside, [])
     core.start(0.0, 'g1', seen())
-    assert core.tick(0.1, seen(ended={'g1'}))[0] == Lease(0.1, True, True) and core.start(0.1, 'g2', seen(ended={'g1'})) is None
+    assert not core.tick(0.1, seen(ended={'g1'}))[1] and core.start(0.1, 'g2', seen(ended={'g1'})) is None
 
 
 def test_restarted_core_asks_about_goals_that_it_does_not_know_about():
@@ -518,7 +562,7 @@ def test_restarted_core_asks_about_goals_that_it_does_not_know_about():
     core.answer(100.0, 'g1', UNKNOWN)
     assert not core.tick(104.0, seen())[0].valid  # sent just before the crash?
     core.answer(105.1, 'g1', UNKNOWN)
-    assert core.tick(105.2, seen())[0].clear
+    assert not core.tick(105.2, seen())[1] and core.tick(107.3, seen())[0].clear
 
 
 # ---- is the position good enough: a robot that drives, a localisation that goes wrong
@@ -676,7 +720,7 @@ def drive(seed, late=3.0):
     age, poses, n = rnd.choice([0.0, 0.2, 0.45]), [], 0
     person_until, held, blocked_since = -1.0, (0.0, 0.0), None
     server, server_back, reported, tail = 'nav0', 0.0, False, None
-    questions, pause = [], -1.0
+    questions, pause, part, parts = [], -1.0, None, set()
     worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, stolen=0.0, started=0, person_navigates=0.0, tails=0)
     attended, moving, heard, free_until, follows = 0.0, 0.0, 0.0, -1.0, ''
     t_core = t_lim = 0.0
@@ -728,7 +772,13 @@ def drive(seed, late=3.0):
             tail = (before, t + (rnd.uniform(3.6, 4.3) if not server else rnd.choice([0.0, 0.2, 0.8])))
         if rnd.random() < 0.002:
             pause = t + 0.5  # it looks for a new way
-        drives = tail[0] if tail and t <= tail[1] else active
+        if before and active != before and server and rnd.random() < 0.3:  # its follow_path goes on or begins only now
+            begin = t + rnd.choice([0.0, 0.4, 1.0])
+            part = (before, begin, begin + 4.0, f'part{i}')
+        if part and (t > part[2] or active or not server):
+            part = None  # done, or replaced by the path of the next goal
+        parts = {part[3]} if part and t >= part[1] else set()
+        drives = part[0] if part and t >= part[1] + 0.1 else tail[0] if tail and t <= tail[1] else active
         if i % 5 == 0 and drives and (t > pause or drives != active):  # assumed: left-over speeds have no gap of INPUT_S
             nav = (rnd.choice([0.3, 0.3, 1.5]), rnd.uniform(-0.4, 0.4))
             if lim_up:
@@ -742,7 +792,7 @@ def drive(seed, late=3.0):
         if core_up and t >= t_core:
             t_core = t + CORE_S
             at, px, py = poses[max(0, i - round(age / dt))]
-            look = dict(server=server, lost=None, estop=False, took=lim.took,
+            look = dict(server=server, lost=None, parts=parts, estop=False, took=lim.took,
                         active=({active} if active else set()) if reported and server else None, ended=ended, link=t, pose=(px, py),
                         pose_at=at, speed=v, travelled=travelled)
             if core.goal is None and rnd.random() < 0.1:
@@ -752,13 +802,16 @@ def drive(seed, late=3.0):
                     sent.append((t + rnd.choice([0.02, 0.02, late]), goal))
             lease, cancel, _ = core.tick(t, look)
             for goal in cancel if server else ():
-                if goal != active:
+                if goal.startswith('part'):
+                    part = part and (*part[:2], min(part[2], t + rnd.uniform(0.0, 0.3)), part[3]) if cancel_works else part
+                elif goal != active:
                     questions.append((t + rnd.uniform(0.0, 0.3), core, t, goal, ENDED if goal in ended else UNKNOWN))
                 elif cancel_works and not any(g == goal for _, g in waiting):
                     waiting.append((t + rnd.uniform(0.02, 1.5), goal))
             if lim_up:
                 lim.on_lease(t, lease, True)
-            if lease.valid and core.goal and active in (None, core.goal.id):  # None: left-over speeds, inside the limits of the next goal
+            # Left-over speeds, or a goal of a person that ours is about to replace: inside the limits of our goal.
+            if lease.valid and core.goal and not (active and active != core.goal.id and active.startswith('g')):
                 attended = t
             if lim.took and t > person_until and rnd.random() < 0.2:
                 lim.hand_back(t)
@@ -792,8 +845,8 @@ def drive(seed, late=3.0):
 
 @pytest.mark.parametrize('part', range(4))
 def test_random_failures(part):
-    runs = [drive(seed) for seed in range(part * 100, part * 100 + 100)]
-    assert sum(r['started'] for r in runs) > 60  # the runs did something
+    runs = [drive(seed) for seed in range(part * 150, part * 150 + 150)]
+    assert sum(r['started'] for r in runs) > 100  # the runs did something
     assert max(r['over_speed'] for r in runs) <= 1e-9
     assert max(r['out_of_room'] for r in runs) <= 0.0
     assert max(r['unattended'] for r in runs) <= LEASE_S + 2 * LIMITER_S
