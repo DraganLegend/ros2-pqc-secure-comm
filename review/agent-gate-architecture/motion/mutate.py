@@ -145,6 +145,8 @@ MUTANTS = [  # protection, text that occurs exactly once in spec.py, replacement
     ("threshold of AMCL", "Trust(jump=0.20,", "Trust(jump=0.15,"),
     ("threshold of AMCL: heading", "turn=0.20)", "turn=0.15)"),
     ("threshold of slam_toolbox", "'slam_toolbox': Trust(jump=0.10)", "'slam_toolbox': Trust(jump=0.20)"),
+    ("goal without an answer", "if goal.id not in self.accepted and not now - goal.started <= SETTLE_S:", "if False:"),
+    ("goal with an answer", "if goal.id not in self.accepted and not now", "if not now"),
     ("navigation: up", "        if not self.up(now, seen):\n", "        if False:\n"),
     ("navigation: up since it started", "seen['ready'] >= self.since and", ""),
     ("navigation: still up", " and now - seen['ready'] <= READY_S", ""),

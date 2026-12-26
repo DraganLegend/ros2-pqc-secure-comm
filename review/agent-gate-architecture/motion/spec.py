@@ -213,7 +213,8 @@ class Core:
     What `seen` holds: server = GID of the publisher of the navigate_to_pose status that appeared last, None = none. A crashed one stays
     visible for 20 s, so there can be two: a new one counts at once, and everything that the old one said is dropped.
     ready = when the core asked the question to which the lifecycle manager answered that all of its nodes are active; None = no such answer.
-    active = ids that this server lists as active, None = it has not sent any status; Nav2 sends none before its first goal. The
+    active = ids that this server lists as active, None = it has not sent any status; Nav2 sends none before its first goal. With
+    several actions: None while one of them has sent nothing, and SETTLE_S after the start what the others have said. The
     active goals of other actions that only a person starts (navigate_through_poses, follow_waypoints, dock_robot) count as well.
     ended = ids that it lists as ended. parts = the active ids of the actions underneath that move the robot (follow_path, spin,
     backup, ...), None = no status yet. Those go on, or even begin, after the goal above them has ended. They come from other processes,
@@ -302,6 +303,8 @@ class Core:
             return 'a goal of ours that nobody stands behind'
         if not goal:
             return None  # somebody else's goal, or none: not the agent's motion
+        if goal.id not in self.accepted and not now - goal.started <= SETTLE_S:
+            return 'no answer to the goal'
         if seen['server'] != goal.server:
             return 'the navigation stack was restarted'
         if seen['took'] is not False:

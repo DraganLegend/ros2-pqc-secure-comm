@@ -468,6 +468,20 @@ def test_too_long():
     assert core.tick(60.1, seen(active={'g1'}, link=60.0, pose_at=60.0))[2] == 'took too long'
 
 
+def test_goal_without_an_answer():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    now = lambda t, **k: seen(link=t, pose_at=t, **k)
+    assert core.tick(4.9, now(4.9))[0].valid
+    lease, ask, why = core.tick(5.1, now(5.1))
+    assert not lease.valid and ask == {'g1'} and 'no answer' in why
+    assert core.tick(5.2, now(5.2, active={'g1'}))[:2] == (Lease(5.2, False, False), {'g1'}), 'accepted after all: it is cancelled'
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(4.0, now(4.0, active={'g1'}))
+    assert core.tick(5.1, now(5.1, active={'g1'}))[0].valid
+
+
 def test_first_goal_after_boot():
     """Nav2 sends no status at all before its first goal. Measured with Nav2 1.3.14: nothing for 20 s, four clean starts."""
     core = Core(LIMITS, inside, [])
