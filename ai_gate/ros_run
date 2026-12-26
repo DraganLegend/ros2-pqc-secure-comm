@@ -1,0 +1,11 @@
+#!/bin/bash
+# ros_run agent|lock|robot|open COMMAND...   Runs a command with the ROS environment and the identity of one role.
+# "open" has no identity; the checks use it to see what a stranger sees. Root's or the caller's ROS settings are not used.
+role=$1; shift
+for v in $(compgen -e); do
+  case $v in ROS_*|RMW_*|FASTRTPS_*|FASTDDS_*|AMENT_*|COLCON_*|CMAKE_PREFIX_PATH|LD_LIBRARY_PATH|LD_PRELOAD|PYTHON*|CYCLONEDDS_URI) unset "$v";; esac
+done
+AI_GATE_ROLE=$role . /etc/ai-gate/env.bash || exit 1
+export PYTHONPATH=/opt/ai-gate/lib${PYTHONPATH:+:$PYTHONPATH} PYTHONDONTWRITEBYTECODE=1
+[ -z "${AI_GATE_LOG_DIR-}" ] || export ROS_LOG_DIR=$AI_GATE_LOG_DIR
+exec "$@"

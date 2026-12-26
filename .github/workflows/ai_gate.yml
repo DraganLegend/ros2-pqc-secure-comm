@@ -1,0 +1,47 @@
+name: AI gate
+
+on:
+  push:
+    paths: ['ai_gate/**', '.github/workflows/ai_gate.yml']
+  pull_request:
+    paths: ['ai_gate/**', '.github/workflows/ai_gate.yml']
+
+jobs:
+  bypass:
+    # A fresh machine each time: ROS 2 from its apt repository, then the one-command installation as a user would do it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        section: [websocket, mcp, dds, stops, checks, changes]
+        round: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ROS 2 Jazzy
+        run: |
+          v=$(curl -fsSL -H 'Authorization: Bearer ${{ github.token }}' https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])')
+          curl -fsSL -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$v/ros2-apt-source_$v.noble_all.deb"
+          sudo dpkg -i /tmp/ros2-apt-source.deb
+          sudo apt-get update -q
+          sudo apt-get install -y -q ros-jazzy-ros-base
+
+      - name: Install the gate with one command
+        run: sudo ai_gate/install.sh
+
+      - name: Install the clients that attack it
+        run: |
+          sudo apt-get install -y -q libgl1 libglib2.0-0 python3-venv
+          python3 -m venv /tmp/client
+          /tmp/client/bin/pip install -q ros-mcp==3.1.2 websocket-client
+          sudo mv /tmp/client /opt/client
+          sudo cp -r ai_gate/test /opt/ai_gate_test
+          dpkg -l | grep -E 'ros-jazzy-(fastrtps|rosbridge-server|rmw-fastrtps-cpp|sros2) ' | awk '{print $2, $3}'
+
+      - name: Try to get around it (${{ matrix.section }})
+        run: sudo CLIENT_PYTHON=/opt/client/bin/python python3 /opt/ai_gate_test/bypass.py ${{ matrix.section }} /tmp/result.json
+
+      - name: Logs
+        if: failure()
+        run: sudo journalctl -u 'ai-gate-*' --no-pager -o cat | tail -150
