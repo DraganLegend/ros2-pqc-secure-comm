@@ -5,7 +5,7 @@ import random
 import pytest
 
 import spec
-from spec import CORE_S, INPUT_S, LEASE_S, LIMITER_S, Core, Lease, Limiter, Limits
+from spec import CORE_S, INPUT_S, LEASE_S, LIMITER_S, SETTLE_S, Core, Lease, Limiter, Limits
 
 LIMITS = Limits(v=0.3, w=1.0, brake=0.5, driver=0.5, pose_age=0.5, seconds=60.0, distance=15.0)
 ROOM = 10.0
@@ -21,10 +21,11 @@ def seen(**change):
 
 
 def driving(now=0.0):
-    """A limiter that passes autonomous motion at `now`."""
+    """A limiter that passes the motion of a goal of the agent at `now`."""
     lim = Limiter(0.3, 1.0)
     lim.on_lease(now, Lease(now, True, True), True)
     assert lim.hand_back(now)
+    lim.on_lease(now, Lease(now, True, False), True)
     lim.output(now)
     lim.on_autonomy(now, 0.2, 0.1)
     return lim
@@ -96,9 +97,10 @@ def test_lease_that_does_not_count(lease, from_core, why):
 
 def test_old_lease_does_not_undo_a_stop():
     lim = driving()
-    lim.on_lease(0.2, Lease(0.2, False, False), True)
-    lim.on_lease(0.2, Lease(0.1, True, False), True)
-    assert lim.output(0.2) == (0.0, 0.0)
+    assert lim.output(0.05) != (0.0, 0.0)
+    lim.on_lease(0.1, Lease(0.08, False, False), True)
+    lim.on_lease(0.1, Lease(0.02, True, False), True)
+    assert lim.output(0.1) == (0.0, 0.0)
 
 
 def test_stopped_and_continued_limiter_drops_old_speeds():
@@ -153,9 +155,85 @@ def test_speed_from_before_the_hand_back_is_forgotten():
 
 def test_limiter_starts_blocked():
     lim = Limiter(0.3, 1.0)
-    lim.on_lease(0.0, Lease(0.0, True, True), True)
+    lim.on_lease(0.0, Lease(0.0, True, False), True)
     lim.on_autonomy(0.0, 0.2, 0.0)
     assert lim.output(0.0) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize('lease,moves,why', [
+    (Lease(1.0, True, True), True, 'no goal of the agent is left: the person may send the robot somewhere'),
+    (Lease(1.0, True, False), False, 'the speed may come from the goal of the agent'),
+    (Lease(0.4, True, True), False, 'the core is dead, nobody knows whose goal it is'),
+], ids=lambda v: v if isinstance(v, str) else '')
+def test_navigation_of_the_person_after_teleop(lease, moves, why):
+    lim = Limiter(0.3, 1.0)
+    lim.on_teleop(0.0, 0.1, 0.0)
+    lim.on_lease(1.0, lease, True)
+    lim.on_autonomy(1.0, 0.2, 0.0)
+    assert (lim.output(1.0) != (0.0, 0.0)) is moves and lim.took, why
+
+
+def test_last_speed_of_the_agents_goal_does_not_pass_as_the_persons():
+    lim = driving()
+    lim.on_teleop(0.0, 0.0, 0.0)
+    lim.person = None  # let go of the stick; the goal of the agent has just ended, its last speed is still young
+    lim.on_lease(0.05, Lease(0.05, True, True), True)
+    assert lim.took and lim.output(0.05) == (0.0, 0.0)
+
+
+def test_persons_speed_is_not_limited():
+    lim = driving()
+    lim.on_teleop(0.05, 1.2, 0.0)
+    assert lim.output(0.05) == (1.2, 0.0)
+    lim = Limiter(0.3, 1.0)
+    lim.on_lease(0.0, Lease(0.0, True, True), True)
+    lim.on_autonomy(0.0, 1.2, 0.0)
+    assert lim.output(0.0) == (1.2, 0.0)
+    lim.on_lease(0.01, Lease(0.01, True, False), True)
+    assert lim.output(0.05) == (0.0, 0.0)  # the agent's goal now, and a person had control
+
+
+def velocity_mode(now=0.0):
+    lim = Limiter(0.3, 1.0, navigate=False)
+    assert lim.hand_back(now)
+    lim.output(now)
+    lim.on_agent(now, 0.2, 0.0)
+    return lim
+
+
+def test_velocity_mode():
+    lim = velocity_mode()
+    out = run(lim, 0.0, 1.0)  # the interlock hangs; the base has no timeout of its own
+    assert out[0][1] == (0.2, 0.0) and all(o == (0.0, 0.0) for t, o in out if t > INPUT_S + 1e-9)
+
+
+@pytest.mark.parametrize('do,want,why', [
+    (lambda lim: lim.on_teleop(0.05, -0.1, 0.0), (-0.1, 0.0), 'person first'),
+    (lambda lim: lim.on_autonomy(0.05, 0.1, 0.0), (0.1, 0.0), 'then the navigation of the robot'),
+    (lambda lim: lim.on_agent(0.05, 5.0, 0.0), (0.3, 0.0), 'speed limit, whatever the interlock lets through'),
+    (lambda lim: setattr(lim, 'took', True), (0.0, 0.0), 'ai-gate estop'),
+], ids=lambda v: v if isinstance(v, str) else '')
+def test_velocity_mode_order(do, want, why):
+    lim = velocity_mode()
+    do(lim)
+    assert lim.output(0.05) == want, why
+
+
+def test_velocity_mode_person_keeps_control():
+    lim = velocity_mode()
+    lim.on_teleop(0.05, 0.1, 0.0)
+    out = run(lim, 0.05, 3.0, lambda t: lim.on_agent(t, 0.2, 0.0))
+    assert all(o == (0.0, 0.0) for t, o in out if t > 0.05 + INPUT_S + 1e-9)
+    assert lim.hand_back(3.0) and lim.output(3.05) == (0.0, 0.0)  # what the agent said before does not count
+    lim.on_agent(3.1, 0.2, 0.0)
+    assert lim.output(3.1) == (0.2, 0.0)
+
+
+def test_navigate_mode_has_no_speeds_from_the_agent():
+    lim = driving()
+    lim.auto = None
+    lim.on_agent(0.0, 0.2, 0.0)
+    assert lim.output(0.05) == (0.0, 0.0)
 
 
 # ---- core
@@ -167,7 +245,8 @@ def test_id_is_on_disk_before_the_goal_is_sent():
 
 
 @pytest.mark.parametrize('change,why', [
-    (dict(took=True), 'person'), (dict(took=None), 'person'), (dict(active={'operator'}), 'busy'), (dict(estop=None), 'E-stop')])
+    (dict(took=True), 'person'), (dict(took=None), 'person'), (dict(active={'operator'}), 'busy'), (dict(estop=None), 'E-stop'),
+    (dict(active=None), 'has not said')])
 def test_no_start(change, why):
     core = Core(LIMITS, inside, [])
     assert why in core.start(0.0, 'g1', seen(**change)) and core.disk == [] and core.goal is None
@@ -177,8 +256,8 @@ def test_no_start(change, why):
     (dict(), None),
     (dict(took=True), 'person'),
     (dict(estop=True), 'E-stop'),
-    (dict(link=-1.1), 'agent is gone'),
-    (dict(link=NAN), 'agent is gone'),
+    (dict(link=-1.1), 'entrance is gone'),
+    (dict(link=NAN), 'entrance is gone'),
     (dict(pose_at=0.4), 'pose is too old'),
     (dict(pose_at=1.5), 'pose is too old'),
     (dict(pose=(NAN, 5.0)), 'pose is too old'),
@@ -189,15 +268,16 @@ def test_no_start(change, why):
     (dict(travelled=15.1), 'too far'),
     (dict(travelled=NAN), 'too far'),
     (dict(active={'g0', 'g1'}), 'nobody stands behind'),
+    (dict(active=None), 'has not said'),
 ])
 def test_every_tick_looks_at_everything(change, why):
     core = Core(LIMITS, inside, ['g0'])
-    assert core.start(0.0, 'g1', seen()) is None
+    assert core.start(0.0, 'g1', seen(ended={'g0'})) is None
     lease, cancel, got = core.tick(1.0, seen(**{**dict(active={'g1'}, link=1.0, pose_at=1.0), **change}))
     if why is None:
         assert lease == Lease(1.0, True, False) and not cancel and got is None
     else:
-        assert why in got and not lease.valid and 'g1' in cancel
+        assert why in got and not lease.valid and not lease.clear and ('g1' in cancel or change == dict(active=None))
 
 
 def test_driver_without_timeout_never_starts():
@@ -223,9 +303,30 @@ def test_after_a_restart_only_own_goals_are_cancelled():
     assert cancel == set() and lease == Lease(0.1, True, True)
 
 
+def test_goal_without_an_answer_blocks_until_it_cannot_start_any_more():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    assert core.tick(0.1, seen(took=True))[0] == Lease(0.1, False, False)  # stopped before the navigation stack accepted it
+    now = lambda t: seen(link=t, pose_at=t)
+    assert core.tick(4.9, now(4.9))[0] == Lease(4.9, False, False) and core.start(4.9, 'g2', now(4.9)) == 'busy'
+    assert core.tick(4.9, seen(ended={'g1'}))[0] == Lease(4.9, True, True)
+    assert core.tick(SETTLE_S + 0.1, now(SETTLE_S + 0.1))[0] == Lease(SETTLE_S + 0.1, True, True)
+
+
+def test_next_goal_after_the_end_of_the_last():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    assert core.tick(0.1, seen(ended={'g1'}))[0] == Lease(0.1, True, True) and core.start(0.1, 'g2', seen(ended={'g1'})) is None
+
+
+def test_restarted_core_waits_for_goals_that_it_does_not_know_about():
+    core = Core(LIMITS, inside, ['g1'])
+    assert not core.tick(100.0, seen())[0].valid and not core.tick(104.9, seen())[0].valid and core.tick(105.1, seen())[0].clear
+
+
 # ---- a room, a bad navigation stack, and processes that die
 
-def drive(seed):
+def drive(seed, late=3.0):
     """One run of about 40 simulated seconds. Returns the worst things that happened."""
     rnd, dt = random.Random(seed), 0.01
     core, lim, disk = Core(LIMITS, inside, []), Limiter(LIMITS.v, LIMITS.w), []
@@ -236,8 +337,8 @@ def drive(seed):
     cancel_works = rnd.random() < 0.7
     age, poses, n = rnd.choice([0.0, 0.2, 0.45]), [], 0
     person_until, held, blocked_since = -1.0, (0.0, 0.0), None
-    worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, resumed=0.0, started=0)
-    attended, moving, stale_goal, heard, accepted = 0.0, 0.0, set(), 0.0, 0.0
+    worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, stolen=0.0, started=0, person_navigates=0.0)
+    attended, moving, heard, free_until, follows = 0.0, 0.0, 0.0, -1.0, ''
     t_core = t_lim = 0.0
     for i in range(4000):
         t = i * dt
@@ -260,7 +361,8 @@ def drive(seed):
         # --- navigation stack: accepts late, drives anywhere, too fast, cancels late or never
         for item in [s for s in sent if s[0] <= t]:
             sent.remove(item)
-            active, accepted = item[1], t
+            ended |= {active} if active else set()
+            active = item[1]
         for item in [c for c in waiting if c[0] <= t]:
             waiting.remove(item)
             if active == item[1]:
@@ -269,15 +371,17 @@ def drive(seed):
         if active and rnd.random() < 0.0003:
             ended.add(active)
             active = None
+        if rnd.random() < 0.0005:  # the person sends the robot somewhere, for example from RViz
+            ended |= {active} if active else set()
+            active = f'person{i}'
         if i % 5 == 0 and active:
             nav = (rnd.choice([0.3, 0.3, 1.5]), rnd.uniform(-0.4, 0.4))
             if lim_up:
                 lim.on_autonomy(t, *nav)
+                follows = active
         # --- person
         if t < person_until and lim_up and i % 5 == 0:
             lim.on_teleop(t, *held)
-            stale_goal |= {active} if active else set()
-            stale_goal |= {g for _, g in sent}
         # --- core
         if core_up and t >= t_core:
             t_core = t + CORE_S
@@ -288,7 +392,7 @@ def drive(seed):
                 goal = f'g{n}'
                 if core.start(t, goal, look) is None:
                     n, worst['started'] = n + 1, worst['started'] + 1
-                    sent.append((t + rnd.choice([0.02, 0.02, 3.0]), goal))
+                    sent.append((t + rnd.choice([0.02, 0.02, late]), goal))
             lease, cancel, _ = core.tick(t, look)
             for goal in cancel:
                 if cancel_works and not any(g == goal for _, g in waiting):
@@ -302,20 +406,23 @@ def drive(seed):
         # --- limiter and base; the driver stops by itself after 0.5 s without a message
         if lim_up and t >= t_lim:
             t_lim, want, heard = t + LIMITER_S, lim.output(t), t
-            by_person = lim.person and t - lim.person[0] <= INPUT_S
+            teleop = lim.person and t - lim.person[0] <= INPUT_S
+            by_person = teleop or follows.startswith('person')
+            if want != (0.0, 0.0) and by_person:
+                free_until = t
+                worst['person_navigates'] += LIMITER_S * (lim.took and not teleop)
             if want == (0.0, 0.0) or by_person:
                 moving = t  # the agent's motion began after this
             else:
                 worst['over_speed'] = max(worst['over_speed'], abs(want[0]) - LIMITS.v)
                 worst['unattended'] = max(worst['unattended'], t - max(attended, moving))
-                if active in stale_goal:
-                    worst['resumed'] = max(worst['resumed'], t - accepted)
+                worst['stolen'] += LIMITER_S * lim.took
         if t - heard > LIMITS.driver:
             want = (0.0, 0.0)
         step = LIMITS.brake * dt
         v = v + max(-step, min(step, want[0] - v)) if abs(want[0]) < abs(v) or want[0] * v < 0 else want[0]
         th, x, y, travelled = th + want[1] * dt, x + v * math.cos(th) * dt, y + v * math.sin(th) * dt, travelled + abs(v) * dt
-        if t < person_until + 2:  # where the person drives is not the gate's business
+        if t < max(person_until, free_until) + 2:  # where the person drives is not the gate's business
             x, y = min(max(x, 1.0), ROOM - 1.0), min(max(y, 1.0), ROOM - 1.0)
         worst['out_of_room'] = max(worst['out_of_room'], -x, -y, x - ROOM, y - ROOM)
     return worst
@@ -328,5 +435,5 @@ def test_random_failures(part):
     assert max(r['over_speed'] for r in runs) <= 1e-9
     assert max(r['out_of_room'] for r in runs) <= 0.0
     assert max(r['unattended'] for r in runs) <= LEASE_S + 2 * LIMITER_S
-    # a goal from before the take-over that is accepted only after the hand-back: the core sees it one period later (as in ../model)
-    assert max(r['resumed'] for r in runs) <= CORE_S + 2 * LIMITER_S
+    assert max(r['stolen'] for r in runs) <= 0.0  # motion for the agent while a person has control
+    assert sum(r['person_navigates'] for r in runs) > 10  # and yet the person's own navigation works in that time

@@ -1,4 +1,4 @@
-# The smallest first version (DESIGN.md section 6): three tools, named places, no approval. DESIGN ARTEFACT, example numbers.
+# The smallest first version (DESIGN.md section 5, step 3): three tools, named places, no approval. DESIGN ARTEFACT, example numbers.
 # What is not written here does not exist for the agent. Units: metres, seconds, radians.
 version: 1
 robot: example-base-01

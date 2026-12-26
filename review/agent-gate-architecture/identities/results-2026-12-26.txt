@@ -1,0 +1,67 @@
+### run 1
+== 1. the base listens only to the limiter
+robot say /base/cmd_vel 1: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+robot sends 2 on /cmd_vel, connected after 0.40 s
+limiter sends 3 on /base/cmd_vel, connected after 0.40 s
+core say /base/cmd_vel 4: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+core say /cmd_vel 5: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+received: 2 on /cmd_vel (40 times), 3 on /base/cmd_vel (40 times)
+-- control: the identity of the prototype, without the DENY rule
+open_robot sends 1 on /base/cmd_vel, connected after 0.20 s
+received: 1 on /base/cmd_vel (40 times)
+== 2. goals: who may send, who sees them, and cancelling after a restart
+front send 11: refused (ValueError: Failed to create action client: create_client() failed to create respo)
+robot sends goal 22: accepted
+core sends goal 33: accepted
+core (new process) sees after 0.21 s: {22: 'executing', 33: 'executing'}
+core (new process) cancels 33: [33] after 0.004 s
+core (new process) sees after 0.21 s: {22: 'executing', 33: 'canceled'}
+navigation ends
+== 3. seconds until a new process of the limiter is connected to the base
+0.40 0.40 0.40 0.40 0.41 0.41 0.40 0.40 0.76 0.40 0.76 0.40 0.41 0.40 0.41 0.41 0.40 0.40 0.41 0.40 0.40 0.40 0.40 0.76 0.40 0.76 0.40 0.76 0.40 0.71 0.40 0.40 0.40 0.40 0.40 0.40 0.76 0.40 0.40 0.40 0.40 0.40 0.41 0.40 0.40 0.41 0.76 0.40 0.76 0.40 0.41 0.41 0.40 0.40 0.40 0.40 0.40 0.76 0.40 0.40 0.40 0.40 
+### run 2
+== 1. the base listens only to the limiter
+robot say /base/cmd_vel 1: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+robot sends 2 on /cmd_vel, connected after 0.20 s
+limiter sends 3 on /base/cmd_vel, connected after 0.40 s
+core say /base/cmd_vel 4: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+core say /cmd_vel 5: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+received: 2 on /cmd_vel (40 times), 3 on /base/cmd_vel (40 times)
+-- control: the identity of the prototype, without the DENY rule
+open_robot sends 1 on /base/cmd_vel, connected after 0.41 s
+received: 1 on /base/cmd_vel (40 times)
+== 2. goals: who may send, who sees them, and cancelling after a restart
+front send 11: refused (ValueError: Failed to create action client: create_client() failed to create respo)
+robot sends goal 22: accepted
+core sends goal 33: accepted
+core (new process) sees after 0.27 s: {22: 'executing', 33: 'executing'}
+core (new process) cancels 33: [33] after 0.004 s
+core (new process) sees after 0.62 s: {22: 'executing', 33: 'canceled'}
+navigation ends
+== 3. seconds until a new process of the limiter is connected to the base
+0.40 0.40 0.40 0.40 0.40 0.40 0.40 0.41 0.40 0.40 0.40 0.40 0.40 0.76 0.40 0.40 0.40 0.40 0.40 0.40 0.76 0.40 0.76 0.40 0.76 0.41 0.40 0.40 0.41 0.40 0.40 0.40 0.40 0.76 0.40 0.40 0.40 0.40 0.40 0.40 0.40 0.40 0.76 0.40 0.40 0.40 0.40 0.40 0.40 0.40 0.40 0.76 0.40 0.76 0.40 0.76 0.41 0.40 0.40 0.40 0.40 0.40 0.76 
+### run 3
+== 1. the base listens only to the limiter
+robot say /base/cmd_vel 1: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+robot sends 2 on /cmd_vel, connected after 0.40 s
+limiter sends 3 on /base/cmd_vel, connected after 0.40 s
+core say /base/cmd_vel 4: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+core say /cmd_vel 5: refused (RCLError: Failed to create publisher: create_publisher() could not create data w)
+received: 2 on /cmd_vel (40 times), 3 on /base/cmd_vel (40 times)
+-- control: the identity of the prototype, without the DENY rule
+open_robot sends 1 on /base/cmd_vel, connected after 0.40 s
+received: 1 on /base/cmd_vel (40 times)
+== 2. goals: who may send, who sees them, and cancelling after a restart
+front send 11: refused (ValueError: Failed to create action client: create_client() failed to create respo)
+robot sends goal 22: accepted
+core sends goal 33: accepted
+core (new process) sees after 0.70 s: {22: 'executing', 33: 'executing'}
+core (new process) cancels 33: [33] after 0.005 s
+core (new process) sees after 0.28 s: {22: 'executing', 33: 'canceled'}
+navigation ends
+== 3. seconds until a new process of the limiter is connected to the base
+0.40 0.40 0.40 0.40 0.40 0.40 0.40 0.76 0.40 0.40 0.41 0.40 0.40 0.40 0.71 0.40 0.71 0.40 0.40 0.40 0.40 0.40 0.41 0.41 0.40 0.40 0.40 0.40 0.76 0.40 0.76 0.40 0.71 0.40 0.40 0.40 0.40 0.40 0.41 0.40 0.71 0.40 0.40 0.40 0.40 0.40 0.41 0.40 0.40 0.40 0.41 0.40 0.76 0.40 0.76 0.40 0.71 0.41 0.40 0.40 0.40 0.40 0.40 0.40 
+
+### two containers of check.sh part 3 side by side: default transports, then UDP only
+0.39 0.72 0.37 0.72 0.39 0.39 0.39 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.72 0.39 0.72 0.39 0.39 0.39 0.39 0.39 0.74 0.39 0.39 0.37 0.39 0.37 0.39 0.74 0.39 0.72 0.39 0.72 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.72 0.39 0.39 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.37 0.72 0.39 0.37 0.39 0.37 0.37 0.39 0.37 0.39 1.72 0.72 0.39 0.39 0.39 0.39 0.39 0.39 0.72 0.39 0.39 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.70 0.41 0.41 0.39 0.39 0.39 0.39 0.39 0.39 2.03 
+0.41 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.37 0.39 0.39 0.37 0.41 0.37 0.39 0.39 0.39 0.39 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.37 0.41 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.68 0.39 0.37 0.39 0.37 0.39 0.39 0.39 0.39 0.37 0.41 0.39 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.37 0.37 0.39 0.39 0.39 2.66 0.39 0.39 0.39 0.37 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.39 0.37 0.39 0.39 0.39 0.37 

@@ -12,7 +12,7 @@
 | `first_version.yaml` | 建議的最小第一版：只有 `navigate(具名地點)`、讀取與停止，不做人工核准 |
 | `arm.yaml` | MoveIt 2 手臂的草稿，**未評估**。檔內 `evaluated: false`，除了停止以外全部拒絕 |
 | `spec.py` | 參考判斷程式：嚴格載入政策、嚴格解析請求、判斷類別、算額度、組出 ROS 訊息 |
-| `test_spec.py` | 正常用法與攻擊的對照表，每列一句說明 |
+| `test_spec.py` | 正常用法與 security 檢查的對照表，每列一句說明 |
 | `mutate.py` | 每次關掉 `spec.py` 的一項保護，確認至少有一個測試會失敗。不寫入檔案 |
 
 ## 執行
