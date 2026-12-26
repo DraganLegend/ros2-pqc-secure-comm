@@ -1,7 +1,8 @@
 """ROS side of ai-gate. Each verb runs in its own process, under one identity (see ros_run), and prints one line of JSON."""
-import json, math, os, sys, time
+import json, math, os, sys, threading, time
 
 import rclpy
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.qos import qos_profile_sensor_data
 from rosidl_runtime_py.utilities import get_message
 
@@ -101,7 +102,7 @@ def base_test(cmd_vel, stamped, odom, speed, max_stop):
     speed, max_stop = float(speed), float(max_stop)
     n = node('ai_gate_base_test')
     kind, make = twist(stamped == 'true')
-    track, heard = [], []
+    track, heard = [], []  # (time, x, y); times of commands, also of our own
 
     def on_odom(m):
         p = m.pose.pose.position
@@ -109,59 +110,69 @@ def base_test(cmd_vel, stamped, odom, speed, max_stop):
     n.create_subscription(Odometry, odom, on_odom, qos_profile_sensor_data)
     n.create_subscription(kind, cmd_vel, lambda _: heard.append(time.monotonic()), 50)
     pub = n.create_publisher(kind, cmd_vel, 1)
+    executor = SingleThreadedExecutor()
+    executor.add_node(n)
+    threading.Thread(target=executor.spin, daemon=True).start()
 
-    def moving():
-        """Speed from the poses of the last 0.3 s. None without fresh odometry."""
-        now = time.monotonic()
-        last = [p for p in track if p[0] > now - 0.3]
-        if len(last) < 2 or last[-1][0] - last[0][0] < 0.05:
+    def wait(seconds, until=lambda: False):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end and not until():
+            time.sleep(0.02)
+        return until()
+
+    def moved(start, end):
+        """Metres between two times, or None if the odometry has a gap of more than 0.5 s in between."""
+        t = [p for p in list(track) if start <= p[0] <= end]
+        times = [start, *(p[0] for p in t), end]
+        if len(t) < 2 or max(b - a for a, b in zip(times, times[1:])) > 0.5:
             return None
-        return math.hypot(last[-1][1] - last[0][1], last[-1][2] - last[0][2]) / (last[-1][0] - last[0][0])
+        return math.dist(t[0][1:], t[-1][1:])
+
+    def command(x, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            pub.publish(make(n, x))
+            time.sleep(0.05)
+        return time.monotonic()
 
     def fail(why, **more):
         return {'ok': False, 'why': why, **more}
+    gap = f'the odometry on {odom} has gaps of more than 0.5 s, or does not arrive; cannot tell whether the base stops'
     try:
-        if not spin(n, 10, lambda: pub.get_subscription_count() > 0):
+        if not wait(10, lambda: pub.get_subscription_count() > 0):  # the caller has checked that this is not only us
             return fail(f'nothing listens on {cmd_vel}')
-        if not spin(n, 10, lambda: moving() is not None):
-            return fail(f'no odometry on {odom}, or slower than 10 Hz')
-        if moving() > 0.2 * speed:
-            return fail('the base is already moving')
+        if not wait(10, lambda: len(track) > 5):
+            return fail(gap)
         heard.clear()
-        spin(n, 1)
+        t = time.monotonic()
+        wait(1.5)
+        before = moved(t, time.monotonic())
+        if before is None:
+            return fail(gap)
+        if before > 0.2 * speed:
+            return fail('the base is already moving')
         if heard:
             return fail(f'another node is publishing on {cmd_vel}; stop it first, or the result means nothing')
-        end, fastest = time.monotonic() + 2, 0.0
-        while time.monotonic() < end:
-            pub.publish(make(n, speed))
-            spin(n, 0.05)
-            fastest = max(fastest, moving() or 0)
-        if fastest < 0.3 * speed:
-            return fail(f'the base did not follow the command ({fastest:.3f} m/s in the odometry)')
-        silent, still = time.monotonic(), None
-        while time.monotonic() < silent + max_stop + 1:
-            spin(n, 0.02)
-            v = moving()
-            if v is None:
-                return fail(f'the odometry stopped arriving on {odom}; cannot tell whether the base stopped')
-            if v < 0.1 * speed:
-                still = still or time.monotonic()
-                if time.monotonic() - still > 0.5:
-                    break
-            else:
-                still = None
-        spin(n, 0.2)
+        silent = command(speed, 2)
+        driven = moved(silent - 1, silent)
+        if driven is None:
+            return fail(gap)
+        if driven < 0.3 * speed:
+            return fail(f'the base did not follow the command ({driven:.3f} m/s in the odometry)')
+        wait(max_stop + 1)
+        end = time.monotonic()
+        if moved(silent, end) is None:
+            return fail(gap)
         if any(t > silent + 0.2 for t in heard):
             return fail(f'another node published on {cmd_vel} during the test; the result means nothing')
-        if still is None or still - silent > max_stop:
+        after = [p for p in list(track) if silent <= p[0] <= end]
+        last = max((p[0] for p in after if math.dist(p[1:], after[-1][1:]) > 0.03 * speed), default=silent)
+        if last - silent > max_stop:
             return fail(f'the base keeps moving without commands (limit {max_stop} s). If the interlock or this computer fails, nothing '
                         'stops the robot. Set a command timeout in the base driver or controller.')
-        return {'ok': True, 'stop_s': round(still - silent, 2), 'speed': round(fastest, 3)}
+        return {'ok': True, 'stop_s': round(last - silent, 2), 'speed': round(driven, 3)}
     finally:
-        end = time.monotonic() + 0.5
-        while time.monotonic() < end:
-            pub.publish(make(n))
-            spin(n, 0.05)
+        command(0, 0.5)
 
 
 if __name__ == '__main__':
