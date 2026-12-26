@@ -143,8 +143,8 @@ def faults():
     end(control.p)
     base.ask('timeout 0.5')
     listener = Program(HERE / 'device.py', 'listen', 'test_listener', '/ai_gate/cmd_vel', log='/tmp/listener.log')
-    times, late, queued, gaps, again = [], [], [], 0, 0
-    for i in range(ROUNDS):
+    times, late, queued, gaps, again, i = [], [], [], 0, 0, -1
+    while len(times) < ROUNDS and (i := i + 1) < 2 * ROUNDS:
         try:
             drives(base)
         except RuntimeError:  # The library can hang for good after such a pause. Then the limiter has to notice that and start again
@@ -160,17 +160,20 @@ def faults():
         time.sleep(1)  # commands of the AI go on meanwhile and wait in front of the limiter
         os.kill(lock, signal.SIGSTOP)  # and now nothing new comes
         time.sleep(1)
-        times.append(round(time.monotonic() - base.ask('state')['still_s'] - t0, 3))
+        stopped = round(time.monotonic() - base.ask('state')['still_s'] - t0, 3)
         t1 = time.monotonic()
         for p in (lim, listener.p.pid):
             os.kill(p, signal.SIGCONT)
         time.sleep(1)
         late.append([v for t, v in trace(base) if t > t1 and v != STILL])
         queued.append(sum(1 for x in Path('/tmp/listener.log').read_text().splitlines() if x[0] == '[' and json.loads(x)[0] > t1 and json.loads(x)[1] != STILL))
-        gaps += limiter()['gaps'] - before
+        if stopped >= 0:  # otherwise the limiter had just started again, and the robot stood still before
+            times.append(stopped)
+            gaps += limiter()['gaps'] - before
         os.kill(lock, signal.SIGCONT)
-    row('fault', f'the limiter hangs: the base stops by itself within 1 s, {ROUNDS} times', len(times) == ROUNDS and all_below(times, 1.0), seconds=times, started_again=again)
-    row('fault', 'the limiter goes on: no speed from before the pause reaches the base', len(late) == ROUNDS and not any(late), late=late)
+    row('fault', f'the limiter hangs: the base stops by itself within 1 s, {ROUNDS} times', len(times) == ROUNDS and all_below(times, 1.0) and i + 1 - ROUNDS <= again,
+        seconds=times, tries=i + 1, started_again=again)
+    row('fault', 'the limiter goes on: no speed from before the pause reaches the base', len(late) >= ROUNDS and not any(late), late=late)
     row('control', 'another program, frozen at the same moments, does get old speeds', any(queued), old_speeds=queued)
     row('fault', 'the limiter has counted its pauses', gaps == ROUNDS, gaps=gaps)
     listener.end()
