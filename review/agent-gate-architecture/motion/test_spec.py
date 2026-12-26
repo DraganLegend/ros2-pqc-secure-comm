@@ -497,7 +497,9 @@ def test_part_that_begins_after_the_goal():
     after = lambda *parts: seen(ended={'g1'}, parts=set(parts))
     assert core.tick(0.2, after())[0] == Lease(0.2, False, False), 'not yet: it would pass as the motion of a person'
     assert core.tick(3.0, after())[0].clear
-    assert core.tick(4.0, after('path1'))[:2] == (Lease(4.0, False, False), {'path1'})
+    assert core.tick(4.0, after('path1'))[:2] == (Lease(4.0, False, False), set()), 'or it is the path of a goal of a person that is not visible yet'
+    assert core.tick(4.1, {**after('path1'), 'active': {'operator'}})[1] == set()
+    assert core.tick(4.6, after('path1'))[:2] == (Lease(4.6, False, False), {'path1'})
 
 
 def test_parts_of_a_goal_of_a_person_are_left_alone():
@@ -520,6 +522,14 @@ def test_part_that_a_goal_of_a_person_took_over_is_not_cancelled():
     for t in (0.2, 0.9, 60.0):
         assert core.tick(t, theirs('path1'))[:2] == (Lease(t, False, False, True), set())
     assert core.tick(60.1, theirs('path2'))[:2] == (Lease(60.1, True, True, True), set())
+
+
+def test_part_is_cancelled_half_a_second_after_the_goal_not_after_its_own_beginning():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(0.1, seen(active={'g1'}, parts={'path1'}))
+    core.tick(9.9, seen(active={'g1'}, parts={'path1'}, link=9.9, pose_at=9.9))
+    assert core.tick(10.0, seen(ended={'g1'}, parts={'path1'}))[1] == set() and core.tick(10.6, seen(ended={'g1'}, parts={'path1'}))[1] == {'path1'}
 
 
 def test_ids_are_forgotten_in_the_end():

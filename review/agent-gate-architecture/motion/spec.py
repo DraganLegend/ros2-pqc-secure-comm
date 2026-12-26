@@ -198,7 +198,7 @@ class Core:
         self.sent, self.first = {}, None        # when each goal was sent, and when this process looked for the first time
         self.server, self.since = None, None    # the navigation server, and since when it is there
         self.accepted, self.over = set(), set()
-        self.parts, self.known, self.latest = set(), set(), None  # parts of our goals; all parts seen; when we last had a goal
+        self.parts, self.known, self.latest = {}, set(), None  # parts of our goals, first seen when; all parts seen; when we last had a goal
 
     def look(self, now, seen):
         self.first = now if self.first is None else self.first
@@ -211,7 +211,7 @@ class Core:
             self.latest = now
         # A new part is ours if it can come from our goal: that one is the last that Nav2 had, and it was there SETTLE_S ago or less.
         if not active - set(self.disk) and now - self.latest <= SETTLE_S:
-            self.parts |= parts - self.known
+            self.parts.update(dict.fromkeys(parts - self.known, now))
         self.known |= parts
         self.disk[:] = [i for i in self.disk if i not in self.over or now - self.sent.get(i, self.first) <= KEEP_S]
 
@@ -287,13 +287,13 @@ class Core:
             self.goal = None  # it stays on disk, so it is refused until the navigation stack says that it has ended
         active = self.active(now, seen) or set()
         stray = (active | set(self.disk) - self.over) & set(self.disk) - ({self.goal.id} if self.goal else set())
-        left = (seen['parts'] or set()) & self.parts  # without a goal: it has ended, the robot may still drive
+        left = (seen['parts'] or set()) & set(self.parts)  # without a goal: it has ended, the robot may still drive
         other = bool(active - set(self.disk))
         clear = not why and not self.goal and not stray and not left and now - self.latest > PART_S
         # Nav2 goes on with the same part for up to a second when a new goal replaces the old one. If we cancelled it then, the
         # person's goal would end as "succeeded" on the spot. The limiter holds the robot in any case.
-        if not other and now - self.latest > CANCEL_S:
-            stray |= left
+        if not other:
+            stray |= {p for p in left if now - max(self.latest, self.parts[p]) > CANCEL_S}
         return Lease(now, clear or bool(self.goal) and not stray, clear, other), stray, why
 
 
