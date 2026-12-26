@@ -1,0 +1,311 @@
+"""Rules of ../limiter.py that the tests of the design (motion/) do not have: six axes, what waits during a pause, the two sockets."""
+import json, math, os, pathlib, socket, sys, time
+
+import pytest
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+import limiter  # noqa: E402
+from limiter import GAP_S, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
+
+SLOW, FAST = (0.2, 0.0, 0.0, 0.0, 0.0, 0.1), (2.0, 0.5, 0.4, 0.3, 0.2, 5.0)
+
+
+def velocity(now=0.0, **kw):
+    lim = Limiter((0.3, 0.0, 0.8), **kw)
+    assert lim.hand_back(now) is None
+    lim.output(now)
+    return lim
+
+
+@pytest.mark.parametrize('speed,want', [
+    (SLOW, SLOW),
+    ((0.6, 0.0, 0.0, 0.0, 0.0, 0.8), (0.3, 0.0, 0.0, 0.0, 0.0, 0.4)),
+    ((0.2, 0.0, 9.0, 9.0, 9.0, 0.1), SLOW),        # the three axes that a base on the ground does not have
+    ((0.2, 0.01, 0.0, 0.0, 0.0, 0.1), ZERO),       # an axis with the limit 0
+    ((0.2, 0.0, math.nan, 0.0, 0.0, 0.1), ZERO),   # not a number, also where it would not be used
+    ((0.2, 0.0, 0.0, math.inf, 0.0, 0.1), ZERO),
+])
+def test_six_axes_of_the_ai(speed, want):
+    lim = velocity()
+    lim.on_agent(0.05, speed)
+    assert lim.output(0.05)[0] == pytest.approx(want)
+
+
+def test_sideways_with_a_limit():
+    lim = Limiter((0.3, 0.1, 0.8))
+    lim.hand_back(0.0)
+    lim.on_agent(0.0, (0.3, 0.2, 0.0, 0.0, 0.0, 0.0))
+    assert lim.output(0.0)[0] == pytest.approx((0.15, 0.1, 0.0, 0.0, 0.0, 0.0))
+
+
+@pytest.mark.parametrize('say', ['on_teleop', 'on_autonomy'])
+def test_people_are_not_limited_on_any_axis(say):
+    lim = velocity()
+    getattr(lim, say)(0.05, FAST, 'some_frame')
+    assert lim.output(0.05) == (FAST, 'some_frame')
+
+
+@pytest.mark.parametrize('axis', range(6))
+def test_every_axis_counts_as_a_person(axis):
+    speed = tuple(0.1 * (i == axis) for i in range(6))
+    lim = velocity(idle_zeros=True)
+    lim.on_teleop(0.05, ZERO)
+    assert not lim.took
+    lim.on_teleop(0.05, speed)
+    assert lim.took and lim.output(0.05)[0] == speed
+
+
+@pytest.mark.parametrize('axis', range(6))
+def test_every_axis_counts_as_motion_that_is_left_over(axis):
+    speed = tuple(0.1 * (i == axis) for i in range(6))
+    lim = Limiter((0.3, 0.0, 0.8), navigate=True)
+    for i in range(1, 40):
+        t = i * PERIOD
+        lim.on_lease(t, Lease(t, True, True), True)
+        lim.on_autonomy(t, speed)
+        assert lim.output(t)[0] == ZERO
+
+
+def test_every_message_after_a_pause_is_old_for_a_while():
+    lim = velocity()
+    assert not lim.stale(0.05) and not lim.stale(GAP_S)
+    assert lim.stale(5.0)                       # before anything is used
+    lim.output(5.0)
+    assert lim.gaps == 1 and lim.longest == 5.0
+    assert lim.stale(5.0 + PERIOD) and not lim.stale(5.0 + GAP_S)
+    lim.output(5.05), lim.output(5.1), lim.output(5.15)
+    assert lim.gaps == 1
+
+
+def test_a_pause_does_not_change_who_has_control():
+    for took in (False, True):
+        lim = velocity()
+        lim.took = took
+        lim.output(5.0)
+        assert lim.took is took
+
+
+def test_after_a_pause_nobody_knows_whose_goal_it_is():
+    lim = Limiter((0.3, 0.0, 0.8), navigate=True)
+    for i in range(1, 20):
+        lim.on_lease(i * PERIOD, Lease(i * PERIOD, True, True), True)
+        lim.output(i * PERIOD)
+    assert lim.free
+    lim.output(5.0)  # it may have missed a goal of the AI
+    lim.on_lease(5.05, Lease(5.05, True, True), True)
+    lim.on_autonomy(5.05, FAST)
+    assert lim.output(5.05)[0] == ZERO
+
+
+def test_no_hand_back_while_the_device_sends():
+    lim = velocity()
+    lim.on_teleop(1.0, ZERO)
+    assert 'teleop' in lim.hand_back(0.99 + INPUT_S) and lim.took
+    assert lim.hand_back(1.01 + INPUT_S) is None and not lim.took
+
+
+def test_start_does_not_undo_what_a_person_did_during_the_checks():
+    lim = Limiter((0.3, 0.0, 0.8))
+    before = lim.blocks
+    lim.block('test')
+    assert lim.hand_back(9.0, before) and lim.took
+    assert lim.hand_back(9.0, lim.blocks) is None and not lim.took
+
+
+def test_block():
+    lim = velocity()
+    lim.block('test')
+    lim.on_agent(0.05, SLOW)
+    assert lim.output(0.05)[0] == ZERO
+    lim.on_autonomy(0.1, FAST)
+    assert lim.output(0.1)[0] == FAST
+
+
+# ---- commands of root
+
+@pytest.fixture
+def control(tmp_path):
+    path, asked = str(tmp_path / 's'), []
+    server = socket.socket(socket.AF_UNIX)
+    server.bind(path)
+    server.listen()
+
+    def answer(request):
+        asked.append(request)
+        return {'ok': True}
+    c = Control(server, answer)
+
+    def connect():
+        s = socket.socket(socket.AF_UNIX)
+        s.settimeout(1)
+        s.connect(path)
+        return s
+    return c, connect, asked
+
+
+def test_command(control):
+    c, connect, asked = control
+    s = connect()
+    c.serve(0.0)
+    s.sendall(b'{"do": "sta')
+    c.serve(0.1)
+    s.sendall(b'tus"}\n')
+    c.serve(0.2)
+    assert json.loads(s.recv(1000)) == {'ok': True} and s.recv(1) == b'' and asked == [{'do': 'status'}] and not c.open
+
+
+@pytest.mark.parametrize('do,used', [('resume', False), ('block', True)])
+def test_command_of_somebody_who_has_given_up(control, do, used):
+    c, connect, asked = control
+    s = connect()
+    s.sendall(json.dumps({'do': do}).encode() + b'\n')
+    s.close()
+    c.serve(0.0)
+    assert bool(asked) is used and not c.open
+
+
+@pytest.mark.parametrize('text', [b'nonsense\n', b'[]\n', b'x' * 5000, b'\xff\n'], ids=['text', 'list', 'long', 'bytes'])
+def test_command_that_is_none(control, text):
+    c, connect, asked = control
+    s = connect()
+    s.sendall(text)
+    for t in range(3):
+        c.serve(float(t))
+    try:
+        assert s.recv(10) == b''
+    except ConnectionResetError:  # closed before all of it was read
+        pass
+    assert not asked and not c.open
+
+
+def test_silent_and_too_many_connections_do_not_hold_up_anything(control):
+    c, connect, asked = control
+    held = [connect() for _ in range(6)]
+    c.serve(0.0)
+    assert len(c.open) == 4
+    c.serve(1.1)
+    c.serve(1.1)
+    held[5].sendall(b'{"do": "block"}\n')
+    c.serve(1.15)
+    assert asked == [{'do': 'block'}]
+
+
+def test_command_that_never_ends(control):
+    c, connect, asked = control
+    s = connect()
+    for t in (0.0, 0.5, 1.1):
+        s.sendall(b' ')
+        c.serve(t)
+    assert not c.open
+
+
+# ---- the navigation core (the rest is in limiter_checks.py core, with real processes and accounts)
+
+@pytest.fixture
+def core(tmp_path):
+    lim = Limiter((0.3, 0.0, 0.8), navigate=True)
+    path = str(tmp_path / 'c')
+    c = Core(path, os.getuid(), os.getgid(), lim)
+
+    def connect():
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        s.settimeout(1)
+        s.connect(path)
+        c.read(time.monotonic())
+        return s
+    return c, connect, lim
+
+
+GOOD = {'made': 5_000_000_000, 'valid': True, 'clear': False, 'other': True}
+
+
+def test_word_of_the_core():
+    assert Core.parse(json.dumps(GOOD).encode()) == Lease(5.0, True, False, True)
+
+
+@pytest.mark.parametrize('bad', [
+    b'', b'x', b'[]', b'null', b'5', b'\xff\xfe', json.dumps(GOOD).encode() + b' ' * 200, json.dumps({**GOOD, 'x': 1}).encode(),
+    *(json.dumps({k: v for k, v in GOOD.items() if k != gone}).encode() for gone in GOOD),
+    *(json.dumps({**GOOD, k: v}).encode() for k in GOOD for v in (None, 1.5, '1', [], -1)),
+    *(json.dumps({**GOOD, k: 1}).encode() for k in ('valid', 'clear', 'other')),
+    json.dumps({**GOOD, 'made': True}).encode(), json.dumps({**GOOD, 'made': 2 ** 70}).encode(), b'[' * 256,
+], ids=lambda b: str(b[:60]))
+def test_anything_else(bad):
+    assert Core.parse(bad) is None
+
+
+def test_length_limit_is_exact():
+    text = json.dumps(GOOD).encode()
+    assert Core.parse(text + b' ' * (256 - len(text))) and not Core.parse(text + b' ' * (257 - len(text)))
+
+
+def test_core_talks_and_leaves(core):
+    c, connect, lim = core
+    s = connect()
+    s.send(json.dumps(GOOD).encode())
+    c.read(6.0)
+    assert lim.lease == Lease(5.0, True, False, True)
+    c.write()
+    assert json.loads(s.recv(300))['took'] is True
+    s.close()
+    c.read(6.1)
+    assert lim.lease is None and c.connection is None
+
+
+def test_core_that_does_not_read_does_not_hold_up_anything(core):
+    c, connect, lim = core
+    s = connect()
+    t0 = time.monotonic()
+    for _ in range(2000):
+        c.write()
+    assert time.monotonic() - t0 < 1 and c.connection and s
+
+
+def test_core_that_sends_too_much_is_read_in_parts(core):
+    c, connect, lim = core
+    s = connect()
+    s.setblocking(False)
+    sent = 0
+    for t in range(3):
+        try:
+            while True:
+                s.send(json.dumps({**GOOD, 'made': sent}).encode())
+                sent += 1
+        except BlockingIOError:
+            pass
+        c.read(6.0)
+        assert lim.lease.made == pytest.approx(min(sent, 20 * (t + 1)) / 1e9 - 1e-9)
+
+
+def test_another_account_is_not_the_core(core):
+    c, connect, lim = core
+    c.uid += 1
+    s = connect()
+    assert s.recv(10) == b'' and c.connection is None
+
+
+def test_second_connection(core):
+    c, connect, lim = core
+    first, second = connect(), connect()
+    assert second.recv(10) == b''
+    first.send(json.dumps(GOOD).encode())
+    c.read(6.0)
+    assert lim.lease
+
+
+def test_socket_of_a_process_that_was_killed_is_replaced(core, tmp_path):
+    Core(str(tmp_path / 'c'), os.getuid(), os.getgid(), Limiter((0.3, 0.0, 0.8)))
+    assert (tmp_path / 'c').stat().st_mode & 0o777 == 0o660
+
+
+def test_text_for_the_journal_never_blocks():
+    r, w = os.pipe()
+    os.set_blocking(w, False)
+    old = os.dup(1)
+    try:
+        os.dup2(w, 1)
+        for _ in range(2000):
+            limiter.say('x' * 100)
+    finally:
+        os.dup2(old, 1)
+    os.close(r)

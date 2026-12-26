@@ -3,12 +3,22 @@
 一個指令把現成工具組成一道閘門，裝在 ROS 2 Jazzy 機器人上。AI 只能在速度上限內送移動指令、讀你列出的 topic，其他都被拒絕。
 
 ```
-AI ──websocket──> rosbridge ──/agent/cmd_vel──> mcm-agent-interlock ──/cmd_vel──> 底盤
-     只聽 127.0.0.1   只有這個 topic 的權限          限速、逾時停車、E-stop、紀錄      自己也要有逾時停車
+AI ──websocket──> rosbridge ──/agent/cmd_vel──> mcm-agent-interlock ──/ai_gate/cmd_vel──┐
+     只聽 127.0.0.1   只有這個 topic 的權限          限速、逾時停車、紀錄                       ├─> 限制器 ──/base/cmd_vel──> 底盤
+真人的遙控器 ──/cmd_vel_teleop────────────────────────────────────────────────────────────┤    底盤只聽它      自己也要有逾時停車
+機器人自己的導航 ──/cmd_vel───────────────────────────────────────────────────────────────┘
 ```
 
+限制器（`limiter.py`）是底盤前的最後一關，也是底盤唯一會聽的程式：
+
+- 先後順序是真人遙控、機器人自己的導航、AI。只有 AI 造成的動作會限速，真人的速度不變。
+- 真人一碰遙控器，AI 就被鎖住，要由人執行 `sudo ai-gate resume` 才能再動。
+- 前面任何一段卡住或當掉，它都會送零速度，不必等底盤自己逾時。
+
+**沒有避障。** AI 的速度指令不經過 Nav2 的避障，機器人會以低速撞到東西。請先確認這個速度下撞到人或物是可以接受的。
+
 沿用的工具：SROS2（誰能用哪個 topic）、[rosbridge](https://github.com/RobotWebTools/rosbridge_suite)（AI 的入口）、
-[mcm-agent-interlock](https://pypi.org/project/mcm-agent-interlock/) 1.1.0（限速與停車）。這裡只補上安裝、權限與金鑰、啟動檢查和 security 檢查。
+[mcm-agent-interlock](https://pypi.org/project/mcm-agent-interlock/) 1.1.0（限速與停車）。這裡補上限制器、安裝、權限與金鑰、啟動檢查和 security 檢查。
 interlock 的程式碼沒有改，只是改用 rclpy 的單執行緒 executor 啟動：在 GitHub 的主機上，它原本的多執行緒 executor 會占用一個 CPU 核心的
 50–90%，停車時間從約 0.5 秒拉長到最多 1.1 秒。rosbridge 也沒有改，啟動時加上每秒訊息數的上限。
 
@@ -26,9 +36,18 @@ sudo ./ai_gate/install.sh --max-linear 0.3 --max-angular 0.8      # 其他選項
 
 ```bash
 . /etc/ai-gate/robot.bash        # 1. 在這個 shell 啟動機器人的節點（驅動、感測器、導航、RViz）；節點程式不用改
-sudo ai-gate base-test           # 2. 機器人會以 0.1 m/s 前進 2 秒，量它收不到指令時會不會自己停
-sudo ai-gate start               # 3. 全部檢查通過才開放 AI 入口
+                                 #    底盤驅動要加一個 remap：--ros-args -r /cmd_vel:=/base/cmd_vel
+sudo ai-gate base-test           # 2. 機器人會以 0.1 m/s 前進 2 秒，然後凍結限制器，量底盤收不到指令時會不會自己停
+sudo ai-gate start               # 3. 放開遙控器。全部檢查通過才開放 AI 入口
 ```
+
+**裝好後，沒有加 remap 的底盤不會經過限制器，檢查會拒絕開放。** 加了 remap 的底盤，所有動作都經過限制器：遙控器要發布到 `/cmd_vel_teleop`，
+導航照舊發布到 `/cmd_vel`。topic 名稱可以在 `gate.toml` 改。入口關著時，限制器仍會轉送真人與導航的速度。
+
+有些遙控器放著不動也一直送零，要在 `gate.toml` 設 `idle_zeros = true`（或安裝時加 `--teleop-idle-zeros`），否則 AI 永遠拿不回控制；檢查會指出來。
+設成 `true` 時，只按住啟用鍵而不推桿，擋不住 AI。
+
+從沒有限制器的版本升級：重新執行 `install.sh`，它會補上新設定（舊檔留成 `gate.toml.old`）並換新金鑰。底盤要加 remap，所有節點要重新啟動，再做一次 `base-test`。
 
 底盤收 `TwistStamped` 時加 `--stamped`；訊息型別在自己的工作區時加 `--setup /path/to/install/setup.bash`。
 設定在 `/etc/ai-gate/gate.toml`，改完執行 `sudo ai-gate apply`。權限一改就會換新金鑰，舊金鑰失效，機器人的節點要重新啟動。
@@ -38,9 +57,14 @@ sudo ai-gate start               # 3. 全部檢查通過才開放 AI 入口
 ```bash
 sudo ai-gate mcp                 # 印出 ros-mcp-server 的設定，以及要告訴 AI 的話
 sudo ai-gate run -- COMMAND      # 用獨立帳號 ai-agent 執行 AI 程式
-sudo ai-gate estop --reason ...  # 停住 AI；sudo ai-gate reset 解除
-sudo ai-gate status              # 狀態與紀錄檔是否完整
+sudo ai-gate block --reason ...  # 停住 AI，直到 sudo ai-gate resume
+sudo ai-gate status              # 狀態、誰在控制、紀錄檔是否完整
 ```
+
+- **`block` 不是急停。** 真人遙控和機器人自己的導航仍會動。舊名稱 `estop`、`reset` 暫時還能用，會印出提醒。
+- **自己下導航前，先執行 `sudo ai-gate block`。** 導航不會鎖住 AI，只有遙控器和 `block` 會。導航的速度只要停頓超過 0.3 秒（規劃路徑、恢復動作），
+  一直在送指令的 AI 就會插進來，以它的速度上限控制機器人。
+- 限制器重新啟動後（包括主機重開機），AI 一定是鎖住的，因為它不知道之前是不是真人在控制。確認後執行 `sudo ai-gate resume`。
 
 **不要用你自己的帳號跑 AI。** 你的帳號能讀機器人的金鑰，用它跑的 AI 就能繞過閘門。
 
@@ -55,6 +79,10 @@ AI 在另一台電腦時，設 `ai.account = ""`，並用 SSH tunnel 連到 9090
 |---|---|
 | 底盤收不到指令時會自己停（實際量過），而且還是同一個底盤 | 閘門或電腦當掉時，只剩底盤能停車 |
 | 有受保護的底盤在聽，而且沒有任何機器人節點在保護之外執行 | 未受保護的底盤會直接聽 AI 的指令 |
+| `/base/cmd_vel` 只有限制器在發布，`/cmd_vel` 只有限制器在聽 | 底盤沒有加 remap 就不會經過限制器。只做紀錄的節點可以列在 `limiter.other_listeners` |
+| 所有速度 topic 的型別都和 `stamped` 相符 | 型別不同的訊息會無聲地消失 |
+| 機器人的其他節點不能發布 `/base/cmd_vel` | 確認 SROS2 的禁止規則真的生效 |
+| 沒人碰的遙控器和 `idle_zeros` 的設定相符 | 見上面的安裝說明 |
 | 機器人的資料真的能送到入口的帳號 | 不同帳號之間用共享記憶體會無聲地掉資料，所以設定成只用 UDP |
 | 入口只能發布 `/agent/cmd_vel` | 確認 SROS2 權限真的生效 |
 | AI 的帳號讀不到金鑰、改不了閘門和 ROS（連同上層目錄）、沒有 sudo，不在 `docker`、`dialout` 等群組，不能開序列埠、USB、I2C、SPI、GPIO | 這些都能繞過閘門直接碰到馬達 |
@@ -75,16 +103,21 @@ AI 在另一台電腦時，設 `ai.account = ""`，並用 SSH tunnel 連到 9090
 
 ```bash
 sudo CLIENT_PYTHON=/path/to/venv/bin/python python3 ai_gate/test/bypass.py websocket result.json   # 或 mcp、dds、stops、checks、changes
+sudo CLIENT_PYTHON=/path/to/venv/bin/python python3 ai_gate/test/limiter_checks.py faults result.json   # 或 person、setup、core、load（10 分鐘）
 ```
+
+限制器的規則另有不需要 ROS 的測試：`test/test_limiter.py`，以及 `test/motion/on_product.py`（設計規格的測試與真 Nav2 錄製，改接 `limiter.py`）。
+`test/mutate_limiter.py` 逐一拿掉一項保護，確認測試會發現。
 
 CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機上，照上面的方式安裝後執行三輪。
 測試的安裝步驟先把 GitHub 映像裡任何人都能寫入的 `/opt` 等目錄改回 755；不改的話，檢查會拒絕啟動。
 
 ## 已知限制
 
-- **interlock 停住不動（不是當掉）而底盤沒有逾時，機器人會一直走。** 測試裡有這一項，結果就是會繼續走。所以底盤逾時是必要條件。
-- **interlock 當掉時，停車時間沒有保證。** 系統會啟動一個新程式補送零速度，但它要先連上底盤。測試中多數約 1 秒內停住，也量過 3.4 秒；
-  主機忙碌時，曾有新程式 3 秒內沒連上底盤，補送就可能無效。能依靠的只有底盤自己的逾時，所以 `base-test` 沒通過就不開放。
+- **限制器自己當掉或卡住時，只剩底盤的逾時。** 所以 `base-test` 沒通過就不開放。
+- **來源（AI、interlock、導航）停止後，底盤最久 0.60 秒才收到零**，平常約 0.3 秒。這是收到零的時間，車子靜止還要加上煞車：速度 ÷ 減速度。
+- 限制器不分辨機器人自己的節點誰是誰：能用機器人金鑰的程式都可以當作遙控器或導航。它防的是 AI 與設定錯誤，不是被入侵的機器人節點。
+- 給之後的導航核心用的授權 socket 已寫好並用假核心測過，但還沒有核心，安裝時也不會啟用。
 - 只管速度指令。導航目標、手臂、service、action 一律不開放給 AI；人工核准也沒有。
 - 不限制方向、位置和總距離。AI 可以用低速撞到東西，避障要由機器人自己負責。
 - 入口開著時，如果有人在 `robot.bash` 之外重新啟動底盤，要到下次檢查才會發現。重啟機器人節點後請再執行 `sudo ai-gate start`。

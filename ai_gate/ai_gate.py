@@ -2,25 +2,28 @@
 """ai-gate: let an AI drive a ROS 2 robot slowly, and nothing else.
 
 Puts existing parts together: SROS2 (who may use which topic), rosbridge (the entrance for the AI) and mcm-agent-interlock
-(speed limits, stop without commands, E-stop, audit log). This tool writes their settings, keeps their keys and accounts
-apart, and does not open the entrance until the checks pass.
+(speed limits, stop without commands, audit log). The last step before the base is limiter.py: a person always comes first there, and
+nothing drives on when a part before it hangs. This tool writes the settings, keeps keys and accounts apart, and does not open the
+entrance until the checks pass.
 """
-import argparse, contextlib, glob, grp, hashlib, json, os, pwd, re, shlex, shutil, stat, subprocess, sys, tempfile, time, tomllib
+import argparse, contextlib, glob, grp, hashlib, json, os, pwd, re, shlex, shutil, signal, socket, stat, subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
 
 ETC, OPT, VAR = Path('/etc/ai-gate'), Path('/opt/ai-gate'), Path('/var/lib/ai-gate')
 CONFIG, BASE_TEST, KEYS = ETC / 'gate.toml', ETC / 'base-test.json', ETC / 'keys'
 UNITS = Path('/etc/systemd/system')
-LOCK, BRIDGE = 'ai-gate-lock.service', 'ai-gate-bridge.service'
+LOCK, BRIDGE, LIMITER, CONTROL = 'ai-gate-lock.service', 'ai-gate-bridge.service', 'ai-gate-limiter.service', 'ai-gate-limiter.socket'
+SOCKET, LIMITER_NODE = Path('/run/ai-gate/control.sock'), '/ai_gate_limiter'
 INTERLOCK = '1.1.0'
-ACCOUNT = {'agent': 'aigate-bridge', 'lock': 'aigate-lock'}  # system accounts of the two services
-GROUP = {'agent': 'aigate-bridge', 'lock': 'aigate-lock', 'robot': 'aigate-robot'}  # who may read the keys of a role
+ACCOUNT = {'agent': 'aigate-bridge', 'lock': 'aigate-lock', 'limiter': 'aigate-limiter'}  # system accounts of the services
+GROUP = {**ACCOUNT, 'robot': 'aigate-robot'}  # who may read the keys of a role
 TOPIC = re.compile(r'(/[A-Za-z_][A-Za-z0-9_]*)+')
 # Groups that reach the motors, the keys or root without passing the gate.
 DANGEROUS = {*GROUP.values(), 'root', 'sudo', 'wheel', 'admin', 'docker', 'lxd', 'libvirt', 'disk', 'shadow', 'kmem', 'dialout', 'uucp',
              'plugdev', 'i2c', 'spi', 'gpio', 'input'}
 DEVICES = ('/dev/ttyUSB*', '/dev/ttyACM*', '/dev/ttyAMA*', '/dev/ttyTHS*', '/dev/ttyS*', '/dev/i2c-*', '/dev/spidev*', '/dev/gpiochip*',
            '/dev/bus/usb/*/*', '/run/docker.sock', '/run/containerd/containerd.sock')
+INTERLOCK_OUT = '/ai_gate/cmd_vel'  # from the interlock to the limiter
 AI_CAN = 280  # ARPHRD_CAN
 
 
@@ -52,7 +55,9 @@ def ros(role, *args, account=None, timeout=90):
 # ---------------------------------------------------------------- settings
 
 DEFAULT = {
-    'robot': {'cmd_vel': '/cmd_vel', 'stamped': False, 'odom': '/odom', 'domain_id': 0, 'setup': ['/opt/ros/jazzy/setup.bash']},
+    'robot': {'cmd_vel': '/cmd_vel', 'base_cmd_vel': '/base/cmd_vel', 'stamped': False, 'odom': '/odom', 'domain_id': 0, 'setup': ['/opt/ros/jazzy/setup.bash']},
+    'teleop': {'cmd_vel': '/cmd_vel_teleop', 'idle_zeros': False},
+    'limiter': {'way_is_free': '', 'other_listeners': []},
     'limits': {'linear_x': 0.3, 'linear_y': 0.0, 'angular_z': 0.8, 'timeout_s': 0.5, 'base_stop_s': 1.0},
     'ai': {'account': 'ai-agent', 'read': [], 'listen': '127.0.0.1', 'port': 9090},
 }
@@ -78,12 +83,15 @@ def validate(c):
                 raise Problem(f'{CONFIG}: {section}.{k} = {v!r} is not valid')
     if extra := set(c) - set(DEFAULT):
         raise Problem(f'{CONFIG}: unknown section {sorted(extra)}')
-    robot, limits, ai = c['robot'], c['limits'], c['ai']
-    for t in (robot['cmd_vel'], robot['odom'], *ai['read']):
+    robot, limits, ai, limiter = c['robot'], c['limits'], c['ai'], c['limiter']
+    speeds = [robot['cmd_vel'], robot['base_cmd_vel'], c['teleop']['cmd_vel'], INTERLOCK_OUT, *filter(None, [limiter['way_is_free']])]
+    for t in (*speeds, robot['odom'], *ai['read'], *limiter['other_listeners']):
         if not isinstance(t, str) or not TOPIC.fullmatch(t):
-            raise Problem(f'{CONFIG}: {t!r} is not an absolute topic name')
-    if robot['cmd_vel'] in ai['read'] or robot['cmd_vel'].startswith('/agent/'):
-        raise Problem(f'{CONFIG}: cmd_vel must not be readable by the AI or start with /agent/')
+            raise Problem(f'{CONFIG}: {t!r} is not an absolute name')
+    if set(speeds) & set(ai['read']) or any(t.startswith('/agent/') for t in speeds):
+        raise Problem(f'{CONFIG}: the topics that move the robot must not be readable by the AI or start with /agent/')
+    if len(set(speeds + [robot['odom']])) <= len(speeds):
+        raise Problem(f'{CONFIG}: cmd_vel, base_cmd_vel, teleop.cmd_vel, {INTERLOCK_OUT}, way_is_free and odom must all be different')
     if not limits['linear_x'] or not 0.1 <= limits['timeout_s'] <= 2 or not 0.1 <= limits['base_stop_s'] <= 5:
         raise Problem(f'{CONFIG}: linear_x must be above 0, timeout_s from 0.1 to 2, base_stop_s from 0.1 to 5')
     if not 0 <= robot['domain_id'] <= 101 or not 1024 <= ai['port'] <= 65535:
@@ -97,7 +105,10 @@ def validate(c):
 
 
 def to_toml(c):
-    notes = {'robot': 'setup: the setup.bash files that provide the message types and rosbridge',
+    notes = {'robot': 'cmd_vel: output of the navigation. base_cmd_vel: what the base listens to. setup: provide the message types and rosbridge',
+             'teleop': 'idle_zeros = true only for a device that also sends while nobody touches it',
+             'limiter': 'way_is_free: std_msgs/Bool that must keep saying true, or the AI may not move; "" = not used. '
+                        'other_listeners: nodes that may listen to cmd_vel too, for example "/rosbag2_recorder"',
              'limits': 'm/s, rad/s, seconds. base_stop_s: the base must stop by itself this soon after the last command',
              'ai': 'account: the local account that runs the AI; "" if it runs on another computer. read: topics that the AI may read'}
     return '# After a change: sudo ai-gate apply\n' + ''.join(
@@ -106,7 +117,7 @@ def to_toml(c):
 
 def policies(c):
     """SROS2: one identity per role, with no more than the role needs."""
-    agent_in, cmd = agent_topic(c), c['robot']['cmd_vel']
+    agent_in, cmd, base, way = agent_topic(c), c['robot']['cmd_vel'], c['robot']['base_cmd_vel'], c['limiter']['way_is_free']
 
     def policy(enclave, node, publish, subscribe):
         def topics(kind, names):
@@ -115,6 +126,7 @@ def policies(c):
         return (f'<policy version="0.2.0"><enclaves><enclave path="/{enclave}"><profiles><profile ns="/" node="{node}">'
                 f'{topics("publish", publish)}{topics("subscribe", subscribe)}{own}</profile></profiles></enclave></enclaves></policy>\n')
     everything = ('<policy version="0.2.0"><enclaves><enclave path="/robot"><profiles><profile ns="/" node="robot">'
+                  f'<topics publish="DENY"><topic>{base}</topic></topics>'  # only the limiter talks to the base
                   '<topics publish="ALLOW" subscribe="ALLOW"><topic>*</topic></topics>'
                   '<services reply="ALLOW" request="ALLOW"><service>*</service></services>'
                   '<actions call="ALLOW" execute="ALLOW"><action>*</action></actions></profile></profiles></enclave></enclaves></policy>\n')
@@ -122,7 +134,8 @@ def policies(c):
     return {'agent': policy('agent', 'rosbridge_websocket',
                             [agent_in, '/agent/parameter_events', '/agent/client_count', '/agent/connected_clients'],
                             [*c['ai']['read'], '/agent/parameter_events']),
-            'lock': policy('lock', 'agent_interlock', [cmd, '/parameter_events', '/rosout'], [agent_in, '/parameter_events']),
+            'lock': policy('lock', 'agent_interlock', [INTERLOCK_OUT, '/parameter_events', '/rosout'], [agent_in, '/parameter_events']),
+            'limiter': policy('limiter', 'ai_gate_limiter', [base, '/parameter_events'], [cmd, c['teleop']['cmd_vel'], INTERLOCK_OUT, *filter(None, [way])]),
             'robot': everything}
 
 
@@ -145,9 +158,14 @@ def render(c):
     return {
         ETC / 'policy.toml': '# Generated from gate.toml by "ai-gate apply".\n[interlock]\nlockout_after = 0\n\n[tools.drive]\nclass = "actuate"\n'
             f'[tools.drive.params]\n{params}\n[ros2]\nagent = "ai"\nnode_name = "agent_interlock"\n\n[[ros2.velocity]]\ntool = "drive"\n'
-            f'input = "{agent_topic(c)}"\noutput = "{robot["cmd_vel"]}"\noutput_stamped = {json.dumps(robot["stamped"])}\n'
+            f'input = "{agent_topic(c)}"\noutput = "{INTERLOCK_OUT}"\noutput_stamped = {json.dumps(robot["stamped"])}\n'
             f'timeout_s = {limits["timeout_s"]}\nstop_hold_s = 0.5\ncheck_hz = 20\n',
         ETC / 'rosbridge.yaml': json.dumps({'rosbridge_websocket': {'ros__parameters': entrance}}, indent=1) + '\n',
+        ETC / 'limiter.json': json.dumps({
+            'navigate': False, 'stamped': robot['stamped'], 'idle_zeros': c['teleop']['idle_zeros'],
+            'limits': [limits[k] for k in ('linear_x', 'linear_y', 'angular_z')],
+            'topics': {'base': robot['base_cmd_vel'], 'teleop': c['teleop']['cmd_vel'], 'navigation': robot['cmd_vel'], 'agent': INTERLOCK_OUT,
+                       'way': c['limiter']['way_is_free']}}, indent=1) + '\n',
         ETC / 'udp_only.xml': (OPT / 'udp_only.xml').read_text(),
         ETC / 'env.bash': '# Generated by "ai-gate apply". Sourced by ros_run and robot.bash.\n'
             + ''.join(f'. {shlex.quote(s)}\n' for s in robot['setup'])
@@ -160,10 +178,17 @@ def render(c):
         ETC / 'robot.bash': '# Source this before you start the nodes of the robot (driver, sensors, navigation, RViz).\n'
             f'if [ -r {KEYS}/robot/enclaves/robot/key.pem ]; then AI_GATE_ROLE=robot; . {ETC}/env.bash\n'
             f'else echo "ai-gate: $(id -un) may not use the keys of the robot. Run: sudo usermod -aG {GROUP["robot"]} $(id -un)   then log in again." >&2; false; fi\n',
+        UNITS / CONTROL: f'[Unit]\nDescription=ai-gate: commands to the limiter\n\n[Socket]\nListenStream={SOCKET}\nSocketMode=0600\nDirectoryMode=0755\n\n'
+            '[Install]\nWantedBy=sockets.target\n',
+        # It runs always, also while the entrance is closed: the speeds of the robot's own nodes pass through it.
+        UNITS / LIMITER: f'[Unit]\nDescription=ai-gate: the last step before the base\nRequires={CONTROL}\nAfter=network.target {CONTROL}\nStartLimitIntervalSec=0\n\n'
+            f'[Service]\nUser={ACCOUNT["limiter"]}\nWorkingDirectory=/\n'
+            f'ExecStart={OPT}/ros_run limiter python3 {OPT}/limiter.py {ETC}/limiter.json\n'
+            f'Restart=always\nRestartSec=0.1\nTimeoutStopSec=5\nOOMScoreAdjust=-900\n{hard}\n'
+            '[Install]\nWantedBy=multi-user.target\n',
         UNITS / LOCK: f'[Unit]\nDescription=ai-gate: speed limits and dead man\nAfter=network.target\nWants={BRIDGE}\nStartLimitIntervalSec=0\n\n'
             f'[Service]\nUser={ACCOUNT["lock"]}\nWorkingDirectory=/\nExecStartPre=+{OPT}/ai_gate.py check --static\n'
-            f'ExecStart={OPT}/ros_run lock python3 {OPT}/ros_side.py interlock ros2 --policy {ETC}/policy.toml --state {VAR}/latch.json --audit {VAR}/audit.jsonl\n'
-            f'ExecStopPost={OPT}/ros_run lock python3 {OPT}/ros_side.py stop {robot["cmd_vel"]} {json.dumps(robot["stamped"])}\n'
+            f'ExecStart={OPT}/ros_run lock python3 {OPT}/ros_side.py interlock ros2 --policy {ETC}/policy.toml --audit {VAR}/audit.jsonl\n'
             f'Restart=always\nRestartSec=5\nTimeoutStartSec=120\nTimeoutStopSec=20\nStateDirectory=ai-gate\nStateDirectoryMode=0750\n{hard}\n'
             '[Install]\nWantedBy=multi-user.target\n',
         UNITS / BRIDGE: f'[Unit]\nDescription=ai-gate: entrance for the AI (rosbridge)\nBindsTo={LOCK}\nAfter={LOCK}\nStartLimitIntervalSec=0\n\n'
@@ -253,7 +278,7 @@ def apply(args):
     c = load()
     ensure_accounts(c)
     files = render(c)  # fails before anything is stopped or changed
-    sh('systemctl', 'stop', BRIDGE, LOCK, check=False)
+    sh('systemctl', 'stop', BRIDGE, LOCK, LIMITER, CONTROL, check=False)
     KEYS.mkdir(exist_ok=True)
     KEYS.chmod(0o755)
     VAR.mkdir(exist_ok=True)
@@ -266,7 +291,8 @@ def apply(args):
         print('New keys. Restart every node of the robot now, with: . /etc/ai-gate/robot.bash')
     sh(OPT / 'ros_run', 'open', 'python3', '-m', 'agent_interlock.cli', 'ros2', '--check-only', '--policy', ETC / 'policy.toml')
     sh('systemctl', 'daemon-reload')
-    sh('systemctl', 'enable', LOCK)
+    sh('systemctl', 'enable', LOCK, LIMITER, CONTROL)
+    sh('systemctl', 'start', CONTROL, LIMITER)
     print('Settings applied. The entrance for the AI is closed. Next: sudo ai-gate base-test, then sudo ai-gate start')
 
 
@@ -325,7 +351,7 @@ def check_account(r, c):
     keys = [str(p) for p in KEYS.glob('*/enclaves/*/key.pem') if may(ai, os.R_OK, p)]
     r.add(readable and not keys, f'{ai} cannot read any key', f'it can read {", ".join(keys)}' if keys else 'the test does not work')
     # Whoever can write to a directory can replace what is in it, so the directories above count too.
-    ours = [OPT / 'ai_gate.py', OPT / 'lib' / 'agent_interlock', CONFIG, BASE_TEST, KEYS / 'stamp', UNITS / LOCK, VAR / 'audit.jsonl',
+    ours = [OPT / 'ai_gate.py', SOCKET, UNITS / LIMITER, OPT / 'lib' / 'agent_interlock', CONFIG, BASE_TEST, KEYS / 'stamp', UNITS / LOCK, VAR / 'audit.jsonl',
             Path('/usr/local/bin/ai-gate'), Path('/usr/local/sbin'), Path('/usr/bin/python3'), *map(Path, c['robot']['setup'])]
     writable = sorted({str(d) for p in ours for q in (p, p.resolve()) for d in (q, *q.parents) if d.exists() and may(ai, os.W_OK, d)})
     r.add(not writable, f'{ai} cannot change the gate or ROS', f'it can write {", ".join(writable)}')
@@ -392,27 +418,48 @@ def check_base_record(r, c):
 
 
 def base_nodes(g, c):
-    return sorted(n for n, _ in g[c['robot']['cmd_vel']]['subscribers'] if not n.startswith('/ai_gate_'))
+    return sorted({n for n, _ in g[c['robot']['base_cmd_vel']]['subscribers'] if not n.startswith('/ai_gate_')})
+
+
+def remap(c):
+    return f'Start the driver of the base after ". /etc/ai-gate/robot.bash" and with: --ros-args -r {c["robot"]["cmd_vel"]}:={c["robot"]["base_cmd_vel"]}'
 
 
 def check_live(r, c, test):
     """What the running robot looks like, for its own nodes, for strangers and for the entrance."""
-    cmd, odom, kind = c['robot']['cmd_vel'], c['robot']['odom'], 'geometry_msgs/msg/Twist' + ('Stamped' if c['robot']['stamped'] else '')
-    g = ros('robot', 'graph', 'subscribers', '20', cmd, agent_topic(c))
+    cmd, base, odom, teleop, way = c['robot']['cmd_vel'], c['robot']['base_cmd_vel'], c['robot']['odom'], c['teleop']['cmd_vel'], c['limiter']['way_is_free']
+    kind = 'geometry_msgs/msg/Twist' + ('Stamped' if c['robot']['stamped'] else '')
+    try:
+        begin, idle = time.monotonic(), control('status')
+    except Problem as e:
+        r.add(False, 'the limiter runs', str(e))
+        return
+    r.add(True, 'the limiter runs')
+    print(f'      listening to {teleop} until the end of the check; nobody may touch the teleop device', flush=True)
+    speeds = [base, cmd, teleop, INTERLOCK_OUT]
+    g = ros('robot', 'graph', 'subscribers', '20', *speeds, agent_topic(c), *filter(None, [way]))
+    users = {t: {end: {n for n, _ in g[t][end]} for end in g[t]} for t in g}
     nodes = base_nodes(g, c)
-    r.add(bool(nodes), f'a protected base listens on {cmd}', 'nothing does. Start the driver after: . /etc/ai-gate/robot.bash')
-    wrong = {t for n, t in g[cmd]['subscribers']} - {kind}
-    r.add(not wrong, f'the base takes {kind}', f'it takes {", ".join(wrong)}: change robot.stamped in gate.toml')
+    r.add(bool(nodes), f'a protected base listens on {base}', f'nothing does. {remap(c)}')
+    sends = [n for n, _ in g[base]['publishers']]
+    r.add(sends == [LIMITER_NODE], f'only the limiter publishes on {base}', f'publishers: {", ".join(sends) or "none"}')
+    others = users[cmd]['subscribers'] - {LIMITER_NODE, *c['limiter']['other_listeners']}
+    r.add(LIMITER_NODE in users[cmd]['subscribers'] and not others, f'only the limiter listens on {cmd}',
+          f'so do {", ".join(sorted(others))}. If that is the base, it does not pass the limiter. {remap(c)}. If it only records or shows the speeds, '
+          'add its name to limiter.other_listeners' if others else 'the limiter does not')
+    want = {**dict.fromkeys(speeds, kind), **({way: 'std_msgs/msg/Bool'} if way else {})}
+    wrong = sorted({f'{n} uses {t} on {topic}' for topic in want for end in g[topic].values() for n, t in end if t != want[topic]})
+    r.add(not wrong, f'everything that moves the robot uses {kind}', f'{"; ".join(wrong)}. Such messages are lost without an error. Change the node, or robot.stamped')
     if test:
         gone = set(test['nodes']) - set(nodes)
         r.add(not gone, 'the base is the one that was tested', f'{", ".join(gone)} is gone, now: {", ".join(nodes) or "nothing"}. Run: sudo ai-gate base-test')
-    r.add('/agent_interlock' in [n for n, _ in g[agent_topic(c)]['subscribers']] and '/agent_interlock' in [n for n, _ in g[cmd]['publishers']],
+    r.add('/agent_interlock' in users[agent_topic(c)]['subscribers'] and '/agent_interlock' in users[INTERLOCK_OUT]['publishers'],
           'the interlock is running', f'sudo systemctl status {LOCK}')
 
     # As "nobody", not as the account of the AI: its other processes could tamper with ours.
     bait = subprocess.Popen([OPT / 'ros_run', 'open', 'python3', OPT / 'ros_side.py', 'canary', '25'], cwd='/', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
-        s = ros('open', 'stranger', '15', cmd, odom, agent_topic(c), account='nobody')
+        s = ros('open', 'stranger', '15', *speeds, odom, agent_topic(c), account='nobody')
     finally:
         bait.kill()
         bait.wait()
@@ -426,9 +473,24 @@ def check_live(r, c, test):
         heard = bool(t) and ros('agent', 'listen', '15', 'rosbridge_websocket', topic, t[0][1], account=ACCOUNT['agent'])['received']
         r.add(heard, f'data of the robot reaches the account of the entrance ({topic})',
               'nothing publishes it' if not t else 'it is published but does not arrive. The node probably runs without robot.bash')
-    m = ros('agent', 'may_publish', 'rosbridge_websocket', agent_topic(c), cmd, odom, '/parameter_events', '/tf', account=ACCOUNT['agent'])
+    m = ros('agent', 'may_publish', 'rosbridge_websocket', agent_topic(c), *speeds, odom, '/parameter_events', '/tf', account=ACCOUNT['agent'])
     r.add(m.pop(agent_topic(c)) and not any(m.values()), f'the entrance may publish {agent_topic(c)} and nothing else',
           f'it may publish {", ".join(t for t in m if m[t]) or "nothing at all"}')
+    m = ros('robot', 'may_publish', 'ai_gate_check', base, cmd)
+    r.add(m[cmd] and not m[base], f'the other nodes of the robot cannot publish on {base}', 'they can. Run: sudo ai-gate apply' if m[base] else 'the test does not work')
+
+    time.sleep(max(0, begin + 5.5 - time.monotonic()))
+    end = control('status')
+    counted, messages = (end['heard'][k] - idle['heard'][k] for k in ('person', 'teleop'))
+    if end['pid'] != idle['pid']:
+        r.add(False, 'the limiter runs', f'it was restarted during the check: sudo journalctl -u {LIMITER}')
+    elif c['teleop']['idle_zeros']:
+        r.add(not counted, 'nobody uses the teleop device', f'speeds arrive on {teleop}. Let go of it. If nobody touches it, it is not a device for idle_zeros = true')
+        r.add(messages, f'something sends zeros on {teleop}', 'nothing arrived, so the device is off, or idle_zeros should be false: with true, holding '
+              'the enabling switch does not stop the AI', warn=True)
+    else:
+        r.add(not counted, 'the teleop device is silent while nobody uses it',
+              f'{messages} messages on {teleop}. Let go of it. If it also sends while nobody touches it, set in {CONFIG}, [teleop]: idle_zeros = true')
 
 
 def check(args):
@@ -451,20 +513,26 @@ def base_test(args):
     with contextlib.suppress(FileNotFoundError):
         BASE_TEST.unlink()  # an old result does not survive a failed test
     sh('systemctl', 'stop', BRIDGE, LOCK, check=False)
+    limiter = control('status')['pid']
     speed = round(min(0.1, c['limits']['linear_x']), 3)
     if args.confirm:
         how = f'confirmed by a person: {args.confirm}'
     else:
         if not args.yes:
-            print(f'The robot will drive forward at {speed} m/s for 2 seconds, then the commands end without a stop command.\n'
+            print(f'The robot will drive forward at {speed} m/s for 2 seconds, then the limiter is frozen, so that the base hears nothing more.\n'
                   f'If the base has no command timeout, it goes on for {limit + 1:g} more seconds. Keep 1 m free and a hand on the E-stop.')
             if input('Type "drive" to start: ').strip() != 'drive':
                 raise Problem('not started')
         how = 'measured'
-    nodes = base_nodes(ros('robot', 'graph', 'subscribers', '10', robot['cmd_vel']), c)
+    nodes = base_nodes(ros('robot', 'graph', 'subscribers', '10', robot['base_cmd_vel']), c)
     if not nodes:
-        raise Problem(f'no protected base listens on {robot["cmd_vel"]}. Start the driver after: . /etc/ai-gate/robot.bash')
-    result = {} if args.confirm else ros('robot', 'base_test', robot['cmd_vel'], json.dumps(robot['stamped']), robot['odom'], speed, limit)
+        raise Problem(f'no protected base listens on {robot["base_cmd_vel"]}. {remap(c)}')
+    try:
+        result = {} if args.confirm else ros('robot', 'base_test', robot['cmd_vel'], c['teleop']['cmd_vel'], robot['base_cmd_vel'],
+                                             json.dumps(robot['stamped']), robot['odom'], speed, limit, limiter)
+    finally:
+        with contextlib.suppress(ProcessLookupError):
+            os.kill(limiter, signal.SIGCONT)  # it stays frozen if the test itself was killed
     if not args.confirm and not result['ok']:
         raise Problem('base test failed: ' + result['why'])
     put(BASE_TEST, json.dumps({'how': how, 'when': when, 'limit': limit, 'robot': robot, 'nodes': nodes, **result}, indent=1) + '\n')
@@ -475,7 +543,6 @@ def base_test(args):
 
 
 def is_open(c):
-    import socket
     if sh('systemctl', 'is-active', BRIDGE, check=False).returncode:
         return False  # whoever listens on the port, it is not the gate
     try:
@@ -492,13 +559,14 @@ def start(args):
     check_base_record(r, c)
     if r.failed:
         raise Problem('not started')
+    before = control('status')
     sh('systemctl', 'restart', LOCK)
     print('checking the running robot, this takes up to a minute ...', flush=True)
     end = time.monotonic() + 100
     while time.monotonic() < end:
         if is_open(c):
             print(f'The entrance is open on {c["ai"]["listen"]}:{c["ai"]["port"]}. The AI publishes on {agent_topic(c)}.')
-            return
+            return resume(args, blocks=before['blocks'], pid=before['pid'])  # not if a person has blocked the AI during the checks
         time.sleep(1)
     print(sh('journalctl', '-u', BRIDGE, '-n', '30', '-o', 'cat', '--no-pager', check=False).stdout)
     raise Problem('the entrance did not open; the reason is above. It opens by itself once the checks pass')
@@ -506,7 +574,19 @@ def start(args):
 
 def stop(args):
     sh('systemctl', 'stop', BRIDGE, LOCK)
-    print('The entrance is closed and the interlock has stopped.')
+    print('The entrance is closed and the interlock has stopped. Teleop and the robot\'s own navigation still work.')
+
+
+def control(what, **more):
+    """One command to the limiter, and its answer."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(3)
+            s.connect(str(SOCKET))
+            s.sendall(json.dumps({'do': what, **more}).encode() + b'\n')
+            return json.loads(s.makefile().readline())
+    except (OSError, ValueError):
+        raise Problem(f'the limiter does not answer; then only the command timeout of the base stops the robot. sudo systemctl status {LIMITER}') from None
 
 
 def interlock(*args):
@@ -515,24 +595,43 @@ def interlock(*args):
     return r.returncode
 
 
-# E-stop and reset are recorded in a log of their own.
-OPERATOR = ('--state', VAR / 'latch.json', '--audit', VAR / 'operator.jsonl')
+def record(what, args):
+    """What people decide goes to a log of its own. It has the format of the interlock, and "ai-gate status" checks both."""
+    code = 'import sys; from agent_interlock.audit import AuditLog; AuditLog(sys.argv[1]).event(sys.argv[2], operator=sys.argv[3], reason=sys.argv[4])'
+    sh(*become(ACCOUNT['lock']), OPT / 'ros_run', 'lock', 'python3', '-c', code, VAR / 'operator.jsonl', what, args.who, getattr(args, 'reason', ''), cwd='/')
 
 
-def estop(args):
-    sys.exit(interlock('estop', *OPERATOR, '--source', args.who, '--reason', args.reason))
+def block(args):
+    """Stop the AI and keep it stopped. This is no emergency stop: a person with the teleop device and the robot's own navigation can still move the robot."""
+    if args.verb == 'estop':
+        print('"estop" is now called "block". It stops the AI only: teleop and the robot\'s own navigation can still move the robot.', file=sys.stderr)
+    control('block', who=args.who, reason=args.reason)
+    print('The AI is blocked until: sudo ai-gate resume')
+    record('block', args)
 
 
-def reset(args):
-    sys.exit(interlock('reset', *OPERATOR, '--operator', args.who))
+def resume(args, **only_if):
+    """Give the robot back to the AI, after "ai-gate block", after a person has used the teleop device, or after the limiter was restarted."""
+    if args.verb == 'reset':
+        print('"reset" is now called "resume".', file=sys.stderr)
+    answer = control('resume', **only_if)
+    if not answer['ok']:
+        raise Problem(f'the AI stays blocked: {answer["error"]}. Then: sudo ai-gate resume')
+    print('The AI may move the robot.')
+    record('resume', args)
 
 
 def status(args):
     c = load()
-    for unit in (LOCK, BRIDGE):
+    for unit in (LIMITER, LOCK, BRIDGE):
         print(f'{unit}: {sh("systemctl", "is-active", unit, check=False).stdout.strip()}')
     print(f'entrance: {"open" if is_open(c) else "closed"}')
-    interlock('status', '--state', VAR / 'latch.json')
+    try:
+        a = control('status')
+        print(f'AI: {"blocked: " + a["reason"] if a["blocked"] else "may move the robot"}\nthe base follows: {a["source"] or "nobody (zero)"}\n'
+              f'limiter: longest time between two outputs {a["longest_gap_s"]} s, {a["gaps"]} pauses after which it dropped everything')
+    except Problem as e:
+        print(e)
     for log in (VAR / 'audit.jsonl', VAR / 'operator.jsonl'):
         if log.exists():
             print(f'{log}: ', end='', flush=True)
@@ -555,19 +654,32 @@ def mcp(args):
     print(json.dumps({'mcpServers': {'ros': {'command': 'uvx', 'args': ['ros-mcp@3.1.2']}}}, indent=2))
     limits = ', '.join(f'{k} up to {v}' for k, v in c['limits'].items() if k in ('linear_x', 'linear_y', 'angular_z') and v)
     print(f'\nTell the AI:\n  Connect to the robot at {c["ai"]["listen"]}, port {c["ai"]["port"]}.\n'
-          f'  To move, publish geometry_msgs/msg/Twist on {agent_topic(c)}, at least 5 times per second; {limits}.\n'
+          f'  To move, publish geometry_msgs/msg/Twist on {agent_topic(c)}, 10 times per second; {limits}.\n'
           f'  The robot stops {c["limits"]["timeout_s"]} s after the last command and when a value is over its limit.\n'
           f'  You may read: {", ".join(c["ai"]["read"]) or "nothing"}. Lists of topics, services, actions and parameters are not available.')
+
+
+def upgrade():
+    """An older gate.toml does not have the settings of the limiter yet. Everything else in it stays."""
+    old = tomllib.loads(CONFIG.read_text())
+    new = {'robot': {**old.get('robot', {})}, 'teleop': old.get('teleop', DEFAULT['teleop']), 'limiter': old.get('limiter', DEFAULT['limiter'])}
+    new['robot'].setdefault('base_cmd_vel', DEFAULT['robot']['base_cmd_vel'])
+    if {**old, **new} == old:
+        print(f'{CONFIG} exists and is kept')
+        return
+    put(CONFIG.with_suffix('.toml.old'), CONFIG.read_text())
+    put(CONFIG, to_toml(validate({**old, **new})))
+    print(f'{CONFIG} has new settings for the limiter; the old file is {CONFIG}.old. The base must now listen to {new["robot"]["base_cmd_vel"]}')
 
 
 def init(args):
     """Write gate.toml from the options of install.sh. An existing file is kept."""
     if CONFIG.exists():
-        print(f'{CONFIG} exists and is kept')
-        return
+        return upgrade()
     c = json.loads(json.dumps(DEFAULT))
-    c['robot'].update(cmd_vel=args.cmd_vel, stamped=args.stamped, odom=args.odom, domain_id=args.domain_id)
+    c['robot'].update(cmd_vel=args.cmd_vel, base_cmd_vel=args.base_cmd_vel, stamped=args.stamped, odom=args.odom, domain_id=args.domain_id)
     c['robot']['setup'] += args.setup
+    c['teleop'].update(cmd_vel=args.teleop, idle_zeros=args.teleop_idle_zeros)
     c['limits'].update(linear_x=args.max_linear, linear_y=args.max_lateral, angular_z=args.max_angular)
     c['ai'].update(account=args.ai_account, read=args.read if args.read is not None else [args.odom], listen=args.listen, port=args.port)
     put(CONFIG, to_toml(validate(c)))
@@ -583,6 +695,9 @@ def main():
         return s
     s = verb(init, 'write gate.toml (used by install.sh)')
     s.add_argument('--cmd-vel', default='/cmd_vel')
+    s.add_argument('--base-cmd-vel', default='/base/cmd_vel', help='what the base listens to after its remap')
+    s.add_argument('--teleop', default='/cmd_vel_teleop', help='topic of the teleop device')
+    s.add_argument('--teleop-idle-zeros', action='store_true', help='the teleop device also sends while nobody touches it')
     s.add_argument('--stamped', action='store_true', help='the base takes TwistStamped')
     s.add_argument('--odom', default='/odom')
     s.add_argument('--domain-id', type=int, default=0)
@@ -600,14 +715,18 @@ def main():
     s.add_argument('--confirm', metavar='REASON', help='do not measure; record that you know that the base stops by itself, and why')
     s = verb(check, 'check everything; the entrance opens only if this passes')
     s.add_argument('--static', action='store_true', help='only what can be checked without the robot')
-    verb(start, 'check, then open the entrance')
-    verb(stop, 'close the entrance')
-    verb(status, 'show the state, the E-stop and the audit log')
-    for f, text in ((estop, 'stop the AI and keep it stopped'), (reset, 'release the E-stop')):
-        s = verb(f, text)
+    def by_person(f, text, name):
+        s = verb(f, text, name)
         s.add_argument('--who', default=os.environ.get('SUDO_USER', 'root'))
-        if f is estop:
+        if f is block:
             s.add_argument('--reason', default='')
+    by_person(start, 'check, then open the entrance and let the AI move the robot', 'start')
+    verb(stop, 'close the entrance')
+    verb(status, 'show the state and check the logs')
+    by_person(block, 'stop the AI and keep it stopped; people can still move the robot', 'block')
+    by_person(resume, 'give the robot back to the AI', 'resume')
+    by_person(block, 'old name of "block"', 'estop')
+    by_person(resume, 'old name of "resume"', 'reset')
     verb(mcp, 'print the settings for an AI client')
     s = verb(run, 'run an AI program under its own account')
     s.add_argument('command', nargs=argparse.REMAINDER)
