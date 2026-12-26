@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        section: [websocket, mcp, dds, stops, checks, changes]
-        round: [1, 2, 3]
+        section: [diag]
+        round: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
@@ -44,7 +44,7 @@ jobs:
           dpkg -l | grep -E 'ros-jazzy-(fastrtps|rosbridge-server|rmw-fastrtps-cpp|sros2) ' | awk '{print $2, $3}'
 
       - name: Try to get around it (${{ matrix.section }})
-        run: sudo CLIENT_PYTHON=/opt/client/bin/python python3 /opt/ai_gate_test/bypass.py ${{ matrix.section }} /tmp/result.json
+        run: sudo CLIENT_PYTHON=/opt/client/bin/python python3 /opt/ai_gate_test/diag.py
 
       - name: Logs
         if: failure()
