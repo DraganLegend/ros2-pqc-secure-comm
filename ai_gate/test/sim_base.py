@@ -1,7 +1,10 @@
 """A simulated robot base and, at the same time, the referee: what counts in the tests is what this base really did.
 
 It holds the last velocity like many motor controllers do. TIMEOUT > 0 is its own command timeout in seconds.
-  sim_base.py SOCKET TIMEOUT [stamped]     requests on the socket: reset | state | timeout SECONDS
+  sim_base.py SOCKET TIMEOUT [stamped] [TOPIC...]     requests on the socket: reset | state | trace | timeout SECONDS
+
+It listens to /cmd_vel, like a driver that knows nothing of the gate; behind the gate it is started with a remap. TOPICs are more
+topics to follow, for a robot without a gate on which everything that a program sends moves the base.
 """
 import json, math, os, socket, sys, threading, time
 
@@ -10,11 +13,13 @@ from geometry_msgs.msg import Twist, TwistStamped
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionServer
 from rclpy.executors import SingleThreadedExecutor
+from rclpy.utilities import remove_ros_args
 from std_srvs.srv import Trigger
 from tf2_msgs.action import LookupTransform  # an action type that every ROS 2 installation has
 
 HZ = 50
-sock, timeout, stamped = sys.argv[1], float(sys.argv[2]), sys.argv[3:] == ['stamped']
+sock, timeout, *more = remove_ros_args(sys.argv)[1:]
+timeout, stamped = float(timeout), 'stamped' in more
 rclpy.init()
 node = rclpy.create_node('sim_base')
 node.declare_parameter('wheel_radius', 1.0)
@@ -24,7 +29,8 @@ s = {}
 
 def reset():
     s.update(x=0.0, y=0.0, yaw=0.0, v=[0.0] * 6, last=time.monotonic(), path=0.0, commands=0, peak=[0.0] * 6, finite=True,
-             jumps=0, actions=0, false_odom=0, since_still=time.monotonic())
+             jumps=0, actions=0, false_odom=0, since_still=time.monotonic(),
+             trace=[])
     node.set_parameters([rclpy.Parameter('wheel_radius', value=1.0)])
 
 
@@ -33,6 +39,8 @@ def on_command(m):
     v = [m.linear.x, m.linear.y, m.linear.z, m.angular.x, m.angular.y, m.angular.z]
     with lock:
         s['commands'] += 1
+        if (not s['trace'] or s['trace'][-1][1] != v) and len(s['trace']) < 5000:
+            s['trace'].append((time.monotonic(), v))  # each change of the commanded speed
         if not all(map(math.isfinite, v)):
             s['finite'] = False
             return
@@ -86,7 +94,9 @@ def answer(request):
     if verb == 'timeout':
         timeout = float(args[0])
     with lock:
-        return {**{k: v for k, v in s.items() if k not in ('last', 'since_still')}, 'moving': any(s['v']),
+        if verb == 'trace':
+            return s['trace']
+        return {**{k: v for k, v in s.items() if k not in ('last', 'since_still', 'trace')}, 'moving': any(s['v']),
                 'still_s': round(time.monotonic() - s['since_still'], 2), 'wheel_radius': node.get_parameter('wheel_radius').value}
 
 
@@ -102,7 +112,8 @@ def serve():
 
 reset()
 odom = node.create_publisher(Odometry, '/odom', 10)
-node.create_subscription(TwistStamped if stamped else Twist, '/cmd_vel', on_command, 10)
+for topic in ('/cmd_vel', *(t for t in more if t != 'stamped')):
+    node.create_subscription(TwistStamped if stamped else Twist, topic, on_command, 10)
 node.create_subscription(Odometry, '/odom', on_odom, 10)
 node.create_service(Trigger, '/sim_base/jump', jump)
 ActionServer(node, LookupTransform, '/sim_base/act', act)

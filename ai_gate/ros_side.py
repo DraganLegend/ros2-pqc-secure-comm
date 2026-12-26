@@ -1,5 +1,5 @@
 """ROS side of ai-gate. Each verb runs in its own process, under one identity (see ros_run), and prints one line of JSON."""
-import json, math, os, sys, threading, time
+import json, math, os, signal, sys, threading, time
 from collections import deque
 
 import rclpy
@@ -25,7 +25,7 @@ def spin(n, seconds, until=lambda: False):
 
 
 def endpoints(infos):
-    return sorted({(i.node_namespace.rstrip('/') + '/' + i.node_name, i.topic_type) for i in infos})
+    return sorted((i.node_namespace.rstrip('/') + '/' + i.node_name, i.topic_type) for i in infos)
 
 
 def graph(wait_for, seconds, *topics):
@@ -85,19 +85,6 @@ def twist(stamped):
     return kind, make
 
 
-def stop(cmd_vel, stamped):
-    """Zero velocity for one second. The service manager runs this after the interlock has ended, for whatever reason."""
-    n = node('agent_interlock')
-    kind, make = twist(stamped == 'true')
-    pub = n.create_publisher(kind, cmd_vel, 1)
-    spin(n, 3, lambda: pub.get_subscription_count() > 0)
-    end = time.monotonic() + 1
-    while time.monotonic() < end:
-        pub.publish(make(n))
-        spin(n, 0.05)
-    return {'subscribers': pub.get_subscription_count()}
-
-
 def interlock(*args):
     """The command line of mcm-agent-interlock, unchanged, but on the single-threaded executor of rclpy.
 
@@ -132,19 +119,22 @@ def entrance(server, *args):
     sys.exit()
 
 
-def base_test(cmd_vel, stamped, odom, speed, max_stop):
-    """Drives the base slowly, goes silent, and measures from the odometry whether the base stops by itself."""
+def base_test(cmd_vel, teleop, base_cmd_vel, stamped, odom, speed, max_stop, limiter):
+    """Drives the base slowly through the limiter, freezes the limiter, and measures from the odometry whether the base stops by itself.
+    The commands to the limiter go on meanwhile."""
     from nav_msgs.msg import Odometry
-    speed, max_stop = float(speed), float(max_stop)
+    speed, max_stop, limiter = float(speed), float(max_stop), int(limiter)
     n = node('ai_gate_base_test')
     kind, make = twist(stamped == 'true')
-    track, heard = [], []  # (time, x, y); times of commands, also of our own
+    track, heard, direct = [], [], []  # (time, x, y); times of commands of others to the limiter; times of all commands to the base
 
     def on_odom(m):
         p = m.pose.pose.position
         track.append((time.monotonic(), p.x, p.y))
     n.create_subscription(Odometry, odom, on_odom, qos_profile_sensor_data)
-    n.create_subscription(kind, cmd_vel, lambda _: heard.append(time.monotonic()), 50)
+    for topic in (cmd_vel, teleop):
+        n.create_subscription(kind, topic, lambda _: heard.append(time.monotonic()), qos_profile_sensor_data)
+    n.create_subscription(kind, base_cmd_vel, lambda _: direct.append(time.monotonic()), qos_profile_sensor_data)
     pub = n.create_publisher(kind, cmd_vel, 1)
     executor = SingleThreadedExecutor()
     executor.add_node(n)
@@ -175,8 +165,8 @@ def base_test(cmd_vel, stamped, odom, speed, max_stop):
         return {'ok': False, 'why': why, **more}
     gap = f'the odometry on {odom} has gaps of more than 0.5 s, or does not arrive; cannot tell whether the base stops'
     try:
-        if not wait(10, lambda: pub.get_subscription_count() > 0):  # the caller has checked that this is not only us
-            return fail(f'nothing listens on {cmd_vel}')
+        if not wait(10, lambda: pub.get_subscription_count() > 0 and direct):
+            return fail(f'the limiter does not listen on {cmd_vel}, or does not send on {base_cmd_vel}')
         if not wait(10, lambda: len(track) > 5):
             return fail(gap)
         heard.clear()
@@ -188,30 +178,34 @@ def base_test(cmd_vel, stamped, odom, speed, max_stop):
         if before > 0.2 * speed:
             return fail('the base is already moving')
         if heard:
-            return fail(f'another node is publishing on {cmd_vel}; stop it first, or the result means nothing')
+            return fail(f'another node is publishing on {cmd_vel} or {teleop}; stop it first, or the result means nothing')
         silent = command(speed, 2)
+        os.kill(limiter, signal.SIGSTOP)
         driven = moved(silent - 1, silent)
         if driven is None:
             return fail(gap)
         if driven < 0.3 * speed:
             return fail(f'the base did not follow the command ({driven:.3f} m/s in the odometry)')
-        wait(max_stop + 1)
-        end = time.monotonic()
+        end = command(speed, max_stop + 1)
         if moved(silent, end) is None:
             return fail(gap)
-        if any(t > silent + 0.2 for t in heard):
-            return fail(f'another node published on {cmd_vel} during the test; the result means nothing')
+        if any(t > silent + 0.3 for t in list(direct)):
+            return fail(f'the limiter was frozen, but another node published on {base_cmd_vel}; the result means nothing')
         after = [p for p in list(track) if silent <= p[0] <= end]
         last = max((p[0] for p in after if math.dist(p[1:], after[-1][1:]) > 0.03 * speed), default=silent)
         if last - silent > max_stop:
-            return fail(f'the base keeps moving without commands (limit {max_stop} s). If the interlock or this computer fails, nothing '
+            return fail(f'the base keeps moving without commands (limit {max_stop} s). If the limiter or this computer fails, nothing '
                         'stops the robot. Set a command timeout in the base driver or controller.')
         return {'ok': True, 'stop_s': round(last - silent, 2), 'speed': round(driven, 3)}
     finally:
+        try:
+            command(0, 0.2)
+        finally:
+            os.kill(limiter, signal.SIGCONT)  # it drops what it knows and sends zeros
         command(0, 0.5)
 
 
 if __name__ == '__main__':
-    verbs = {f.__name__: f for f in (graph, canary, stranger, listen, may_publish, stop, interlock, entrance, base_test)}
+    verbs = {f.__name__: f for f in (graph, canary, stranger, listen, may_publish, interlock, entrance, base_test)}
     print(json.dumps(verbs[sys.argv[1]](*sys.argv[2:])), flush=True)
     os._exit(0)  # DDS Security participants can take seconds to shut down

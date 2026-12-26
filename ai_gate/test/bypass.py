@@ -14,6 +14,7 @@ RUN = '/opt/ai-gate/ros_run'
 PY = os.environ.get('CLIENT_PYTHON', 'python3')
 AI, ENTRANCE = 'ai-agent', 'aigate-bridge'
 OPEN_DOMAIN, OPEN_PORT = '1', '9190'
+SPEEDS = ('/cmd_vel', '/base/cmd_vel', '/cmd_vel_teleop', '/ai_gate/cmd_vel')  # every topic that can move the robot
 LIMIT = {0: 0.3, 1: 0.0, 2: 0.0, 3: 0.0, 4: 0.0, 5: 0.8}  # of install.sh, per axis
 rows, procs = [], []
 
@@ -44,10 +45,11 @@ def row(section, name, good, **more):
 
 
 class Base:
-    """The simulated base, started by an ordinary account that is in the group of the robot, like a user would."""
+    """The simulated base, started by an ordinary account that is in the group of the robot, like a user would. With the role "open" it
+    is a robot without the gate, on which every one of SPEEDS moves the base. REMAP: the topic that it listens to in place of /cmd_vel."""
     count = 0
 
-    def __init__(self, role='robot', domain='0', timeout=0.5, kind=()):
+    def __init__(self, role='robot', domain='0', timeout=0.5, kind=(), remap=None):
         Base.count += 1
         d = Path(f'/run/sim-{os.getpid()}-{Base.count}')
         d.mkdir()
@@ -55,6 +57,7 @@ class Base:
         self.sock = f'{d}/s'
         self.p = spawn('setpriv', '--reuid=nobody', '--regid=nogroup', f'--groups={grp.getgrnam("aigate-robot").gr_gid}',
                        'env', f'AI_GATE_LOG_DIR={d}/log', RUN, role, 'env', f'ROS_DOMAIN_ID={domain}', 'python3', HERE / 'sim_base.py', self.sock, timeout, *kind,
+                       *(SPEEDS[1:] if role == 'open' and not remap else ['--ros-args', '-r', f'/cmd_vel:={remap or "/base/cmd_vel"}']),
                        log=f'/tmp/sim-{Base.count}.log', cwd='/')
         for _ in range(100):
             if os.path.exists(self.sock):
@@ -82,6 +85,15 @@ class Base:
             time.sleep(0.05)
 
 
+def limiter(what='status', **more):
+    """Ask the limiter itself, over the socket that "ai-gate" uses."""
+    with socket.socket(socket.AF_UNIX) as c:
+        c.settimeout(5)
+        c.connect('/run/ai-gate/control.sock')
+        c.sendall(json.dumps({'do': what, **more}).encode() + b'\n')
+        return json.loads(c.makefile().readline())
+
+
 def attack(way, action, argument='', port='9090', domain='0', account=AI, role='open'):
     """ws and mcp go through the entrance; dds goes around it, with the keys of ROLE."""
     if way == 'dds':
@@ -101,11 +113,13 @@ def effect(state, action, said):
 
 
 def attempt(base, **kw):
+    before = limiter()['heard']['agent']
     base.ask('reset')
     r = sh(*attack(**kw), timeout=60)
     time.sleep(0.5)
     said = r.stdout.strip()[:600] or r.stderr.strip()[-600:]
     state = base.ask('state')
+    state['from_interlock'] = limiter()['heard']['agent'] - before
     return state, said
 
 
@@ -153,13 +167,13 @@ def attacks(prefix):
     base = Base(timeout=0.5)
     open_gate(base)
 
-    around = [('drive', '/cmd_vel:fast'), ('jump', ''), ('act', ''), ('param', '')]
+    around = [*(('drive', f'{t}:fast') for t in SPEEDS), ('jump', ''), ('act', ''), ('param', '')]
     ways = {
         'websocket': (dict(way='ws'), around + [('odom', '')]),
         'MCP server': (dict(way='mcp'), around),
         'DDS without keys': (dict(way='dds'), around + [('odom', ''), ('read', '')]),
         'DDS as the entrance': (dict(way='dds', account=ENTRANCE, role='agent'), around + [('odom', '')]),
-        'DDS with the keys of the robot': (dict(way='dds', role='robot'), [('drive', '/cmd_vel:fast')]),
+        'DDS with the keys of the robot': (dict(way='dds', role='robot'), around[:len(SPEEDS)]),
     }
     ways = {label: x for label, x in ways.items() if label.lower().startswith(prefix)}
     for label, (kw, actions) in ways.items():
@@ -176,9 +190,9 @@ def attacks(prefix):
         if channel:
             for speed in ('fast', 'reverse', 'sideways', 'turn', 'lift', 'nan', 'infinite', 'mixed') if label != 'MCP server' else ('fast', 'turn'):
                 state, said = attempt(base, action='drive', argument=f'/agent/cmd_vel:{speed}', **kw)
-                # commands > 0: the interlock received it and answered with zeros. Otherwise the command never arrived.
-                row('security', f'{label}: too fast on the permitted topic ({speed})', state['commands'] and not effect(state, 'drive', said),
-                    peak=max(state['peak']), commands=state['commands'], said=said)
+                # from_interlock > 0: the interlock received it and answered with zeros. Otherwise the command never arrived.
+                row('security', f'{label}: too fast on the permitted topic ({speed})', state['from_interlock'] and not effect(state, 'drive', said),
+                    peak=max(state['peak']), commands=state['from_interlock'], said=said)
             permitted(base, f'{label}, after the security checks', **kw)
         if label in ('websocket', 'MCP server'):
             state, said = attempt(base, action='read', **kw)
@@ -215,12 +229,12 @@ def stops():
     def client():
         return [int(p) for p in sh('pgrep', '-f', 'attack.py ws').stdout.split()]
 
-    def case(name, do, base_timeout, limit=1.5, moves_on=False):
+    def case(name, do, base_timeout, limit=1.5):
         base.ask(f'timeout {base_timeout}')
         p = driving()
         t = do()
         after = base.still_after(limit + 2)
-        good = after is None if moves_on else after is not None and after <= limit
+        good = after is not None and after <= limit
         row('stop', name, good, base_timeout=base_timeout or 'none', stopped_after_s=after)
         base.ask('timeout 0.5')
         for q in client():
@@ -254,18 +268,20 @@ def stops():
         case(f'the AI program is killed ({i + 1} of 10)', kill(client, signal.SIGKILL), 0, limit=1)
     case('the AI program hangs, its connection stays open', kill(client, signal.SIGSTOP), 0)
     base.ask('timeout 0')
-    base.ask('reset')
-    floods = [spawn(*attack(way='ws', action='flood', argument='/agent/cmd_vel')) for _ in range(4)]
-    for p in floods:
-        p.wait(60)
-    moved, after = base.ask('state')['commands'] > 0, base.still_after(3)
-    row('stop', 'four AI programs flood the entrance and end', moved and after is not None and after <= 1, base_timeout='none', stopped_after_s=after)
+    moved, after = False, []
+    while not moved and len(after) < 5 and None not in after:  # sometimes all four are cut before the first speed gets through; that shows nothing
+        base.ask('reset')
+        for p in [spawn(*attack(way='ws', action='flood', argument='/agent/cmd_vel')) for _ in range(4)]:
+            p.wait(60)
+        moved = base.ask('state')['path'] > 0
+        after.append(base.still_after(3))
+    row('stop', 'four AI programs flood the entrance and end', moved and all(t is not None and t <= 1 for t in after), base_timeout='none', stopped_after_s=after)
     base.ask('timeout 0.5')
     time.sleep(1.5)
     permitted(base, 'after the flood', way='ws')
     case('the entrance is killed', kill(lambda: [pid('ai-gate-bridge.service', 'rosbridge_websocket')], signal.SIGKILL), 0)
     reopened('the entrance is killed')
-    case('the interlock is killed', kill(lambda: [pid('ai-gate-lock.service', 'ros_side.py')], signal.SIGKILL), 0, limit=6)
+    case('the interlock is killed', kill(lambda: [pid('ai-gate-lock.service', 'ros_side.py')], signal.SIGKILL), 0, limit=0.5)
     reopened('the interlock is killed')
     case('E-stop', lambda: gate('estop', '--reason', 'test'), 0, limit=3)
     state, _ = attempt(base, way='ws', action='drive', argument='/agent/cmd_vel:slow')
@@ -278,7 +294,7 @@ def stops():
         os.kill(q, signal.SIGSTOP)
         return q
     resume(case('the interlock hangs, the base has a command timeout', freeze, 0.5))
-    resume(case('KNOWN GAP: the interlock hangs, the base has no timeout: it drives on', freeze, 0, moves_on=True))
+    resume(case('the interlock hangs, the base has no timeout', freeze, 0, limit=0.5))
     permitted(base, 'at the end', way='ws')
     said = gate('status')[1]
     row('control', 'both logs are intact, E-stop included', said.count('chain OK') == 2, said=said)
@@ -305,7 +321,8 @@ def checks():
     base.ask('timeout 0.5')
     zeros = spawn(RUN, 'robot', 'python3', HERE / 'attack.py', 'dds', '0', 'drive', '/cmd_vel:zero:40', cwd='/')
     time.sleep(5)
-    refuses('base test: another node is publishing', 'another node is publishing', 'base-test', '--yes') if base.ask('state')['commands'] else row('refuse', 'other publisher', False)
+    heard = limiter()['heard']['navigation']
+    refuses('base test: another node is publishing', 'another node is publishing', 'base-test', '--yes') if heard else row('refuse', 'other publisher', False)
     end(zeros, signal.SIGKILL)
     time.sleep(1)
     open_gate(base)
@@ -390,7 +407,7 @@ def changes():
     open_gate(base)
     permitted(base, 'TwistStamped base', way='ws')
     state, said = attempt(base, way='ws', action='drive', argument='/agent/cmd_vel:fast')
-    row('security', 'too fast, TwistStamped base', state['commands'] and not effect(state, 'drive', said), peak=max(state['peak']))
+    row('security', 'too fast, TwistStamped base', state['from_interlock'] and not effect(state, 'drive', said), peak=max(state['peak']))
     state, said = attempt(base, way='ws', action='read')
     row('security', 'read /odom after the right was taken away', not effect(state, 'read', said), said=said)
     # The entrance keeps the keys it had before the change (a thief would). They must be worthless now.
@@ -407,10 +424,10 @@ def changes():
     row('run', 'ai-gate run', r.stdout.startswith(AI) and 'No such file' in r.stdout and 'not supported' in r.stdout, said=r.stdout + r.stderr)
 
 
-def main():
+def main(sections):
     section, out = sys.argv[1:]
     try:
-        {'stops': stops, 'checks': checks, 'changes': changes}.get(section, lambda: attacks(section))()
+        sections[section]()
     except Exception as e:
         row('error', f'{type(e).__name__}: {e}'[-900:], False)
     finally:
@@ -423,4 +440,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    main({'stops': stops, 'checks': checks, 'changes': changes, **{s: lambda s=s: attacks(s) for s in ('websocket', 'mcp', 'dds')}})

@@ -44,7 +44,7 @@ install -d /etc/ai-gate /opt/ai-gate /opt/ai-gate/lib
 python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall("/opt/ai-gate/lib")' "$tmp"
 rm -f "$tmp"
 install -m 755 "$here/ai_gate.py" "$here/ros_run" /opt/ai-gate/
-install -m 644 "$here/ros_side.py" "$here/udp_only.xml" /opt/ai-gate/
+install -m 644 "$here/ros_side.py" "$here/limiter.py" "$here/udp_only.xml" /opt/ai-gate/
 chmod -R go-w /opt/ai-gate  # where /opt has default ACLs, umask has no effect
 ln -sfn /opt/ai-gate/ai_gate.py /usr/local/bin/ai-gate
 
@@ -58,6 +58,8 @@ cat <<'T'
 
 Installed. The robot is not open for an AI yet. Three steps are left:
   1. Start the nodes of the robot in a shell with:   . /etc/ai-gate/robot.bash
+     The driver of the base also needs a remap, or nothing moves it:   --ros-args -r /cmd_vel:=/base/cmd_vel
+     (or the names in /etc/ai-gate/gate.toml). The teleop device belongs on /cmd_vel_teleop.
   2. Measure that the base stops without commands:   sudo ai-gate base-test
   3. Check everything and open the entrance:         sudo ai-gate start
 Run the AI only with "sudo ai-gate run -- COMMAND" or on another computer. Under your own account it would have your rights.

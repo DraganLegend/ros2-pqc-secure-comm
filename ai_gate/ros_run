@@ -1,5 +1,5 @@
 #!/bin/bash
-# ros_run agent|lock|robot|open COMMAND...   Runs a command with the ROS environment and the identity of one role.
+# ros_run agent|lock|limiter|robot|open COMMAND...   Runs a command with the ROS environment and the identity of one role.
 # "open" has no identity; the checks use it to see what a stranger sees. Root's or the caller's ROS settings are not used.
 role=$1; shift
 for v in $(compgen -e); do
