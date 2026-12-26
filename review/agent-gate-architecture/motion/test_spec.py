@@ -483,7 +483,8 @@ def test_part_that_goes_on_after_the_goal():
     lease, cancel, _ = core.tick(0.1, seen(active={'g1'}, parts={'path1'}, link=0.1, pose_at=0.1))
     assert lease == Lease(0.1, True, False) and not cancel  # normal
     after = lambda *parts: seen(ended={'g1'}, parts=set(parts))
-    assert core.tick(0.2, after('path1'))[:2] == (Lease(0.2, False, False), {'path1'}) and core.start(0.2, 'g2', after('path1')) == 'busy'
+    assert core.tick(0.2, after('path1'))[:2] == (Lease(0.2, False, False), set()), 'a goal of a person may come and take it over'
+    assert core.tick(0.8, after('path1'))[:2] == (Lease(0.8, False, False), {'path1'}) and core.start(0.2, 'g2', after('path1')) == 'busy'
     assert core.tick(60.0, after('path1'))[0].valid is False
     assert core.tick(60.1, after())[0].clear
 
@@ -510,9 +511,34 @@ def test_parts_of_a_goal_of_a_person_are_left_alone():
     assert core.start(5.4, 'g2', seen(ended={'g1'}, parts={'spin1'})) == 'busy'
 
 
+def test_part_that_a_goal_of_a_person_took_over_is_not_cancelled():
+    """The real Nav2 goes on with the same follow_path for a second. Cancelled, it ends the person's goal as "succeeded"."""
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(0.1, seen(active={'g1'}, parts={'path1'}))
+    theirs = lambda *parts: seen(ended={'g1'}, active={'operator'}, took=True, parts=set(parts))
+    for t in (0.2, 0.9, 60.0):
+        assert core.tick(t, theirs('path1'))[:2] == (Lease(t, False, False, True), set())
+    assert core.tick(60.1, theirs('path2'))[:2] == (Lease(60.1, True, True, True), set())
+
+
+def test_ids_are_forgotten_in_the_end():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(500.0, seen(ended={'g1'}))
+    assert core.disk == ['g1']
+    core.tick(601.0, seen(ended={'g1'}))
+    assert core.disk == []
+    core = Core(LIMITS, inside, ['g1'])
+    core.tick(0.0, seen())
+    core.tick(9999.0, seen())
+    assert core.disk == ['g1'], 'nobody has said that it is over'
+
+
 def test_restarted_core_stops_a_part_without_a_goal():
     core = Core(LIMITS, inside, ['g1'])
-    assert core.tick(0.0, seen(ended={'g1'}, parts={'path1'}))[:2] == (Lease(0.0, False, False), {'path1'})
+    assert core.tick(0.0, seen(ended={'g1'}, parts={'path1'}))[0] == Lease(0.0, False, False)
+    assert core.tick(0.6, seen(ended={'g1'}, parts={'path1'}))[:2] == (Lease(0.6, False, False), {'path1'})
 
 
 def test_silent_parts_are_waited_for():
@@ -641,6 +667,35 @@ def test_localisation_fault(name, fault, stops, lock, metres):
     assert (trip.reasons[-1] is None) is (lock is None)
 
 
+@pytest.mark.parametrize('step,trips', [(0.35, 1), (0.15, 2)])
+def test_small_jumps_add_up(step, trips):
+    """Every one of them is small enough to come back from, and they are far enough apart. Together they are not."""
+    trip = Trip(lambda trip, t: setattr(trip, 'offset', (step * (1 + t // 320), 0.0)), seconds=2000.0)
+    assert trip.stops == trips + 1 and 'somewhere else' in trip.locked and trip.offset[0] > 0.4
+
+
+def test_small_turns_add_up():
+    """The robot stands still; the position moves to and fro, the heading always the same way."""
+    locator = Locator(LIMITS, 'office', {})
+    fix = lambda t, n: Fix(t, True, 'office', (0.12 * (n % 2), 0.0, 0.1 * n), (0.0, 0.0, 0.0), 0.0, 0.0)
+    assert locator.confirm(fix(0.0, 0))
+    for n, back in (1, True), (2, False):
+        why = [locator.look(1000.0 * n + i / 10, fix(1000.0 * n + i / 10, n)) for i in range(30)]
+        assert why[0] and (why[-1] is None) is back
+
+
+def test_jumps_there_and_back_do_not_add_up():
+    trip = Trip(lambda trip, t: setattr(trip, 'offset', (0.3 * (1 - t // 320 % 2), 0.0)), seconds=2000.0)
+    assert trip.stops == 7 and trip.locked is None
+
+
+def test_same_position_again_is_not_steady():
+    trip = Trip(once(ok=False), seconds=20.0)
+    fix = trip.fix(20.0)._replace(ok=True)
+    assert all(trip.locator.look(20.0 + i / 10, fix) for i in range(80))
+    assert trip.locator.look(28.1, fix._replace(at=28.1)), 'two positions are not enough'
+
+
 def test_heading_alone():
     def turned(trip, t):
         trip.frozen = (*trip.true[:2], trip.true[2] + 1.0)
@@ -720,8 +775,8 @@ def drive(seed, late=3.0):
     age, poses, n = rnd.choice([0.0, 0.2, 0.45]), [], 0
     person_until, held, blocked_since = -1.0, (0.0, 0.0), None
     server, server_back, reported, tail = 'nav0', 0.0, False, None
-    questions, pause, part, parts = [], -1.0, None, set()
-    worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, stolen=0.0, started=0, person_navigates=0.0, tails=0)
+    questions, pause, part, parts, taken = [], -1.0, None, set(), None
+    worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, stolen=0.0, started=0, person_navigates=0.0, tails=0, spoiled=0)
     attended, moving, heard, free_until, follows = 0.0, 0.0, 0.0, -1.0, ''
     t_core = t_lim = 0.0
     for i in range(4000):
@@ -778,6 +833,12 @@ def drive(seed, late=3.0):
         if part and (t > part[2] or active or not server):
             part = None  # done, or replaced by the path of the next goal
         parts = {part[3]} if part and t >= part[1] else set()
+        if active and active.startswith('g'):
+            parts = {'path-' + active}
+        elif before and active and before.startswith('g'):
+            taken = 'path-' + before, t + 1.0  # a goal of a person goes on with the path of the agent's for a second
+        if taken and active and active.startswith('person') and t <= taken[1]:
+            parts = {taken[0]}
         drives = part[0] if part and t >= part[1] + 0.1 else tail[0] if tail and t <= tail[1] else active
         if i % 5 == 0 and drives and (t > pause or drives != active):  # assumed: left-over speeds have no gap of INPUT_S
             nav = (rnd.choice([0.3, 0.3, 1.5]), rnd.uniform(-0.4, 0.4))
@@ -802,7 +863,9 @@ def drive(seed, late=3.0):
                     sent.append((t + rnd.choice([0.02, 0.02, late]), goal))
             lease, cancel, _ = core.tick(t, look)
             for goal in cancel if server else ():
-                if goal.startswith('part'):
+                if taken and goal == taken[0] and active and active.startswith('person'):
+                    worst['spoiled'] += 1
+                elif goal.startswith('pa'):
                     part = part and (*part[:2], min(part[2], t + rnd.uniform(0.0, 0.3)), part[3]) if cancel_works else part
                 elif goal != active:
                     questions.append((t + rnd.uniform(0.0, 0.3), core, t, goal, ENDED if goal in ended else UNKNOWN))
@@ -850,6 +913,7 @@ def test_random_failures(part):
     assert max(r['over_speed'] for r in runs) <= 1e-9
     assert max(r['out_of_room'] for r in runs) <= 0.0
     assert max(r['unattended'] for r in runs) <= LEASE_S + 2 * LIMITER_S
+    assert max(r['spoiled'] for r in runs) == 0  # goals of a person that ended because the core cancelled their path
     assert max(r['stolen'] for r in runs) <= 0.0  # motion for the agent while a person has control
     assert sum(r['person_navigates'] for r in runs) > 10  # and yet the person's own navigation works in that time
     assert sum(r['tails'] for r in runs) > 30  # speeds of an ended goal of the agent came in while a person had control
