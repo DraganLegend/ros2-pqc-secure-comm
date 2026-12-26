@@ -219,8 +219,11 @@ def faults():
         before, junk = cpu(), spawn('setpriv', f'--reuid={pwd.getpwnam(AI).pw_uid}', f'--regid={pwd.getpwnam(AI).pw_gid}', '--init-groups', '--', 'python3', '-c',
                                     'import socket, sys\ns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\nwhile True:\n    s.sendto(bytes(100), ("127.0.0.1", int(sys.argv[1])))',
                                     name.rpartition('.')[2])
-        time.sleep(12)
-        busy = cpu() - before
+        for _ in range(3):  # port 7400 is shared: the system gives a message to one of the nodes, and that is not always the limiter
+            time.sleep(12)
+            busy, before = cpu() - before, cpu()
+            if busy > 1:
+                break
         teleop = Device('/cmd_vel_teleop')
         teleop.send('0.5 20')
         drives_now = until(lambda: base.ask('state')['v'][0] == 0.5, 10)
