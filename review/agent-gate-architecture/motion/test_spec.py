@@ -5,9 +5,10 @@ import random
 import pytest
 
 import spec
-from spec import CORE_S, INPUT_S, LEASE_S, LIMITER_S, SETTLE_S, Core, Lease, Limiter, Limits
+from spec import (CORE_S, ENDED, GAP_S, INPUT_S, LEASE_S, LIMITER_S, REJECTED, SETTLE_S, SWITCH_S, UNKNOWN, ACCEPTED, Core, Fix, Lease,
+                  Limiter, Limits, Locator, Trust, reaction)
 
-LIMITS = Limits(v=0.3, w=1.0, brake=0.5, driver=0.5, pose_age=0.5, seconds=60.0, distance=15.0)
+LIMITS = Limits(v=0.3, w=1.0, brake=0.5, driver=0.5, pose_age=0.5, seconds=60.0, distance=15.0, error=0.4)
 ROOM = 10.0
 NAN = float('nan')
 
@@ -17,7 +18,7 @@ def inside(x, y, gap):
 
 
 def seen(**change):
-    return {**dict(estop=False, took=False, active=set(), ended=set(), link=0.0, pose=(5.0, 5.0), pose_at=0.0, speed=0.0, travelled=0.0), **change}
+    return {**dict(server='nav', lost=None, estop=False, took=False, active=set(), ended=set(), link=0.0, pose=(5.0, 5.0), pose_at=0.0, speed=0.0, travelled=0.0), **change}
 
 
 def driving(now=0.0):
@@ -111,6 +112,13 @@ def test_stopped_and_continued_limiter_drops_old_speeds():
     assert lim.output(5.0) == (0.0, 0.0)
 
 
+@pytest.mark.parametrize('say', [lambda lim: lim.on_agent(5.0, 0.2, 0.0), lambda lim: lim.on_teleop(5.0, 0.2, 0.0)])
+def test_stopped_and_continued_limiter_in_velocity_mode(say):
+    lim = velocity_mode()
+    say(lim)
+    assert lim.output(5.0) == (0.0, 0.0)
+
+
 def test_person_wins_at_once_and_the_agent_does_not_come_back_by_itself():
     lim = driving()
     lim.on_teleop(0.05, -0.1, 0.0)
@@ -160,37 +168,146 @@ def test_limiter_starts_blocked():
     assert lim.output(0.0) == (0.0, 0.0)
 
 
+def person_first(lim, until, lease=Lease(0.0, True, True)):
+    """The core says at every cycle: no goal of the agent. Nothing drives. Returns the time."""
+    for i in range(1, round(until / LIMITER_S) + 1):
+        lim.on_lease(i * LIMITER_S, lease._replace(made=i * LIMITER_S), True)
+        lim.output(i * LIMITER_S)
+    return i * LIMITER_S
+
+
 @pytest.mark.parametrize('lease,moves,why', [
     (Lease(1.0, True, True), True, 'no goal of the agent is left: the person may send the robot somewhere'),
     (Lease(1.0, True, False), False, 'the speed may come from the goal of the agent'),
-    (Lease(0.4, True, True), False, 'the core is dead, nobody knows whose goal it is'),
+    (Lease(1.0, False, False), False, 'the core says stop'),
+    (None, False, 'the core is dead, nobody knows whose goal it is'),
 ], ids=lambda v: v if isinstance(v, str) else '')
 def test_navigation_of_the_person_after_teleop(lease, moves, why):
     lim = Limiter(0.3, 1.0)
     lim.on_teleop(0.0, 0.1, 0.0)
-    lim.on_lease(1.0, lease, True)
-    lim.on_autonomy(1.0, 0.2, 0.0)
-    assert (lim.output(1.0) != (0.0, 0.0)) is moves and lim.took, why
+    person_first(lim, 1.0)
+    now = 1.0 if lease else 1.05 + LEASE_S
+    if lease:
+        lim.on_lease(now, lease, True)
+    else:
+        lim.cycle = now  # the limiter itself has run all the time
+    lim.on_autonomy(now, 1.2, 0.0)
+    assert lim.output(now) == ((1.2, 0.0) if moves else (0.0, 0.0)) and lim.took, why  # and not limited to 0.3
 
 
-def test_last_speed_of_the_agents_goal_does_not_pass_as_the_persons():
+def tail(lim, seconds, lease, start=0.0, speed=0.4):
+    """After the end of the agent's goal Nav2 still sends speeds for `seconds`, then nothing. Returns all outputs from then on."""
+    def each(t):
+        lim.on_lease(t, lease._replace(made=t), True)
+        if t <= start + seconds + 1e-9:
+            lim.on_autonomy(t, speed * (1 - (t - start) / (seconds + 0.1)), 0.0)
+    return run(lim, start, start + seconds + 1.0, each)
+
+
+@pytest.mark.parametrize('took', [True, False])
+@pytest.mark.parametrize('seconds', [0.0, 0.2, 0.8, 4.3], ids=['at once', 'default deceleration', 'slow deceleration', 'bt_navigator crashed'])
+def test_speeds_after_the_end_of_the_agents_goal_do_not_pass(seconds, took):
     lim = driving()
-    lim.on_teleop(0.0, 0.0, 0.0)
-    lim.person = None  # let go of the stick; the goal of the agent has just ended, its last speed is still young
-    lim.on_lease(0.05, Lease(0.05, True, True), True)
-    assert lim.took and lim.output(0.05) == (0.0, 0.0)
+    lim.took = took
+    out = tail(lim, seconds, Lease(0.0, True, True))
+    assert all(o == (0.0, 0.0) for _, o in out), 'velocity_smoother slows down after the goal has ended; these are not the speeds of the person'
+    lim.on_autonomy(out[-1][0], 1.2, 0.0)
+    assert lim.output(out[-1][0]) == (1.2, 0.0), 'after the pause it is the person'
 
 
-def test_persons_speed_is_not_limited():
+def test_zeros_end_the_tail_as_well_as_silence():
     lim = driving()
-    lim.on_teleop(0.05, 1.2, 0.0)
-    assert lim.output(0.05) == (1.2, 0.0)
+    run(lim, 0.0, 0.4, lambda t: (lim.on_lease(t, Lease(t, True, True), True), lim.on_autonomy(t, 0.0, 0.0)))
+    lim.on_autonomy(0.4, 0.2, 0.0)
+    assert lim.output(0.4) == (0.2, 0.0)
+
+
+def test_goal_of_the_person_that_replaces_the_agents_without_a_pause():
+    lim = driving()
+    each = lambda t: (lim.on_lease(t, Lease(t, True, True, True), True), lim.on_autonomy(t, 0.2, 0.0))
+    out = run(lim, 0.0, 7.0, each)
+    assert all(o == (0.0, 0.0) for t, o in out if t < SWITCH_S) and all(o == (0.2, 0.0) for t, o in out if t > SWITCH_S + 0.15)
+
+
+def test_waiting_for_the_pause_begins_again_with_every_goal_of_the_agent_and_every_core():
+    for event in (lambda lim, t: lim.on_lease(t, Lease(t, True, False), True), lambda lim, t: lim.on_core_gone()):
+        lim = driving()
+        run(lim, 0.0, 1.0, lambda t: lim.on_lease(t, Lease(t, True, True), True))
+        assert lim.free
+        event(lim, 1.0)
+        assert not lim.free
+        lim.on_lease(1.05, Lease(1.05, True, True), True)
+        lim.on_autonomy(1.05, 0.2, 0.0)
+        assert lim.output(1.05) == (0.0, 0.0)
+
+
+def test_lost_connection_is_a_stop_in_the_next_cycle():
+    lim = driving()
+    lim.on_core_gone()
+    assert lim.output(0.05) == (0.0, 0.0)
+
+
+@pytest.mark.parametrize('period', [0.05, 0.09, 0.11, 0.12, GAP_S])
+def test_every_allowed_period_of_the_limiter_works_for_the_person(period):
     lim = Limiter(0.3, 1.0)
+    for i in range(1, 100):
+        lim.on_teleop(i * period - 0.01, 0.2, 0.0)
+        assert lim.output(i * period) == (0.2, 0.0)
+
+
+def test_worst_time_to_zero_after_the_core_dies():
+    """DESIGN.md 3.4: LEASE_S + GAP_S, for every allowed period and phase."""
+    worst = 0.0
+    for period in (0.05, 0.1, GAP_S):
+        for k in range(30):
+            lim = driving()
+            t = lim.cycle = -k * period / 30
+            while t < 0 or lim.output(t) != (0.0, 0.0):
+                t += period
+                lim.on_autonomy(t, 0.2, 0.0)
+            worst = max(worst, t)
+    assert LEASE_S < worst <= LEASE_S + GAP_S + 1e-9
+
+
+def test_reaction_uses_the_worst_allowed_gap():
+    assert reaction(LIMITS) == pytest.approx(0.3 * (0.5 + 0.1 + 0.5 + GAP_S + 0.5) + 0.3 ** 2 / (2 * 0.5))
+
+
+# ---- what counts as "a person has control"
+
+def test_zero_from_a_device_with_an_enabling_switch_counts():
+    lim = driving()
+    lim.on_teleop(0.05, 0.0, 0.0)
+    assert lim.output(0.05) == (0.0, 0.0) and lim.took
+
+
+def test_device_that_always_sends():
+    lim = Limiter(0.3, 1.0, idle_zeros=True)
+    lim.on_teleop(0.0, 0.0, 0.0)
     lim.on_lease(0.0, Lease(0.0, True, True), True)
-    lim.on_autonomy(0.0, 1.2, 0.0)
-    assert lim.output(0.0) == (1.2, 0.0)
-    lim.on_lease(0.01, Lease(0.01, True, False), True)
-    assert lim.output(0.05) == (0.0, 0.0)  # the agent's goal now, and a person had control
+    assert lim.hand_back(0.0), 'an idle device must not keep the robot'
+    lim.on_teleop(0.05, 0.0, 0.0)
+    assert not lim.took
+    lim.on_teleop(0.05, 0.1, 0.0)
+    assert lim.took and lim.output(0.05) == (0.1, 0.0) and not lim.hand_back(0.1)
+    lim.on_teleop(0.1, 0.0, 0.0)
+    assert lim.output(0.1) == (0.0, 0.0) and lim.took
+    lim.on_teleop(0.15, NAN, 0.0)
+    assert lim.output(0.15) == (0.0, 0.0) and lim.person
+
+
+# ---- optional input "way is free"
+
+@pytest.mark.parametrize('way,moves', [(None, False), ((0.0, True), True), ((0.0, False), False), ((0.0, None), False), ((-0.3, True), False)])
+def test_way_is_free(way, moves):
+    lims = driving(), velocity_mode()
+    for lim in lims:
+        lim.veto = True
+        if way:
+            lim.on_way(*way)
+        assert (lim.output(0.05) != (0.0, 0.0)) is moves
+        lim.on_teleop(0.05, 0.1, 0.0)
+        assert lim.output(0.1) == (0.1, 0.0), 'never in the way of a person'
 
 
 def velocity_mode(now=0.0):
@@ -211,7 +328,7 @@ def test_velocity_mode():
     (lambda lim: lim.on_teleop(0.05, -0.1, 0.0), (-0.1, 0.0), 'person first'),
     (lambda lim: lim.on_autonomy(0.05, 0.1, 0.0), (0.1, 0.0), 'then the navigation of the robot'),
     (lambda lim: lim.on_agent(0.05, 5.0, 0.0), (0.3, 0.0), 'speed limit, whatever the interlock lets through'),
-    (lambda lim: setattr(lim, 'took', True), (0.0, 0.0), 'ai-gate estop'),
+    (lambda lim: setattr(lim, 'took', True), (0.0, 0.0), 'ai-gate block'),
 ], ids=lambda v: v if isinstance(v, str) else '')
 def test_velocity_mode_order(do, want, why):
     lim = velocity_mode()
@@ -246,7 +363,7 @@ def test_id_is_on_disk_before_the_goal_is_sent():
 
 @pytest.mark.parametrize('change,why', [
     (dict(took=True), 'person'), (dict(took=None), 'person'), (dict(active={'operator'}), 'busy'), (dict(estop=None), 'E-stop'),
-    (dict(active=None), 'has not said')])
+    (dict(active=None), 'has not said'), (dict(server=None), 'has not said'), (dict(lost='x'), 'x')])
 def test_no_start(change, why):
     core = Core(LIMITS, inside, [])
     assert why in core.start(0.0, 'g1', seen(**change)) and core.disk == [] and core.goal is None
@@ -268,7 +385,12 @@ def test_no_start(change, why):
     (dict(travelled=15.1), 'too far'),
     (dict(travelled=NAN), 'too far'),
     (dict(active={'g0', 'g1'}), 'nobody stands behind'),
-    (dict(active=None), 'has not said'),
+    (dict(server=None), 'has not said'),
+    (dict(server='nav again', active=None), 'has not said'),
+    (dict(server='nav again', active=set()), 'was restarted'),
+    (dict(lost='position does not agree'), 'does not agree'),
+    (dict(pose=(1.2, 5.0)), None),
+    (dict(pose=(1.0, 5.0)), 'edge'),
 ])
 def test_every_tick_looks_at_everything(change, why):
     core = Core(LIMITS, inside, ['g0'])
@@ -277,7 +399,7 @@ def test_every_tick_looks_at_everything(change, why):
     if why is None:
         assert lease == Lease(1.0, True, False) and not cancel and got is None
     else:
-        assert why in got and not lease.valid and not lease.clear and ('g1' in cancel or change == dict(active=None))
+        assert why in got and not lease.valid and not lease.clear and 'g1' in cancel
 
 
 def test_driver_without_timeout_never_starts():
@@ -295,22 +417,93 @@ def test_too_long():
     assert core.tick(60.1, seen(active={'g1'}, link=60.0, pose_at=60.0))[2] == 'took too long'
 
 
+def test_first_goal_after_boot():
+    """Nav2 sends no status at all before its first goal. Measured with Nav2 1.3.14: nothing for 20 s, four clean starts."""
+    core = Core(LIMITS, inside, [])
+    now = lambda t: seen(active=None, link=t, pose_at=t)
+    assert not core.tick(0.0, now(0.0))[0].valid and 'has not said' in core.start(4.9, 'g1', now(4.9))
+    assert core.tick(5.1, now(5.1))[0] == Lease(5.1, True, True) and core.start(5.1, 'g1', now(5.1)) is None
+
+
+def test_new_server_is_not_silent_because_the_old_one_was():
+    """A status that has not arrived yet could name a goal of a person."""
+    core = Core(LIMITS, inside, [])
+    core.tick(0.0, seen(active=None))
+    assert core.tick(6.0, seen(active=None))[0].valid
+    core.tick(6.1, seen(server=None, active=None))
+    assert not core.tick(6.2, seen(server='nav again', active=None))[0].valid
+
+
+def test_navigation_stack_crashes_while_the_agents_goal_runs():
+    """The new one sends no status either, and does not know the id. Without the question the core would wait for ever."""
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    assert core.tick(1.0, seen(active={'g1'}, link=1.0, pose_at=1.0))[0].valid
+    assert not core.tick(1.1, seen(server=None, active=None, link=1.1, pose_at=1.1))[0].valid
+    now = lambda t: seen(server='nav again', active=None, link=t, pose_at=t)
+    lease, ask, _ = core.tick(3.0, now(3.0))
+    assert not lease.valid and ask == {'g1'}
+    core.answer(3.0, 'g1', UNKNOWN)
+    assert not core.tick(3.1, now(3.1))[0].valid  # is a person's goal running there? 5 s without a status means no
+    lease, ask, _ = core.tick(8.2, now(8.2))
+    assert lease == Lease(8.2, True, True) and not ask and core.start(8.2, 'g2', now(8.2)) is None
+
+
+@pytest.mark.parametrize('asked,code,over,why', [
+    (0.5, UNKNOWN, False, 'the goal may still be on its way'),
+    (4.9, UNKNOWN, False, 'the same'),
+    (5.1, UNKNOWN, True, 'it is lost'),
+    (0.5, ENDED, True, 'the server had it, and it is over'),
+    (5.1, ACCEPTED, False, 'it is being cancelled, not over yet'),
+    (5.1, REJECTED, False, 'it goes on'),
+], ids=lambda v: v if isinstance(v, str) and ' ' in v else '')
+def test_answer_of_the_cancel_service(asked, code, over, why):
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    lease, ask, _ = core.tick(0.1, seen(took=True))
+    assert ask == {'g1'} and lease == Lease(0.1, False, False)  # stopped before the navigation stack accepted it
+    core.answer(asked, 'g1', code)
+    now = lambda t: seen(link=t, pose_at=t)
+    assert core.tick(6.0, now(6.0))[0].clear is over and (core.start(6.0, 'g2', now(6.0)) is None) is over, why
+
+
+def test_unknown_after_it_was_accepted_means_over():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(0.1, seen(active={'g1'}))
+    core.tick(0.2, seen(took=True))
+    core.answer(0.2, 'g1', UNKNOWN)
+    assert core.tick(0.3, seen())[0].clear
+
+
+def test_no_answer_blocks_for_ever():
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(0.1, seen(took=True))
+    assert core.tick(500.0, seen())[:2] == (Lease(500.0, False, False), {'g1'}) and core.start(500.0, 'g2', seen()) == 'busy'
+
+
+def test_goal_that_starts_after_all():
+    """It was given up as lost and is active now: stop, cancel, and it is not taken for a goal of a person."""
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    core.tick(0.1, seen(took=True))
+    core.answer(5.1, 'g1', UNKNOWN)
+    assert core.tick(5.2, seen())[0].clear
+    assert core.tick(9.0, seen(active={'g1'}))[:2] == (Lease(9.0, False, False), {'g1'})
+
+
+def test_the_id_for_everybodys_goals_is_never_sent():
+    core = Core(LIMITS, inside, [])
+    assert 'all goals' in core.start(0.0, '0' * 32, seen()) and core.disk == [] and core.goal is None
+
+
 def test_after_a_restart_only_own_goals_are_cancelled():
     core = Core(LIMITS, inside, ['g1'])
     lease, cancel, _ = core.tick(0.0, seen(active={'g1', 'operator'}))
     assert cancel == {'g1'} and not lease.valid
     lease, cancel, _ = core.tick(0.1, seen(active={'operator'}, ended={'g1'}))
-    assert cancel == set() and lease == Lease(0.1, True, True)
-
-
-def test_goal_without_an_answer_blocks_until_it_cannot_start_any_more():
-    core = Core(LIMITS, inside, [])
-    core.start(0.0, 'g1', seen())
-    assert core.tick(0.1, seen(took=True))[0] == Lease(0.1, False, False)  # stopped before the navigation stack accepted it
-    now = lambda t: seen(link=t, pose_at=t)
-    assert core.tick(4.9, now(4.9))[0] == Lease(4.9, False, False) and core.start(4.9, 'g2', now(4.9)) == 'busy'
-    assert core.tick(4.9, seen(ended={'g1'}))[0] == Lease(4.9, True, True)
-    assert core.tick(SETTLE_S + 0.1, now(SETTLE_S + 0.1))[0] == Lease(SETTLE_S + 0.1, True, True)
+    assert cancel == set() and lease == Lease(0.1, True, True, True)
 
 
 def test_next_goal_after_the_end_of_the_last():
@@ -319,9 +512,154 @@ def test_next_goal_after_the_end_of_the_last():
     assert core.tick(0.1, seen(ended={'g1'}))[0] == Lease(0.1, True, True) and core.start(0.1, 'g2', seen(ended={'g1'})) is None
 
 
-def test_restarted_core_waits_for_goals_that_it_does_not_know_about():
+def test_restarted_core_asks_about_goals_that_it_does_not_know_about():
     core = Core(LIMITS, inside, ['g1'])
-    assert not core.tick(100.0, seen())[0].valid and not core.tick(104.9, seen())[0].valid and core.tick(105.1, seen())[0].clear
+    assert core.tick(100.0, seen())[:2] == (Lease(100.0, False, False), {'g1'})
+    core.answer(100.0, 'g1', UNKNOWN)
+    assert not core.tick(104.0, seen())[0].valid  # sent just before the crash?
+    core.answer(105.1, 'g1', UNKNOWN)
+    assert core.tick(105.2, seen())[0].clear
+
+
+# ---- is the position good enough: a robot that drives, a localisation that goes wrong
+
+def move(p, d, turn=0.0):
+    return p[0] + d * math.cos(p[2]), p[1] + d * math.sin(p[2]), p[2] + turn
+
+
+class Trip:
+    """A robot of the agent, 0.3 m/s in a wide circle. `fault(trip, t)` changes what the localisation or the wheels say. A goal is
+    given again whenever that is allowed, as a stubborn agent would do. `true`: where the robot is."""
+
+    def __init__(self, fault, seconds=60.0, at=10.0, core_dies=None, person=None):
+        self.true = self.pose = (0.0, 0.0, 0.0)
+        self.odom, self.travelled = (7.0, -3.0, 1.0), 0.0  # the odometry has its own origin
+        self.ok, self.map, self.slip, self.offset, self.frozen, self.corrects, self.corrected = True, 'office', 0.0, (0.0, 0.0), None, True, 0.0
+        self.disk, self.reasons, self.stops, self.driven_after = {}, [], 0, 0.0
+        self.locator = Locator(LIMITS, 'office', self.disk)
+        assert 'confirmed' in self.locator.look(0.0, self.fix(0.0)) and self.locator.confirm(self.fix(0.0))
+        moving = False
+        for i in range(round(seconds / CORE_S)):
+            t = i * CORE_S
+            if t >= at:
+                fault(self, t - at)
+            if core_dies and abs(t - core_dies) < 1e-6:
+                self.locator = Locator(LIMITS, 'office', self.disk)
+            why = self.locator.look(t, self.fix(t))
+            self.reasons.append(why)
+            self.stops += moving and why is not None
+            moving = why is None
+            step = 0.3 * CORE_S if moving else 0.0
+            self.true = move(self.true, step * (1 - self.slip), step / 5)
+            self.odom = move(self.odom, step, step / 5)
+            self.travelled += step
+            self.driven_after += step if t >= at else 0.0
+
+    def fix(self, t):
+        x, y, yaw = self.frozen or self.true
+        self.corrected = self.travelled if self.corrects else self.corrected
+        return Fix(t, self.ok, self.map, (x + self.offset[0], y + self.offset[1], yaw), self.odom, self.travelled, self.travelled - self.corrected)
+
+    @property
+    def locked(self):
+        return self.disk.get('lock')
+
+
+def once(**change):
+    return lambda trip, t: trip.__dict__.update(change)
+
+
+def freeze(trip, t):
+    trip.frozen = trip.frozen or trip.true
+
+
+def test_no_fault_no_stop():
+    trip = Trip(lambda trip, t: None)
+    assert trip.reasons == [None] * 600 and trip.stops == 0
+
+
+@pytest.mark.parametrize('name,fault,stops,lock,metres', [
+    ('small jump, a correct loop closure: comes back by itself', once(offset=(0.3, 0.0)), 1, None, None),
+    ('jump to a wrong place in the area: a person is needed', once(offset=(3.0, 0.0)), 1, 'somewhere else', 0.0),
+    ('frozen with new time stamps', freeze, 3, 'again and again', 0.7),
+    ('wheels slip, the position is right', once(slip=1.0), 3, 'again and again', 0.7),
+    ('other map, same numbers', once(map='warehouse'), 1, 'map', 0.0),
+    ('only repeats its last correction, which looks right', once(corrects=False), 1, 'too long', 1.1),
+    ('tracking lost', once(ok=False), 1, 'too long', 0.0),
+    ('source cannot say whether it is tracking', once(ok=None), 1, 'too long', 0.0),
+    ('lost, but the origin is sent as a good position', lambda trip, t: setattr(trip, 'frozen', (0.0, 0.0, 0.0)), 1, 'somewhere else', 0.0),
+    ('position is not a number', once(offset=(NAN, 0.0)), 1, 'too long', 0.0),
+], ids=lambda v: v.split(':')[0].replace(' ', '-') if isinstance(v, str) else '')
+def test_localisation_fault(name, fault, stops, lock, metres):
+    trip = Trip(fault)
+    assert trip.stops == stops and (trip.locked is None if lock is None else lock in trip.locked)
+    assert metres is None or trip.driven_after <= metres
+    assert (trip.reasons[-1] is None) is (lock is None)
+
+
+def test_heading_alone():
+    def turned(trip, t):
+        trip.frozen = (*trip.true[:2], trip.true[2] + 1.0)
+    trip = Trip(turned)
+    assert trip.stops == 1 and 'somewhere else' in trip.locked
+
+
+def test_slow_drift_is_not_noticed():
+    """Known hole, DESIGN.md section 9: 3 cm per metre look like wheels that are a little wrong. Only the limits on distance and
+    time of one action remain."""
+    trip = Trip(lambda trip, t: setattr(trip, 'offset', (0.03 * trip.driven_after, 0.0)), seconds=120.0)
+    assert trip.stops == 0 and trip.offset[0] > 0.9
+
+
+def test_short_loss_comes_back_after_two_steady_seconds():
+    trip = Trip(lambda trip, t: setattr(trip, 'ok', t > 5.0))
+    dark = [i for i, why in enumerate(trip.reasons) if why]
+    assert dark == list(range(dark[0], dark[-1] + 1)) and 7.0 <= len(dark) * CORE_S <= 7.3 and trip.locked is None
+
+
+@pytest.mark.parametrize('change', [dict(at=None), dict(pose=(0.0, None, 0.0)), dict(odom=(0.0, 0.0, NAN)), dict(travelled=None), dict(blind=None)])
+def test_position_with_a_hole_in_it(change):
+    locator = Locator(LIMITS, 'office', {})
+    good = Fix(0.0, True, 'office', (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0, 0.0)
+    assert not locator.confirm(good._replace(**change)) and locator.confirm(good)
+    assert locator.look(0.1, good) is None and locator.look(0.2, good._replace(**change)) == 'no position' and locator.look(0.3, None)
+
+
+def test_flickering_position_is_not_steady():
+    trip = Trip(lambda trip, t: setattr(trip, 'ok', round(t / CORE_S) % 10 != 0), seconds=35.0)
+    assert trip.stops == 1 and trip.reasons[-1] is not None
+
+
+@pytest.mark.parametrize('when', [10.1, 11.0, 13.0, 40.0])
+def test_crash_of_the_core_does_not_open_the_lock(when):
+    trip = Trip(once(offset=(3.0, 0.0)), core_dies=when)
+    assert 'somewhere else' in trip.locked and trip.driven_after == 0.0
+    assert not trip.locator.confirm(trip.fix(99.0)._replace(map='warehouse')) and trip.locator.look(99.0, trip.fix(99.0))
+    assert trip.locator.confirm(trip.fix(99.0)) and trip.locator.look(99.1, trip.fix(99.1)) is None
+
+
+def test_position_jumps_while_the_core_is_down():
+    trip = Trip(once(offset=(3.0, 0.0)), core_dies=10.0)
+    assert 'somewhere else' in trip.locked and trip.driven_after == 0.0
+
+
+def test_restarted_core_goes_on_without_a_person():
+    trip = Trip(lambda trip, t: None, core_dies=10.0)
+    assert trip.locked is None and trip.reasons[-1] is None and 'not trusted' in trip.reasons[100]
+
+
+def test_robot_was_moved_too_far_while_lost():
+    def pushed(trip, t):
+        trip.ok = t > 3.0
+        if t < 3.0:
+            trip.true, trip.odom, trip.travelled = move(trip.true, 0.04), move(trip.odom, 0.04), trip.travelled + 0.04
+    assert 'too long' in Trip(pushed).locked
+
+
+def test_odometry_was_reset():
+    """After a reboot of the base the travelled distance starts at zero again."""
+    trip = Trip(lambda trip, t: setattr(trip, 'travelled', 0.0) if t < 0.05 else None, at=1.5)
+    assert trip.locked
 
 
 # ---- a room, a bad navigation stack, and processes that die
@@ -337,7 +675,9 @@ def drive(seed, late=3.0):
     cancel_works = rnd.random() < 0.7
     age, poses, n = rnd.choice([0.0, 0.2, 0.45]), [], 0
     person_until, held, blocked_since = -1.0, (0.0, 0.0), None
-    worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, stolen=0.0, started=0, person_navigates=0.0)
+    server, server_back, reported, tail = 'nav0', 0.0, False, None
+    questions, pause = [], -1.0
+    worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, stolen=0.0, started=0, person_navigates=0.0, tails=0)
     attended, moving, heard, free_until, follows = 0.0, 0.0, 0.0, -1.0, ''
     t_core = t_lim = 0.0
     for i in range(4000):
@@ -358,9 +698,18 @@ def drive(seed, late=3.0):
             lim_up = True
         if rnd.random() < 0.0005:
             person_until, held = t + rnd.uniform(0.1, 2), (rnd.uniform(-0.2, 0.2), rnd.uniform(-1, 1))
-        # --- navigation stack: accepts late, drives anywhere, too fast, cancels late or never
+        # --- navigation stack: accepts late, drives anywhere, too fast, cancels late or never, crashes. Its speeds go on for a
+        # while after the end of a goal (velocity_smoother; or a controller whose bt_navigator is gone), and after a new goal has
+        # replaced the old one. It says nothing about goals before its first one.
+        before = active
+        if server and rnd.random() < 0.0003:
+            server, server_back, active, ended, reported, sent = None, t + rnd.uniform(0.5, 4), None, set(), False, []
+        if not server and t >= server_back:
+            server = f'nav{i}'
         for item in [s for s in sent if s[0] <= t]:
             sent.remove(item)
+            if not server:
+                continue
             ended |= {active} if active else set()
             active = item[1]
         for item in [c for c in waiting if c[0] <= t]:
@@ -371,14 +720,21 @@ def drive(seed, late=3.0):
         if active and rnd.random() < 0.0003:
             ended.add(active)
             active = None
-        if rnd.random() < 0.0005:  # the person sends the robot somewhere, for example from RViz
+        if server and rnd.random() < 0.0005:  # the person sends the robot somewhere, for example from RViz
             ended |= {active} if active else set()
             active = f'person{i}'
-        if i % 5 == 0 and active:
+        reported = reported or bool(active)
+        if before and active != before:
+            tail = (before, t + (rnd.uniform(3.6, 4.3) if not server else rnd.choice([0.0, 0.2, 0.8])))
+        if rnd.random() < 0.002:
+            pause = t + 0.5  # it looks for a new way
+        drives = tail[0] if tail and t <= tail[1] else active
+        if i % 5 == 0 and drives and (t > pause or drives != active):  # assumed: left-over speeds have no gap of INPUT_S
             nav = (rnd.choice([0.3, 0.3, 1.5]), rnd.uniform(-0.4, 0.4))
             if lim_up:
                 lim.on_autonomy(t, *nav)
-                follows = active
+                follows = drives
+                worst['tails'] += lim.took and drives != active and drives.startswith('g')
         # --- person
         if t < person_until and lim_up and i % 5 == 0:
             lim.on_teleop(t, *held)
@@ -386,7 +742,8 @@ def drive(seed, late=3.0):
         if core_up and t >= t_core:
             t_core = t + CORE_S
             at, px, py = poses[max(0, i - round(age / dt))]
-            look = dict(estop=False, took=lim.took, active={active} if active else set(), ended=ended, link=t, pose=(px, py),
+            look = dict(server=server, lost=None, estop=False, took=lim.took,
+                        active=({active} if active else set()) if reported and server else None, ended=ended, link=t, pose=(px, py),
                         pose_at=at, speed=v, travelled=travelled)
             if core.goal is None and rnd.random() < 0.1:
                 goal = f'g{n}'
@@ -394,15 +751,20 @@ def drive(seed, late=3.0):
                     n, worst['started'] = n + 1, worst['started'] + 1
                     sent.append((t + rnd.choice([0.02, 0.02, late]), goal))
             lease, cancel, _ = core.tick(t, look)
-            for goal in cancel:
-                if cancel_works and not any(g == goal for _, g in waiting):
+            for goal in cancel if server else ():
+                if goal != active:
+                    questions.append((t + rnd.uniform(0.0, 0.3), core, t, goal, ENDED if goal in ended else UNKNOWN))
+                elif cancel_works and not any(g == goal for _, g in waiting):
                     waiting.append((t + rnd.uniform(0.02, 1.5), goal))
             if lim_up:
                 lim.on_lease(t, lease, True)
-            if lease.valid and core.goal and core.goal.id == active:
+            if lease.valid and core.goal and active in (None, core.goal.id):  # None: left-over speeds, inside the limits of the next goal
                 attended = t
             if lim.took and t > person_until and rnd.random() < 0.2:
                 lim.hand_back(t)
+        for q in [q for q in questions if q[0] <= t]:
+            questions.remove(q)
+            q[1].answer(*q[2:])
         # --- limiter and base; the driver stops by itself after 0.5 s without a message
         if lim_up and t >= t_lim:
             t_lim, want, heard = t + LIMITER_S, lim.output(t), t
@@ -430,10 +792,11 @@ def drive(seed, late=3.0):
 
 @pytest.mark.parametrize('part', range(4))
 def test_random_failures(part):
-    runs = [drive(seed) for seed in range(part * 60, part * 60 + 60)]
+    runs = [drive(seed) for seed in range(part * 100, part * 100 + 100)]
     assert sum(r['started'] for r in runs) > 60  # the runs did something
     assert max(r['over_speed'] for r in runs) <= 1e-9
     assert max(r['out_of_room'] for r in runs) <= 0.0
     assert max(r['unattended'] for r in runs) <= LEASE_S + 2 * LIMITER_S
     assert max(r['stolen'] for r in runs) <= 0.0  # motion for the agent while a person has control
     assert sum(r['person_navigates'] for r in runs) > 10  # and yet the person's own navigation works in that time
+    assert sum(r['tails'] for r in runs) > 30  # speeds of an ended goal of the agent came in while a person had control
