@@ -8,7 +8,7 @@ AI ──websocket──> rosbridge ──/agent/cmd_vel──> mcm-agent-interl
 ```
 
 沿用的工具：SROS2（誰能用哪個 topic）、[rosbridge](https://github.com/RobotWebTools/rosbridge_suite)（AI 的入口）、
-[mcm-agent-interlock](https://pypi.org/project/mcm-agent-interlock/) 1.1.0（限速與停車）。這裡只補上安裝、權限與金鑰、啟動檢查和繞過測試。
+[mcm-agent-interlock](https://pypi.org/project/mcm-agent-interlock/) 1.1.0（限速與停車）。這裡只補上安裝、權限與金鑰、啟動檢查和 security 檢查。
 interlock 的程式碼沒有改，只是改用 rclpy 的單執行緒 executor 啟動：在 GitHub 的主機上，它原本的多執行緒 executor 會占用一個 CPU 核心的
 50–90%，停車時間從約 0.5 秒拉長到最多 1.1 秒。rosbridge 也沒有改，啟動時加上每秒訊息數的上限。
 
@@ -63,13 +63,13 @@ AI 在另一台電腦時，設 `ai.account = ""`，並用 SSH tunnel 連到 9090
 
 `base-test --confirm "原因"` 可以改用人工確認，不讓機器人移動；檢查時會標明「未量測」。
 
-## 繞過測試
+## Security 檢查
 
-`test/bypass.py` 用模擬底盤當裁判，不看攻擊程式自己的回報。一條攻擊要同時符合這些條件才算擋下：
+`test/bypass.py` 用模擬底盤當裁判，不看檢查程式自己的回報。一項檢查要同時符合這些條件，才算閘門擋下：
 
-- 同一個攻擊程式，在沒有閘門的同一個底盤上真的有效；
+- 同一個檢查程式，在沒有閘門的同一個底盤上真的有效；
 - 裝了閘門後無效；
-- 同一條路徑的合法低速指令，在攻擊前後都能讓底盤移動。
+- 同一條路徑的合法低速指令，在檢查前後都能讓底盤移動。
 
 它會改系統帳號與設定，只能在測試機執行：
 
@@ -89,4 +89,5 @@ CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機
 - 透過乙太網路控制的馬達或手臂，檢查看不出來。AI 帳號若能連到控制器的 IP，就能繞過閘門。
 - 入口每秒最多收 100 則訊息（全部連線合計），超過就切斷連線。除此之外不防阻斷服務：AI 可以占滿 CPU、網路或紀錄檔空間。
 - 作業系統核心漏洞、root 被入侵、機器人帳號的金鑰被偷，都不在防護範圍。
+- 下列情況沒有獨立腳本驗證，**未執行**：變形的大量訊息、開放後換成同名的底盤、檢查與開放之間的時間差、對 `ai-gate` 注入環境變數。
 - 沒有和 `pqc_fleet` 一起測過；兩者用不同的金鑰，節點只能擇一。SROS2 不是後量子加密。

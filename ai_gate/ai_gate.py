@@ -515,7 +515,7 @@ def interlock(*args):
     return r.returncode
 
 
-# E-stop and reset are recorded in a log of their own: each log is a hash chain and has one writer.
+# E-stop and reset are recorded in a log of their own.
 OPERATOR = ('--state', VAR / 'latch.json', '--audit', VAR / 'operator.jsonl')
 
 

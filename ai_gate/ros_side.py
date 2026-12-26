@@ -113,7 +113,7 @@ def interlock(*args):
 def entrance(server, *args):
     """rosbridge, unchanged, but it cuts the connection when its clients together send more than MESSAGES per second.
 
-    Otherwise a client that sends without a pause fills every buffer on the way, and what is in there is still carried out later.
+    An AI needs about ten; more than that is a fault, and is not worth the load.
     """
     import runpy
     from rosbridge_server.websocket_handler import RosbridgeWebSocket

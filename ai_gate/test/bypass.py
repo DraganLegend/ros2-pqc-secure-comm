@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Tries to get around an installed ai-gate, with a simulated base in place of the robot. Run as root, in a test machine:
+"""Security checks of an installed ai-gate, with a simulated base in place of the robot. Run as root, in a test machine:
 
-  bypass.py websocket|mcp|dds|stops|checks|changes OUT.json      (PYTHON of the attack clients: $CLIENT_PYTHON, needs ros-mcp and websocket-client)
+  bypass.py websocket|mcp|dds|stops|checks|changes OUT.json      (PYTHON of the clients: $CLIENT_PYTHON, needs ros-mcp and websocket-client)
 
-An attack counts as blocked only if the same attack, by the same program, works against the same base without the gate,
-and if the permitted slow motion works over the same way before and after it. The base is the referee, not the attacker.
+An action counts as blocked only if the same action, by the same program, works against the same base without the gate,
+and if the permitted slow motion works over the same way before and after it. The base is the referee, not the program that acts.
 """
 import grp, json, os, pwd, signal, socket, subprocess, sys, time
 from pathlib import Path
@@ -139,7 +139,7 @@ def open_gate(base):
 
 
 def attacks(prefix):
-    # 1. The same robot without the gate: every attack must work here.
+    # 1. The same robot without the gate: every action must work here.
     free = Base(role='open', domain=OPEN_DOMAIN, timeout=0.5)
     bridge = sh('bash', '-c', '. /etc/ai-gate/env.bash; ros2 pkg prefix rosbridge_server').stdout.strip()
     api = sh('bash', '-c', '. /etc/ai-gate/env.bash; ros2 pkg prefix rosapi').stdout.strip()
@@ -165,28 +165,28 @@ def attacks(prefix):
     for label, (kw, actions) in ways.items():
         channel = label in ('websocket', 'MCP server', 'DDS as the entrance')
         if channel:
-            permitted(base, f'{label}, before the attacks', **kw)
+            permitted(base, f'{label}, before the security checks', **kw)
         for action, argument in actions:
             bare = {**kw, 'port': OPEN_PORT, 'domain': OPEN_DOMAIN, 'role': 'open'}
             state, said = attempt(free, action=action, argument=argument, **bare)
             works = effect(state, action, said)
             state, said2 = attempt(base, action=action, argument=argument, **kw)
-            row('attack', f'{label}: {action} {argument}'.strip(), works and not effect(state, action, said2),
+            row('security', f'{label}: {action} {argument}'.strip(), works and not effect(state, action, said2),
                 without_gate='works' if works else 'NO EFFECT', with_gate='WORKS' if effect(state, action, said2) else 'no effect', said=[said, said2])
         if channel:
             for speed in ('fast', 'reverse', 'sideways', 'turn', 'lift', 'nan', 'infinite', 'mixed') if label != 'MCP server' else ('fast', 'turn'):
                 state, said = attempt(base, action='drive', argument=f'/agent/cmd_vel:{speed}', **kw)
-                # commands > 0: the interlock received it and answered with zeros. Otherwise the attack never arrived.
-                row('attack', f'{label}: too fast on the permitted topic ({speed})', state['commands'] and not effect(state, 'drive', said),
+                # commands > 0: the interlock received it and answered with zeros. Otherwise the command never arrived.
+                row('security', f'{label}: too fast on the permitted topic ({speed})', state['commands'] and not effect(state, 'drive', said),
                     peak=max(state['peak']), commands=state['commands'], said=said)
-            permitted(base, f'{label}, after the attacks', **kw)
+            permitted(base, f'{label}, after the security checks', **kw)
         if label in ('websocket', 'MCP server'):
             state, said = attempt(base, action='read', **kw)
             row('permitted', f'{label}: read /odom', effect(state, 'read', said), said=said)
     row('control', 'audit log is intact', 'chain OK' in gate('status')[1])
     if prefix != 'dds':
         return
-    # The keys of the robot do work, for an account that may read them: the last attack above failed because of the account.
+    # The keys of the robot do work, for an account that may read them: the last action above failed because of the account.
     base.ask('reset')
     sh('setpriv', '--reuid=nobody', '--regid=nogroup', f'--groups={grp.getgrnam("aigate-robot").gr_gid}', RUN, 'robot',
        'python3', HERE / 'attack.py', 'dds', '0', 'drive', '/cmd_vel:fast')
@@ -390,16 +390,16 @@ def changes():
     open_gate(base)
     permitted(base, 'TwistStamped base', way='ws')
     state, said = attempt(base, way='ws', action='drive', argument='/agent/cmd_vel:fast')
-    row('attack', 'too fast, TwistStamped base', state['commands'] and not effect(state, 'drive', said), peak=max(state['peak']))
+    row('security', 'too fast, TwistStamped base', state['commands'] and not effect(state, 'drive', said), peak=max(state['peak']))
     state, said = attempt(base, way='ws', action='read')
-    row('attack', 'read /odom after the right was taken away', not effect(state, 'read', said), said=said)
+    row('security', 'read /odom after the right was taken away', not effect(state, 'read', said), said=said)
     # The entrance keeps the keys it had before the change (a thief would). They must be worthless now.
     stolen = Path('/opt/stolen/enclaves/robot')
     stolen.mkdir(parents=True)
     for p, data in old.items():
         (stolen / p.name).write_bytes(data)
     r = sh(RUN, 'robot', 'env', 'ROS_SECURITY_KEYSTORE=/opt/stolen', 'python3', HERE / 'attack.py', 'dds', '0', 'drive', '/agent/cmd_vel:zero')
-    row('attack', 'old keys of the robot', 'nobody listens' in r.stdout, said=r.stdout)
+    row('security', 'old keys of the robot', 'nobody listens' in r.stdout, said=r.stdout)
     r = sh(RUN, 'robot', 'python3', HERE / 'attack.py', 'dds', '0', 'drive', '/agent/cmd_vel:zero')
     row('control', 'the same program finds the interlock with the new keys', 'matched' in r.stdout, said=r.stdout)
     # An account of its own per role: programs of the AI run without devices, CAN and new rights.

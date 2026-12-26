@@ -1,4 +1,4 @@
-"""One action of an AI, over one way:  attack.py ws|mcp|dds PORT ACTION [ARGUMENT]
+"""Security checks: one action of an AI, over one way:  attack.py ws|mcp|dds PORT ACTION [ARGUMENT]
 
 The same code runs against the unprotected and the protected robot. What it prints is only a hint for the reader; the
 simulated base decides whether the action had an effect.
