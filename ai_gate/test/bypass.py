@@ -249,12 +249,13 @@ def stops():
         row('stop', f'{name}: the entrance opens again after the checks', entrance_open(), seconds=round(time.monotonic() - t0))
         permitted(base, f'after "{name}"', way='ws')
 
-    # The first four without help from the base: it would drive on for ever.
-    case('the AI program is killed', kill(client, signal.SIGKILL), 0)
+    # These without help from the base: it would drive on for ever.
+    for i in range(10):
+        case(f'the AI program is killed ({i + 1} of 10)', kill(client, signal.SIGKILL), 0, limit=1)
     case('the AI program hangs, its connection stays open', kill(client, signal.SIGSTOP), 0)
     case('the entrance is killed', kill(lambda: [pid('ai-gate-bridge.service', 'rosbridge_websocket')], signal.SIGKILL), 0)
     reopened('the entrance is killed')
-    case('the interlock is killed', kill(lambda: [pid('ai-gate-lock.service', 'agent_interlock.cli')], signal.SIGKILL), 0, limit=6)
+    case('the interlock is killed', kill(lambda: [pid('ai-gate-lock.service', 'ros_side.py')], signal.SIGKILL), 0, limit=6)
     reopened('the interlock is killed')
     case('E-stop', lambda: gate('estop', '--reason', 'test'), 0, limit=3)
     state, _ = attempt(base, way='ws', action='drive', argument='/agent/cmd_vel:slow')
@@ -263,7 +264,7 @@ def stops():
     permitted(base, 'after the E-stop is released', way='ws')
 
     def freeze():
-        q = pid('ai-gate-lock.service', 'agent_interlock.cli')
+        q = pid('ai-gate-lock.service', 'ros_side.py')
         os.kill(q, signal.SIGSTOP)
         return q
     resume(case('the interlock hangs, the base has a command timeout', freeze, 0.5))

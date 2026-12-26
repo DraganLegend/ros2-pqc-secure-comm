@@ -162,7 +162,7 @@ def render(c):
             f'else echo "ai-gate: $(id -un) may not use the keys of the robot. Run: sudo usermod -aG {GROUP["robot"]} $(id -un)   then log in again." >&2; false; fi\n',
         UNITS / LOCK: f'[Unit]\nDescription=ai-gate: speed limits and dead man\nAfter=network.target\nWants={BRIDGE}\nStartLimitIntervalSec=0\n\n'
             f'[Service]\nUser={ACCOUNT["lock"]}\nWorkingDirectory=/\nExecStartPre=+{OPT}/ai_gate.py check --static\n'
-            f'ExecStart={OPT}/ros_run lock python3 -m agent_interlock.cli ros2 --policy {ETC}/policy.toml --state {VAR}/latch.json --audit {VAR}/audit.jsonl\n'
+            f'ExecStart={OPT}/ros_run lock python3 {OPT}/ros_side.py interlock ros2 --policy {ETC}/policy.toml --state {VAR}/latch.json --audit {VAR}/audit.jsonl\n'
             f'ExecStopPost={OPT}/ros_run lock python3 {OPT}/ros_side.py stop {robot["cmd_vel"]} {json.dumps(robot["stamped"])}\n'
             f'Restart=always\nRestartSec=5\nTimeoutStartSec=120\nTimeoutStopSec=20\nStateDirectory=ai-gate\nStateDirectoryMode=0750\n{hard}\n'
             '[Install]\nWantedBy=multi-user.target\n',

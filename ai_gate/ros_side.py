@@ -96,6 +96,18 @@ def stop(cmd_vel, stamped):
     return {'subscribers': pub.get_subscription_count()}
 
 
+def interlock(*args):
+    """The command line of mcm-agent-interlock, unchanged, but on the single-threaded executor of rclpy.
+
+    The interlock asks for the multi-threaded one, which it needs for actions; the gate has none. On fresh installations of
+    December 2026 that one used 50 to 90% of a CPU core and delayed the stop from 0.5 s to as much as 1.1 s.
+    """
+    import rclpy.executors
+    rclpy.executors.MultiThreadedExecutor = lambda num_threads=None: SingleThreadedExecutor()
+    from agent_interlock.cli import main
+    sys.exit(main(list(args)))
+
+
 def base_test(cmd_vel, stamped, odom, speed, max_stop):
     """Drives the base slowly, goes silent, and measures from the odometry whether the base stops by itself."""
     from nav_msgs.msg import Odometry
@@ -176,6 +188,6 @@ def base_test(cmd_vel, stamped, odom, speed, max_stop):
 
 
 if __name__ == '__main__':
-    verbs = {f.__name__: f for f in (graph, canary, stranger, listen, may_publish, stop, base_test)}
+    verbs = {f.__name__: f for f in (graph, canary, stranger, listen, may_publish, stop, interlock, base_test)}
     print(json.dumps(verbs[sys.argv[1]](*sys.argv[2:])), flush=True)
     os._exit(0)  # DDS Security participants can take seconds to shut down
