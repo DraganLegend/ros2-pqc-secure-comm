@@ -9,6 +9,8 @@ AI ──websocket──> rosbridge ──/agent/cmd_vel──> mcm-agent-interl
 
 沿用的工具：SROS2（誰能用哪個 topic）、[rosbridge](https://github.com/RobotWebTools/rosbridge_suite)（AI 的入口）、
 [mcm-agent-interlock](https://pypi.org/project/mcm-agent-interlock/) 1.1.0（限速與停車）。這裡只補上安裝、權限與金鑰、啟動檢查和繞過測試。
+interlock 的程式碼沒有改，只是改用 rclpy 的單執行緒 executor 啟動：在 GitHub 的主機上，它原本的多執行緒 executor 會占用一個 CPU 核心的
+50–90%，停車時間從約 0.5 秒拉長到最多 1.1 秒。
 
 **這是原型，不是安全認證的裝置。只在雲端用模擬底盤測過；實機、ARM、多台主機都未執行。機器人仍需要實體急停。**
 
@@ -76,6 +78,7 @@ sudo CLIENT_PYTHON=/path/to/venv/bin/python python3 ai_gate/test/bypass.py webso
 ```
 
 CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機上，照上面的方式安裝後執行三輪。
+測試的安裝步驟先把 GitHub 映像裡任何人都能寫入的 `/opt` 等目錄改回 755；不改的話，檢查會拒絕啟動。
 
 ## 已知限制
 
