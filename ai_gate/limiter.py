@@ -9,13 +9,14 @@ of reading; the time stamps in messages may come from another clock and are igno
 The class Limiter holds the rules and knows neither ROS nor sockets. "navigate" is the mode for a later navigation core: the AI then
 sends no speeds; the core says over a socket whether the robot's own navigation follows a goal of the AI. "ai-gate" does not install it yet.
 """
-import json, math, os, signal, socket, struct, sys, time
+import json, math, os, signal, socket, stat, struct, sys, time
 from typing import NamedTuple
 
 PERIOD = 0.05     # seconds between two outputs
 GAP_S = 0.15      # a longer pause between two outputs is a fault: all that is known is then too old. Stop distances depend on it
 INPUT_S = 0.30    # how long a speed, or "the way is free", counts; also the pause that separates two goals
 LEASE_S = 0.50    # how long a word of the core counts, from the moment when the core made it
+DEAF_S = 3.0      # so long may the same message wait in a socket of the DDS library before that counts as a hanging library
 SWITCH_S = 5.0    # after so long with somebody else's goal, the speeds are no longer left over from the goal of the AI
 X, Y, TURN = 0, 1, 5  # linear.x, linear.y, angular.z in a speed of six numbers
 ZERO = (0.0,) * 6
@@ -271,7 +272,50 @@ class Core:
                 self.drop()
 
 
+def waiting():
+    """Per UDP socket of this process: the start of the first message that nobody has read yet."""
+    found = {}
+    for fd in map(int, os.listdir('/proc/self/fd')):
+        try:
+            if stat.S_ISSOCK(os.fstat(fd).st_mode):
+                with socket.socket(fileno=os.dup(fd)) as s:
+                    if s.family != socket.AF_UNIX and s.type == socket.SOCK_DGRAM:
+                        found[fd] = s.recv(200, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+        except OSError:
+            pass  # nothing waits, or the descriptor has been closed in the meantime
+    return found
+
+
+class Ears:
+    """The threads of the DDS library take the messages from the network. If one of them hangs, new devices are not found any more: this
+    process would go on sending zeros and look healthy, but not hear a person either."""
+
+    def __init__(self, waiting=waiting):
+        self.waiting, self.asked, self.since = waiting, None, {}
+
+    def deaf(self, now):
+        if self.asked is not None and now - self.asked < 1:
+            return False
+        if self.asked is None or now - self.asked > 2:
+            self.since = {}  # this process itself was stopped; the library needs a moment too
+        self.asked = now
+        old, self.since = self.since, {}
+        for fd, first in self.waiting().items():
+            self.since[fd] = old[fd] if fd in old and old[fd][1] == first else (now, first)
+        return any(now - since > DEAF_S for since, _ in self.since.values())
+
+
 # ---------------------------------------------------------------- program
+
+
+def still_here():
+    """To the service manager, which ends this process if it does not hear that for too long."""
+    path = os.environ.get('NOTIFY_SOCKET', '')
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        try:
+            s.sendto(b'WATCHDOG=1', socket.MSG_DONTWAIT, path.replace('@', '\0', 1))
+        except OSError:
+            pass
 
 
 def say(text):
@@ -343,6 +387,7 @@ def main(path):
     control = Control(socket.socket(fileno=3), answer)  # see sd_listen_fds(3)
     core = Core(c['core']['socket'], c['core']['uid'], c['core']['gid'], rules) if c['navigate'] else None
 
+    ears, told = Ears(), 0.0
     ending = []
     signal.signal(signal.SIGTERM, lambda *_: ending.append(True))
     state, due = None, time.monotonic()
@@ -361,6 +406,11 @@ def main(path):
             send(speed, frame)
         if core:
             core.write()
+        if ears.deaf(now):
+            raise RuntimeError(f'a thread of the DDS library has not read its socket for {DEAF_S:g} s')
+        if now - told >= 1:
+            still_here()
+            told = now
         if state != (state := (rules.took, rules.gaps, bool(core and core.connection))):
             say(f'AI {"blocked: " + rules.why if state[0] else "allowed"}; pauses of this process: {state[1]}, longest {rules.longest:.3f} s'
                 + (f'; core {"connected" if state[2] else "not connected"}' if core else ''))
@@ -371,11 +421,10 @@ def main(path):
 
 
 if __name__ == '__main__':
-    code = 1
     try:
         main(sys.argv[1])
-        code = 0
     except BaseException:  # not one step further in a state that nobody has thought of. The service manager starts a new one, blocked
         import traceback
         say(traceback.format_exc())
-    os._exit(code)  # DDS Security participants can take seconds to shut down
+        os._exit(1)  # right here: afterwards Python would take the node apart, and a library that hangs would hold that up
+    os._exit(0)  # DDS Security participants can take seconds to shut down

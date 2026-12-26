@@ -101,7 +101,18 @@ def straight(seconds):
 def drives(base, seconds=20):
     base.ask('reset')
     if not until(lambda: base.ask('state')['path'] > 0.05, seconds):
-        raise RuntimeError('the base does not drive')
+        raise RuntimeError(f'the base does not drive; the limiter says {limiter()}')
+
+
+def hang(pid, threads):
+    """Stops one thread of a program for good; the others go on. Ends with the program."""
+    tid = next(t.name for t in Path(f'/proc/{pid}/task').iterdir() if (t / 'comm').read_text().strip() in threads)
+    code = ('import ctypes, os, sys; tid = int(sys.argv[1]); trace = ctypes.CDLL(None, use_errno=True).ptrace\n'
+            'if trace(0x4206, tid, None, None) or trace(0x4207, tid, None, None): sys.exit(1)\n'  # PTRACE_SEIZE, PTRACE_INTERRUPT
+            'while os.WIFSTOPPED(os.waitpid(tid, 0x40000000)[1]): print("stopped", flush=True)\n')  # __WALL
+    p = subprocess.Popen(['python3', '-c', code, tid], stdout=subprocess.PIPE, text=True, start_new_session=True)
+    bypass.procs.append(p)
+    return p.stdout.readline().strip() == 'stopped'
 
 
 def faults():
@@ -132,9 +143,16 @@ def faults():
     end(control.p)
     base.ask('timeout 0.5')
     listener = Program(HERE / 'device.py', 'listen', 'test_listener', '/ai_gate/cmd_vel', log='/tmp/listener.log')
-    times, late, queued, gaps = [], [], [], limiter()['gaps']
+    times, late, queued, gaps, again = [], [], [], 0, 0
     for i in range(ROUNDS):
-        drives(base)
+        try:
+            drives(base)
+        except RuntimeError:  # The library can hang for good after such a pause. Then the limiter has to notice that and start again
+            if not limiter()['reason'].startswith('the limiter has started') or gate('resume')[0]:
+                raise
+            again += 1
+            drives(base)
+        before = limiter()['gaps']
         time.sleep(0.013 * i)
         lim, lock, t0 = main_pid('ai-gate-limiter.service'), main_pid('ai-gate-lock.service'), time.monotonic()
         for p in (lim, listener.p.pid):
@@ -149,11 +167,12 @@ def faults():
         time.sleep(1)
         late.append([v for t, v in trace(base) if t > t1 and v != STILL])
         queued.append(sum(1 for x in Path('/tmp/listener.log').read_text().splitlines() if x[0] == '[' and json.loads(x)[0] > t1 and json.loads(x)[1] != STILL))
+        gaps += limiter()['gaps'] - before
         os.kill(lock, signal.SIGCONT)
-    row('fault', f'the limiter hangs: the base stops by itself within 1 s, {ROUNDS} times', len(times) == ROUNDS and all_below(times, 1.0), seconds=times)
+    row('fault', f'the limiter hangs: the base stops by itself within 1 s, {ROUNDS} times', len(times) == ROUNDS and all_below(times, 1.0), seconds=times, started_again=again)
     row('fault', 'the limiter goes on: no speed from before the pause reaches the base', len(late) == ROUNDS and not any(late), late=late)
     row('control', 'another program, frozen at the same moments, does get old speeds', any(queued), old_speeds=queued)
-    row('fault', 'the limiter has counted its pauses', limiter()['gaps'] - gaps == ROUNDS, gaps=limiter()['gaps'] - gaps)
+    row('fault', 'the limiter has counted its pauses', gaps == ROUNDS, gaps=gaps)
     listener.end()
 
     times, moved, back = [], [], []
@@ -174,6 +193,23 @@ def faults():
     row('fault', 'the new limiter hears the AI and stays blocked', len(moved) == ROUNDS and not any(moved))
     row('control', 'after "ai-gate resume" the AI drives again', len(back) == ROUNDS and all(back))
     end(ai)
+
+    # One thread of the DDS library hangs: the limiter still sends, but finds no new device, also not that of a person.
+    lim, t0 = limiter()['pid'], time.monotonic()
+    hangs = hang(lim, [f'dds.udp.{port}' for port in range(7410, 7500, 2)])  # it takes what new devices send to make themselves known
+    row('control', 'a thread of the DDS library in the limiter hangs', hangs and limiter()['pid'] == lim)
+    ended = until(lambda: main_pid('ai-gate-limiter.service') != lim, 30)
+    after, said = round(time.monotonic() - t0, 1), sh('journalctl', '-u', 'ai-gate-limiter', '-n', '30', '-o', 'cat', '--no-pager').stdout
+    row('fault', 'the limiter notices that by itself within 6 s and ends', ended and after <= 6 and 'has not read its socket' in said, after_s=after)
+    teleop = Device('/cmd_vel_teleop')
+    teleop.send('0.5 20')
+    row('fault', 'the new one is blocked, and a person can drive', until(lambda: base.ask('state')['v'][0] == 0.5, 10) and limiter()['blocked'])
+    teleop.end()
+    lim, t0 = limiter()['pid'], time.monotonic()
+    os.kill(lim, signal.SIGSTOP)
+    back = until(lambda: main_pid('ai-gate-limiter.service') not in (0, lim), 30) and until(lambda: 'pid' in limiter(), 10)
+    row('fault', 'the limiter hangs for good: the service manager starts a new one, blocked', back and limiter()['blocked'], after_s=round(time.monotonic() - t0, 1))
+    gate('resume')
     until(entrance_open, 60)
     permitted(base, 'after the faults', way='ws')
 

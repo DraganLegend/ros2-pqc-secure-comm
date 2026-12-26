@@ -268,12 +268,14 @@ def stops():
         case(f'the AI program is killed ({i + 1} of 10)', kill(client, signal.SIGKILL), 0, limit=1)
     case('the AI program hangs, its connection stays open', kill(client, signal.SIGSTOP), 0)
     base.ask('timeout 0')
-    base.ask('reset')
-    floods = [spawn(*attack(way='ws', action='flood', argument='/agent/cmd_vel')) for _ in range(4)]
-    for p in floods:
-        p.wait(60)
-    moved, after = base.ask('state')['path'] > 0, base.still_after(3)
-    row('stop', 'four AI programs flood the entrance and end', moved and after is not None and after <= 1, base_timeout='none', stopped_after_s=after)
+    moved, after = False, []
+    while not moved and len(after) < 5 and None not in after:  # sometimes all four are cut before the first speed gets through; that shows nothing
+        base.ask('reset')
+        for p in [spawn(*attack(way='ws', action='flood', argument='/agent/cmd_vel')) for _ in range(4)]:
+            p.wait(60)
+        moved = base.ask('state')['path'] > 0
+        after.append(base.still_after(3))
+    row('stop', 'four AI programs flood the entrance and end', moved and all(t is not None and t <= 1 for t in after), base_timeout='none', stopped_after_s=after)
     base.ask('timeout 0.5')
     time.sleep(1.5)
     permitted(base, 'after the flood', way='ws')

@@ -184,7 +184,8 @@ def render(c):
         UNITS / LIMITER: f'[Unit]\nDescription=ai-gate: the last step before the base\nRequires={CONTROL}\nAfter=network.target {CONTROL}\nStartLimitIntervalSec=0\n\n'
             f'[Service]\nUser={ACCOUNT["limiter"]}\nWorkingDirectory=/\n'
             f'ExecStart={OPT}/ros_run limiter python3 {OPT}/limiter.py {ETC}/limiter.json\n'
-            f'Restart=always\nRestartSec=0.1\nTimeoutStopSec=5\nOOMScoreAdjust=-900\n{hard}\n'
+            f'Restart=always\nRestartSec=0.1\nTimeoutStopSec=5\nOOMScoreAdjust=-900\n{hard}'
+            f'WatchdogSec={limits["base_stop_s"] + 10:g}\nWatchdogSignal=SIGKILL\nNotifyAccess=main\n\n'  # the base test freezes it for a while
             '[Install]\nWantedBy=multi-user.target\n',
         UNITS / LOCK: f'[Unit]\nDescription=ai-gate: speed limits and dead man\nAfter=network.target\nWants={BRIDGE}\nStartLimitIntervalSec=0\n\n'
             f'[Service]\nUser={ACCOUNT["lock"]}\nWorkingDirectory=/\nExecStartPre=+{OPT}/ai_gate.py check --static\n'

@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import limiter  # noqa: E402
-from limiter import GAP_S, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
+from limiter import DEAF_S, Ears, GAP_S, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
 
 SLOW, FAST = (0.2, 0.0, 0.0, 0.0, 0.0, 0.1), (2.0, 0.5, 0.4, 0.3, 0.2, 5.0)
 
@@ -309,3 +309,58 @@ def test_text_for_the_journal_never_blocks():
     finally:
         os.dup2(old, 1)
     os.close(r)
+
+
+# ---- a library that hangs
+
+
+def listen_for(ears, seconds, start=0.0):
+    """Asked in every period, like in the program: the time of the first "deaf", or None."""
+    for i in range(round(seconds / PERIOD)):
+        if ears.deaf(start + i * PERIOD):
+            return start + i * PERIOD
+
+
+def test_message_that_nobody_reads():
+    first = listen_for(Ears(lambda: {7: b'a'}), 60)
+    assert DEAF_S < first <= DEAF_S + 1.1
+
+
+def test_sockets_that_are_read():
+    now = [0]
+
+    def busy():
+        now[0] += 1
+        return {7: b'%d' % now[0], **({8: b'b'} if now[0] % 3 else {})}  # always another message; or the same one, but read in between
+    assert listen_for(Ears(busy), 60) is None
+    assert listen_for(Ears(dict), 60) is None
+
+
+def test_what_waited_while_this_process_was_stopped_does_not_count():
+    ears = Ears(lambda: {7: b'a'})
+    assert listen_for(ears, 2) is None
+    assert not ears.deaf(10.0)
+    assert listen_for(ears, DEAF_S, 10.0) is None
+
+
+def test_waiting_messages_of_real_sockets():
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as a, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as b:
+        a.bind(('127.0.0.1', 0))
+        assert a.fileno() not in limiter.waiting()
+        b.sendto(b'one', a.getsockname())
+        b.sendto(b'two', a.getsockname())
+        assert limiter.waiting()[a.fileno()] == b'one' and limiter.waiting()[a.fileno()] == b'one'  # it only looks
+        assert a.recv(9) == b'one'
+        assert limiter.waiting()[a.fileno()] == b'two' and b.fileno() not in limiter.waiting()
+
+
+def test_word_to_the_service_manager(tmp_path, monkeypatch):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+        s.bind(str(tmp_path / 'notify'))
+        s.settimeout(1)
+        monkeypatch.setenv('NOTIFY_SOCKET', str(tmp_path / 'notify'))
+        limiter.still_here()
+        assert s.recv(99) == b'WATCHDOG=1'
+    limiter.still_here()  # nobody there
+    monkeypatch.delenv('NOTIFY_SOCKET')
+    limiter.still_here()

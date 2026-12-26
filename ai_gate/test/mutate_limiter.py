@@ -67,6 +67,12 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('core: floods', 'for _ in range(20):', 'while True:'),
     ('core: does not read', '            except BlockingIOError:\n                pass  # it', '            except ZeroDivisionError:\n                pass  # it'),
     ('core socket: rights', 'os.chmod(path, 0o660)', 'pass'),
+    ('deaf: never', 'return any(now - since > DEAF_S for', 'return any(False for'),
+    ('deaf: busy socket', 'if fd in old and old[fd][1] == first else', 'if fd in old else'),
+    ('deaf: read in between', 'old, self.since = self.since, {}\n', 'old = self.since\n'),
+    ('deaf: after a pause', ' or now - self.asked > 2:', ':'),
+    ('deaf: takes the message', 'socket.MSG_PEEK | socket.MSG_DONTWAIT', 'socket.MSG_DONTWAIT'),
+    ('service manager hears nothing', "s.sendto(b'WATCHDOG=1',", "s.sendto(b'',"),
     ('journal is stuck', 'except OSError:\n        pass\n\n\ndef main', 'except ZeroDivisionError:\n        pass\n\n\ndef main'),
 ]
 RUN = '''import runpy, sys, types
