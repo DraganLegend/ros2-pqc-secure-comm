@@ -45,6 +45,7 @@ python3 -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall("/op
 rm -f "$tmp"
 install -m 755 "$here/ai_gate.py" "$here/ros_run" /opt/ai-gate/
 install -m 644 "$here/ros_side.py" "$here/udp_only.xml" /opt/ai-gate/
+chmod -R go-w /opt/ai-gate  # where /opt has default ACLs, umask has no effect
 ln -sfn /opt/ai-gate/ai_gate.py /usr/local/bin/ai-gate
 
 ai-gate init "${init[@]}"

@@ -328,6 +328,10 @@ def checks():
     else:
         print('NOT RUN   a CAN bus is reachable (this kernel has no vcan)')
         rows.append({'section': 'refuse', 'name': 'a CAN bus is reachable', 'pass': None, 'not_run': 'no vcan in this kernel'})
+    mode = Path('/opt').stat().st_mode & 0o7777
+    Path('/opt').chmod(0o777)
+    refuses('everyone can write to /opt, where ROS and the gate are', 'cannot change the gate or ROS')
+    Path('/opt').chmod(mode)
     key = Path('/etc/ai-gate/keys/robot/enclaves/robot/key.pem')
     key.chmod(0o644)
     for d in list(key.parents)[:3]:

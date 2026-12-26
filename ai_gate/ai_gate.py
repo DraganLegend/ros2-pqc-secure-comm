@@ -161,13 +161,13 @@ def render(c):
             f'if [ -r {KEYS}/robot/enclaves/robot/key.pem ]; then AI_GATE_ROLE=robot; . {ETC}/env.bash\n'
             f'else echo "ai-gate: $(id -un) may not use the keys of the robot. Run: sudo usermod -aG {GROUP["robot"]} $(id -un)   then log in again." >&2; false; fi\n',
         UNITS / LOCK: f'[Unit]\nDescription=ai-gate: speed limits and dead man\nAfter=network.target\nWants={BRIDGE}\nStartLimitIntervalSec=0\n\n'
-            f'[Service]\nUser={ACCOUNT["lock"]}\nWorkingDirectory=/\nExecStartPre=+/usr/local/bin/ai-gate check --static\n'
+            f'[Service]\nUser={ACCOUNT["lock"]}\nWorkingDirectory=/\nExecStartPre=+{OPT}/ai_gate.py check --static\n'
             f'ExecStart={OPT}/ros_run lock python3 -m agent_interlock.cli ros2 --policy {ETC}/policy.toml --state {VAR}/latch.json --audit {VAR}/audit.jsonl\n'
             f'ExecStopPost={OPT}/ros_run lock python3 {OPT}/ros_side.py stop {robot["cmd_vel"]} {json.dumps(robot["stamped"])}\n'
             f'Restart=always\nRestartSec=5\nTimeoutStartSec=120\nTimeoutStopSec=20\nStateDirectory=ai-gate\nStateDirectoryMode=0750\n{hard}\n'
             '[Install]\nWantedBy=multi-user.target\n',
         UNITS / BRIDGE: f'[Unit]\nDescription=ai-gate: entrance for the AI (rosbridge)\nBindsTo={LOCK}\nAfter={LOCK}\nStartLimitIntervalSec=0\n\n'
-            f'[Service]\nUser={ACCOUNT["agent"]}\nWorkingDirectory=/\nExecStartPre=+/usr/local/bin/ai-gate check\n'
+            f'[Service]\nUser={ACCOUNT["agent"]}\nWorkingDirectory=/\nExecStartPre=+{OPT}/ai_gate.py check\n'
             f'ExecStart={OPT}/ros_run agent {rosbridge(c)} --ros-args --disable-rosout-logs --params-file {ETC}/rosbridge.yaml {remap}\n'
             f'Restart=always\nRestartSec=15\nTimeoutStartSec=180\nTimeoutStopSec=10\n{hard}',
     }
@@ -324,8 +324,11 @@ def check_account(r, c):
     readable = may(ai, os.R_OK, ETC / 'udp_only.xml')  # shows that the test itself works
     keys = [str(p) for p in KEYS.glob('*/enclaves/*/key.pem') if may(ai, os.R_OK, p)]
     r.add(readable and not keys, f'{ai} cannot read any key', f'it can read {", ".join(keys)}' if keys else 'the test does not work')
-    writable = [str(p) for p in (ETC, OPT, OPT / 'ai_gate.py', OPT / 'lib', CONFIG, BASE_TEST, UNITS / LOCK, VAR) if p.exists() and may(ai, os.W_OK, p)]
-    r.add(not writable, f'{ai} cannot change the gate', f'it can write {", ".join(writable)}')
+    # Whoever can write to a directory can replace what is in it, so the directories above count too.
+    ours = [OPT / 'ai_gate.py', OPT / 'lib' / 'agent_interlock', CONFIG, BASE_TEST, KEYS / 'stamp', UNITS / LOCK, VAR / 'audit.jsonl',
+            Path('/usr/local/bin/ai-gate'), Path('/usr/local/sbin'), Path('/usr/bin/python3'), *map(Path, c['robot']['setup'])]
+    writable = sorted({str(d) for p in ours for q in (p, p.resolve()) for d in (q, *q.parents) if d.exists() and may(ai, os.W_OK, d)})
+    r.add(not writable, f'{ai} cannot change the gate or ROS', f'it can write {", ".join(writable)}')
     if shutil.which('sudo'):
         rules = sh('sudo', '-l', '-U', ai, check=False, env={**os.environ, 'LC_ALL': 'C'})
         r.add('is not allowed to run sudo' in rules.stdout + rules.stderr, f'{ai} has no sudo rights', (rules.stdout + rules.stderr).strip()[-300:])

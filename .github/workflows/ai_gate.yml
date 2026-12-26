@@ -27,6 +27,10 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q ros-jazzy-ros-base
 
+      - name: Undo a setting of GitHub's machine image
+        # These are writable for everyone there, so the AI account could replace ROS itself. The gate refuses such a machine.
+        run: sudo chmod 755 /opt /usr/local /usr/local/bin /usr/local/sbin
+
       - name: Install the gate with one command
         run: sudo ai_gate/install.sh
 
