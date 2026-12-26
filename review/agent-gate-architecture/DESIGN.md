@@ -361,7 +361,7 @@
 
 **從外面重啟 Nav2。** Nav2 1.3.14 的管理程式等服務回應時沒有逾時，可能永遠不恢復（41 次當掉中 8 次），所以要由外面重啟：
 
-- 什麼時候：Nav2 沒有全部啟用，或 AI 的舊目標取消不了、也問不到結果，連續 45 秒，而且沒有真人的目標正在執行。量過自己恢復最慢 24 秒。`spec.py` 的 `Core.restart()`。
+- 什麼時候，連續 45 秒符合其中一項：Nav2 沒有全部啟用（這時真人的導航本來就被送零）；或 AI 的舊目標取消不了、也問不到結果，而且沒有真人的目標正在執行。量過自己恢復最慢 24 秒。`spec.py` 的 `Core.restart()`。
 - 怎麼做：核心只能放一個檔案到 `/run/ai-gate/`，由 root 的 systemd 單位看到後，執行 `systemctl try-restart` 重啟 `gate.toml` 寫好的那一個單位。核心沒有別的 root 權限，單位名稱也不由核心提供；AI 碰不到這個檔案。人也可以執行 `ai-gate restart-navigation`。
 - 單位設定：`KillMode=control-group`、`TimeoutStopSec=5`，之後強制結束，因為卡住的程式不會自己結束。只放導航（`navigation_launch.py`，`use_composition:=False`），**不要放定位**，否則重啟後定位要人重新確認。
 - 10 分鐘內最多 3 次，之後交給人。沒有設定單位（例如人自己在終端機啟動 Nav2）就不重啟，只在 `ai-gate status` 寫「請重啟導航」。
