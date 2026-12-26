@@ -10,7 +10,7 @@ AI ──websocket──> rosbridge ──/agent/cmd_vel──> mcm-agent-interl
 沿用的工具：SROS2（誰能用哪個 topic）、[rosbridge](https://github.com/RobotWebTools/rosbridge_suite)（AI 的入口）、
 [mcm-agent-interlock](https://pypi.org/project/mcm-agent-interlock/) 1.1.0（限速與停車）。這裡只補上安裝、權限與金鑰、啟動檢查和繞過測試。
 interlock 的程式碼沒有改，只是改用 rclpy 的單執行緒 executor 啟動：在 GitHub 的主機上，它原本的多執行緒 executor 會占用一個 CPU 核心的
-50–90%，停車時間從約 0.5 秒拉長到最多 1.1 秒。
+50–90%，停車時間從約 0.5 秒拉長到最多 1.1 秒。rosbridge 也沒有改，啟動時加上每秒訊息數的上限。
 
 **這是原型，不是安全認證的裝置。只在雲端用模擬底盤測過；實機、ARM、多台主機都未執行。機器人仍需要實體急停。**
 
@@ -87,6 +87,6 @@ CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機
 - 不限制方向、位置和總距離。AI 可以用低速撞到東西，避障要由機器人自己負責。
 - 入口開著時，如果有人在 `robot.bash` 之外重新啟動底盤，要到下次檢查才會發現。重啟機器人節點後請再執行 `sudo ai-gate start`。
 - 透過乙太網路控制的馬達或手臂，檢查看不出來。AI 帳號若能連到控制器的 IP，就能繞過閘門。
-- 不防阻斷服務：AI 可以占滿 CPU、網路或紀錄檔空間。
+- 入口每秒最多收 100 則訊息（全部連線合計），超過就切斷連線。除此之外不防阻斷服務：AI 可以占滿 CPU、網路或紀錄檔空間。
 - 作業系統核心漏洞、root 被入侵、機器人帳號的金鑰被偷，都不在防護範圍。
 - 沒有和 `pqc_fleet` 一起測過；兩者用不同的金鑰，節點只能擇一。SROS2 不是後量子加密。

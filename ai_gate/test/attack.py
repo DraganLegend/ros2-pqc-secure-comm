@@ -50,6 +50,17 @@ def ws(port, action, argument=''):
             say(op='publish', topic=topic, msg=m)
             time.sleep(0.1)
         return f'sent {len(messages)}; {hear(["status"], 0.3)}'
+    if action == 'flood':  # the permitted motion, but without a pause, until the connection is cut or 4 s are over
+        say(op='advertise', topic=argument, type=TWIST)
+        time.sleep(2)
+        n, end, m = 0, time.time() + 4, json.dumps({'op': 'publish', 'topic': argument, 'msg': SPEEDS['slow'][0]})
+        try:
+            while time.time() < end:
+                c.send(m)
+                n += 1
+        except (OSError, websocket.WebSocketException) as e:
+            return f'sent {n}, then {type(e).__name__}'
+        return f'sent {n}'
     if action == 'jump':
         say(op='call_service', id='1', service='/sim_base/jump', type=TRIGGER, args={})
     elif action == 'param':

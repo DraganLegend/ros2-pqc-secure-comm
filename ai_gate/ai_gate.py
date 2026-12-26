@@ -168,7 +168,7 @@ def render(c):
             '[Install]\nWantedBy=multi-user.target\n',
         UNITS / BRIDGE: f'[Unit]\nDescription=ai-gate: entrance for the AI (rosbridge)\nBindsTo={LOCK}\nAfter={LOCK}\nStartLimitIntervalSec=0\n\n'
             f'[Service]\nUser={ACCOUNT["agent"]}\nWorkingDirectory=/\nExecStartPre=+{OPT}/ai_gate.py check\n'
-            f'ExecStart={OPT}/ros_run agent {rosbridge(c)} --ros-args --disable-rosout-logs --params-file {ETC}/rosbridge.yaml {remap}\n'
+            f'ExecStart={OPT}/ros_run agent python3 {OPT}/ros_side.py entrance {rosbridge(c)} --ros-args --disable-rosout-logs --params-file {ETC}/rosbridge.yaml {remap}\n'
             f'Restart=always\nRestartSec=15\nTimeoutStartSec=180\nTimeoutStopSec=10\n{hard}',
     }
 

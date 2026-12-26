@@ -1,5 +1,6 @@
 """ROS side of ai-gate. Each verb runs in its own process, under one identity (see ros_run), and prints one line of JSON."""
 import json, math, os, sys, threading, time
+from collections import deque
 
 import rclpy
 from rclpy.executors import SingleThreadedExecutor
@@ -7,6 +8,7 @@ from rclpy.qos import qos_profile_sensor_data
 from rosidl_runtime_py.utilities import get_message
 
 CANARY = '/ai_gate_canary'
+MESSAGES = 100  # per second, that the entrance takes from all its clients
 
 
 def node(name):
@@ -108,6 +110,28 @@ def interlock(*args):
     sys.exit(main(list(args)))
 
 
+def entrance(server, *args):
+    """rosbridge, unchanged, but it cuts the connection when its clients together send more than MESSAGES per second.
+
+    Otherwise a client that sends without a pause fills every buffer on the way, and what is in there is still carried out later.
+    """
+    import runpy
+    from rosbridge_server.websocket_handler import RosbridgeWebSocket
+    recent, on_message = deque(maxlen=MESSAGES), RosbridgeWebSocket.on_message
+
+    def limited(self, message):
+        now = time.monotonic()
+        if len(recent) == MESSAGES and now - recent[0] < 1:
+            self.ws_connection.stream.close()  # at once, with everything that waits in it
+            return
+        recent.append(now)
+        on_message(self, message)
+    RosbridgeWebSocket.on_message = limited
+    sys.argv = [server, *args]
+    runpy.run_path(server, run_name='__main__')
+    sys.exit()
+
+
 def base_test(cmd_vel, stamped, odom, speed, max_stop):
     """Drives the base slowly, goes silent, and measures from the odometry whether the base stops by itself."""
     from nav_msgs.msg import Odometry
@@ -188,6 +212,6 @@ def base_test(cmd_vel, stamped, odom, speed, max_stop):
 
 
 if __name__ == '__main__':
-    verbs = {f.__name__: f for f in (graph, canary, stranger, listen, may_publish, stop, interlock, base_test)}
+    verbs = {f.__name__: f for f in (graph, canary, stranger, listen, may_publish, stop, interlock, entrance, base_test)}
     print(json.dumps(verbs[sys.argv[1]](*sys.argv[2:])), flush=True)
     os._exit(0)  # DDS Security participants can take seconds to shut down

@@ -253,6 +253,16 @@ def stops():
     for i in range(10):
         case(f'the AI program is killed ({i + 1} of 10)', kill(client, signal.SIGKILL), 0, limit=1)
     case('the AI program hangs, its connection stays open', kill(client, signal.SIGSTOP), 0)
+    base.ask('timeout 0')
+    base.ask('reset')
+    floods = [spawn(*attack(way='ws', action='flood', argument='/agent/cmd_vel')) for _ in range(4)]
+    for p in floods:
+        p.wait(60)
+    moved, after = base.ask('state')['commands'] > 0, base.still_after(3)
+    row('stop', 'four AI programs flood the entrance and end', moved and after is not None and after <= 1, base_timeout='none', stopped_after_s=after)
+    base.ask('timeout 0.5')
+    time.sleep(1.5)
+    permitted(base, 'after the flood', way='ws')
     case('the entrance is killed', kill(lambda: [pid('ai-gate-bridge.service', 'rosbridge_websocket')], signal.SIGKILL), 0)
     reopened('the entrance is killed')
     case('the interlock is killed', kill(lambda: [pid('ai-gate-lock.service', 'ros_side.py')], signal.SIGKILL), 0, limit=6)
