@@ -22,6 +22,8 @@ PART_S = 2.0         # this long after the agent's last goal and its last part: 
 CANCEL_S = 0.5       # a part that is left over is cancelled only after this long: a person's new goal may have taken it over
 KEEP_S = 600.0       # ids of goals that are over are forgotten after this long
 SWITCH_S = 5.0       # after this long with somebody else's goal and none of the agent's, the speeds are no longer left over from the agent's
+READY_S = 5.0        # "all of the navigation stack is up" counts for this long; the core asks every second
+RESTART_S = 45.0     # blocked for this long: restart the navigation stack from outside. It came back by itself after 24 s at the latest
 AFTER_S = 0.5        # speeds of somebody else's goal may still come for this long after its end; 0.36 measured
 
 
@@ -89,7 +91,7 @@ class Trust(NamedTuple):
 
 
 # Per source, measured with the real Nav2 (DESIGN.md 7.4). A source that is not in here has not been measured and is not allowed.
-TRUST = {'amcl': Trust(jump=0.15), 'slam_toolbox': Trust(jump=0.10)}
+TRUST = {'amcl': Trust(jump=0.20, turn=0.20), 'slam_toolbox': Trust(jump=0.10)}
 
 
 class Locator:
@@ -210,6 +212,7 @@ class Core:
 
     What `seen` holds: server = GID of the publisher of the navigate_to_pose status that appeared last, None = none. A crashed one stays
     visible for 20 s, so there can be two: a new one counts at once, and everything that the old one said is dropped.
+    ready = when the core asked the question to which the lifecycle manager answered that all of its nodes are active; None = no such answer.
     active = ids that this server lists as active, None = it has not sent any status; Nav2 sends none before its first goal. The
     active goals of other actions that only a person starts (navigate_through_poses, follow_waypoints, dock_robot) count as well.
     ended = ids that it lists as ended. parts = the active ids of the actions underneath that move the robot (follow_path, spin,
@@ -222,6 +225,7 @@ class Core:
         self.server, self.since = None, None    # the navigation server, and since when it is there
         self.accepted, self.over = set(), set()
         self.parts, self.known = {}, set()      # parts of our goals, first seen when; all parts seen
+        self.well = None                        # when navigation could last be used, see restart()
         self.latest, self.drove = None, -math.inf  # when we last had a goal; when a part of ours was last active
 
     def look(self, now, seen):
@@ -239,6 +243,21 @@ class Core:
         self.known |= parts
         self.drove = now if parts & set(self.parts) else self.drove
         self.disk[:] = [i for i in self.disk if i not in self.over or now - self.sent.get(i, self.first) <= KEEP_S]
+
+    def up(self, now, seen):
+        """All of the navigation stack is there, since the last change of its server. While it starts, it sends speeds for no goal."""
+        return seen['server'] is not None and seen['ready'] is not None and seen['ready'] >= self.since and now - seen['ready'] <= READY_S
+
+    def restart(self, now, seen):
+        """True = somebody outside has to kill and start all of the navigation stack: it does not come back, or it neither ends a goal
+        of ours nor answers. Its own lifecycle manager can wait for ever. Call it after tick()."""
+        others = (self.active(now, seen) or set()) - set(self.disk)
+        if self.well is None or self.up(now, seen) and (self.goal or others or self.settled()):
+            self.well = now
+        if now - self.well <= RESTART_S:
+            return False
+        self.well = now  # the next one has as much time
+        return True
 
     def active(self, now, seen):
         """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S has never had a goal."""
@@ -277,6 +296,8 @@ class Core:
         active = self.active(now, seen)
         if active is None:
             return 'the navigation stack has not said which goals are active'
+        if not self.up(now, seen):
+            return 'the navigation stack is not up'
         if active & set(self.disk) - ({goal.id} if goal else set()):
             return 'a goal of ours that nobody stands behind'
         if not goal:

@@ -5,7 +5,7 @@ import random
 import pytest
 
 import spec
-from spec import (AFTER_S, CORE_S, ENDED, GAP_S, INPUT_S, LEASE_S, LIMITER_S, REJECTED, PART_S, SETTLE_S, SWITCH_S, UNKNOWN, ACCEPTED, Core, Fix, Lease,
+from spec import (AFTER_S, CORE_S, ENDED, GAP_S, INPUT_S, LEASE_S, LIMITER_S, READY_S, REJECTED, RESTART_S, PART_S, SETTLE_S, SWITCH_S, UNKNOWN, ACCEPTED, Core, Fix, Lease,
                   Limiter, Limits, Locator, TRUST, Trust, reaction)
 
 LIMITS = Limits(v=0.3, w=1.0, brake=0.5, driver=0.5, pose_age=0.5, seconds=60.0, distance=15.0, error=0.4)
@@ -18,7 +18,8 @@ def inside(x, y, gap):
 
 
 def seen(**change):
-    return {**dict(server='nav', lost=None, parts=set(), estop=False, took=False, active=set(), ended=set(), link=0.0, pose=(5.0, 5.0), pose_at=0.0, speed=0.0, travelled=0.0), **change}
+    """`ready` is always fine here, except in the tests of it."""
+    return {**dict(server='nav', ready=math.inf, lost=None, parts=set(), estop=False, took=False, active=set(), ended=set(), link=0.0, pose=(5.0, 5.0), pose_at=0.0, speed=0.0, travelled=0.0), **change}
 
 
 def driving(now=0.0):
@@ -410,7 +411,7 @@ def test_id_is_on_disk_before_the_goal_is_sent():
 
 @pytest.mark.parametrize('change,why', [
     (dict(took=True), 'person'), (dict(took=None), 'person'), (dict(active={'operator'}), 'busy'), (dict(estop=None), 'E-stop'),
-    (dict(active=None), 'has not said'), (dict(server=None), 'has not said'), (dict(lost='x'), 'x')])
+    (dict(active=None), 'has not said'), (dict(server=None), 'has not said'), (dict(ready=None), 'not up'), (dict(lost='x'), 'x')])
 def test_no_start(change, why):
     core = Core(LIMITS, inside, [])
     assert why in core.start(0.0, 'g1', seen(**change)) and core.disk == [] and core.goal is None
@@ -435,6 +436,9 @@ def test_no_start(change, why):
     (dict(server=None), 'has not said'),
     (dict(server='nav again', active=None), 'has not said'),
     (dict(server='nav again', active=set()), 'was restarted'),
+    (dict(ready=None), 'not up'),
+    (dict(ready=NAN), 'not up'),
+    (dict(ready=1.0 - READY_S - 0.1), 'not up'),
     (dict(lost='position does not agree'), 'does not agree'),
     (dict(pose=(1.2, 5.0)), None),
     (dict(pose=(1.0, 5.0)), 'edge'),
@@ -521,6 +525,45 @@ def test_unknown_after_it_was_accepted_means_over():
     core.tick(0.2, seen(took=True))
     core.answer(0.2, 'g1', UNKNOWN)
     assert core.settled() and core.tick(0.2 + PART_S + 0.1, seen())[0].clear
+
+
+def test_navigation_stack_that_starts_again():
+    """Before all of it is up, the real one sent up to three speeds, 0.40 rad/s. A goal of a person that is there already must not let them pass."""
+    core = Core(LIMITS, inside, [])
+    core.tick(0.0, seen(ready=0.0))
+    assert core.tick(3.0, seen(ready=2.0))[0].valid
+    new = lambda ready: seen(server='nav again', active={'operator'}, ready=ready)
+    assert not core.tick(8.0, new(7.9))[0].valid, 'the question is older than this server'
+    assert not core.tick(10.6, new(None))[0].valid
+    assert core.tick(13.2, new(13.0))[0] == Lease(13.2, True, True, True)
+    assert not core.tick(13.1 + READY_S, new(13.0))[0].valid, 'no answer any more: it hangs'
+
+
+def blocked(core, start, end, **look):
+    return [t for t in range(start, end) if core.tick(float(t), seen(**look)) and core.restart(float(t), seen(**look))]
+
+
+def test_navigation_stack_does_not_come_back():
+    """8 of 41 kills of bt_navigator: the lifecycle manager waits for an answer for ever, without a time limit."""
+    core = Core(LIMITS, inside, [])
+    assert blocked(core, 0, 100) == []
+    first, second = blocked(core, 100, 200, server=None, active=None)
+    assert RESTART_S <= first - 100 <= RESTART_S + 1 and second - first == RESTART_S + 1, 'the next one has as much time'
+    assert blocked(Core(LIMITS, inside, []), 0, 50, ready=None) == [46], 'there, but not up'
+    assert blocked(core, 200, 210) == [] and blocked(core, 210, 250, server=None, active=None) == [], 'it had come back'
+
+
+def test_goal_that_navigation_does_not_end():
+    core = Core(LIMITS, inside, ['g1'])
+    assert blocked(core, 0, 50, active={'g1'}) == [46]
+    assert blocked(core, 50, 200, active={'operator'}) == [], 'a person drives with it'
+    core.start(200.0, 'g2', seen(ended={'g1'}, link=200.0, pose_at=200.0))
+    assert blocked(core, 200, 260, active={'g2'}, ended={'g1'}, link=NAN) == [245], 'stopped, and the goal does not end'
+    core = Core(LIMITS, inside, [])
+    core.start(0.0, 'g1', seen())
+    for t in range(1, 60):
+        core.tick(t, seen(active={'g1'}, link=t, pose_at=t))
+        assert core.goal and not core.restart(t, seen(active={'g1'}, link=t, pose_at=t))
 
 
 def test_part_that_goes_on_after_the_goal():
@@ -795,13 +838,21 @@ def test_robot_that_stands_is_not_stuck():
     assert rolling([(0.0, 0.0)] * 700 + [(0.03 * i, 0.03 * i) for i in range(20)]) == [None] * 720
 
 
-@pytest.mark.parametrize('source,jump,ok', [('amcl', 0.12, True), ('amcl', 0.16, False), ('slam_toolbox', 0.09, True), ('slam_toolbox', 0.12, False)])
+@pytest.mark.parametrize('source,jump,ok', [('amcl', 0.19, True), ('amcl', 0.21, False), ('slam_toolbox', 0.09, True), ('slam_toolbox', 0.12, False)])
 def test_threshold_of_each_source(source, jump, ok):
-    """AMCL without any fault was up to 0.12 m away from the wheels, slam_toolbox 0.06 m."""
+    """Without any fault AMCL was up to 0.15 m and 0.15 rad away from the wheels, slam_toolbox 0.06 m and 0.01 rad."""
     locator = Locator(LIMITS, 'office', {}, TRUST[source])
     at = lambda t, x: Fix(t, True, 'office', (x, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0, 0.0)
     locator.confirm(at(0.0, 0.0))
     assert (locator.look(0.1, at(0.1, jump)) is None) == ok
+
+
+@pytest.mark.parametrize('source,turn,ok', [('amcl', 0.19, True), ('amcl', 0.21, False), ('slam_toolbox', 0.14, True), ('slam_toolbox', 0.16, False)])
+def test_threshold_for_the_heading(source, turn, ok):
+    locator = Locator(LIMITS, 'office', {}, TRUST[source])
+    at = lambda t, yaw: Fix(t, True, 'office', (0.0, 0.0, yaw), (0.0, 0.0, 0.0), 0.0, 0.0)
+    locator.confirm(at(0.0, 0.0))
+    assert (locator.look(0.1, at(0.1, turn)) is None) == ok
 
 
 def test_small_turns_add_up():
@@ -908,7 +959,7 @@ def drive(seed, late=3.0):
     cancel_works = rnd.random() < 0.7
     age, poses, n = rnd.choice([0.0, 0.2, 0.45]), [], 0
     person_until, held, blocked_since = -1.0, (0.0, 0.0), None
-    server, server_back, reported, tail, ghost = 'nav0', 0.0, False, None, None
+    server, server_back, reported, tail, ghost, booted, ready = 'nav0', 0.0, False, None, None, 0.0, 0.0
     questions, pause, part, parts, taken = [], -1.0, None, set(), None
     worst = dict(out_of_room=0.0, over_speed=0.0, unattended=0.0, stolen=0.0, started=0, person_navigates=0.0, tails=0, spoiled=0)
     attended, moving, heard, free_until, follows = 0.0, 0.0, 0.0, -1.0, ''
@@ -943,10 +994,12 @@ def drive(seed, late=3.0):
                 part = active, t, t + (13.4 if rnd.random() < 0.2 else rnd.uniform(2.7, 5.6)), 'path-' + active
             server, server_back, active, ended, reported, sent = None, t + (99.0 if rnd.random() < 0.15 else rnd.uniform(0.5, 9.4)), None, set(), False, []
         if not server and t >= server_back:
-            server, ghost = f'nav{i}', None
+            server, ghost, booted = f'nav{i}', None, t + rnd.uniform(0.0, 5.0)
+        if server and t >= booted and i % 100 == 0:
+            ready = t  # asked every second; no answer while it is down or starts
         for item in [s for s in sent if s[0] <= t]:
             sent.remove(item)
-            if not server:
+            if not server or t < booted:
                 continue
             ended |= {active} if active else set()
             active = item[1]
@@ -958,7 +1011,7 @@ def drive(seed, late=3.0):
         if active and rnd.random() < 0.0003:
             ended.add(active)
             active = None
-        if server and rnd.random() < 0.0005:  # the person sends the robot somewhere, for example from RViz
+        if server and t >= booted and rnd.random() < 0.0005:  # the person sends the robot somewhere, for example from RViz
             ended |= {active} if active else set()
             active = f'person{i}'
         reported = reported or bool(active)
@@ -994,7 +1047,7 @@ def drive(seed, late=3.0):
             t_core = t + CORE_S
             at, px, py = poses[max(0, i - round(age / dt))]
             shown = ghost if ghost and t < ghost[3] else (server, active, ended)
-            look = dict(server=shown[0], lost=None, parts=parts, estop=False, took=lim.took,
+            look = dict(server=shown[0], ready=ready, lost=None, parts=parts, estop=False, took=lim.took,
                         active=({shown[1]} if shown[1] else set()) if ghost and shown is ghost or reported and server else None, ended=shown[2], link=t, pose=(px, py),
                         pose_at=at, speed=v, travelled=travelled)
             if core.goal is None and rnd.random() < 0.1:
