@@ -10,13 +10,15 @@ The class Limiter holds the rules and knows neither ROS nor sockets. "navigate" 
 sends no speeds; the core says over a socket whether the robot's own navigation follows a goal of the AI. "ai-gate" does not install it yet.
 """
 import json, math, os, signal, socket, stat, struct, sys, time
+from pathlib import Path
 from typing import NamedTuple
 
 PERIOD = 0.05     # seconds between two outputs
 GAP_S = 0.15      # a longer pause between two outputs is a fault: all that is known is then too old. Stop distances depend on it
 INPUT_S = 0.30    # how long a speed, or "the way is free", counts; also the pause that separates two goals
 LEASE_S = 0.50    # how long a word of the core counts, from the moment when the core made it
-DEAF_S = 3.0      # so long may the same message wait in a socket of the DDS library before that counts as a hanging library
+DEAF_S = 3.0      # so long may a thread of the DDS library not move although a message waits for it ...
+CLOCK_S = 10.0    # ... and its thread with the clock in any case. After that the library counts as hanging
 SWITCH_S = 5.0    # after so long with somebody else's goal, the speeds are no longer left over from the goal of the AI
 X, Y, TURN = 0, 1, 5  # linear.x, linear.y, angular.z in a speed of six numbers
 ZERO = (0.0,) * 6
@@ -272,17 +274,35 @@ class Core:
                 self.drop()
 
 
-def waiting():
-    """Per UDP socket of this process: the start of the first message that nobody has read yet."""
-    found = {}
+def unread():
+    """The UDP ports of this process where a message waits."""
+    ports = set()
     for fd in map(int, os.listdir('/proc/self/fd')):
         try:
             if stat.S_ISSOCK(os.fstat(fd).st_mode):
                 with socket.socket(fileno=os.dup(fd)) as s:
                     if s.family != socket.AF_UNIX and s.type == socket.SOCK_DGRAM:
-                        found[fd] = s.recv(200, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+                        s.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT)
+                        ports.add(s.getsockname()[1])
         except OSError:
             pass  # nothing waits, or the descriptor has been closed in the meantime
+    return ports
+
+
+def at_work():
+    """The threads of the DDS library that have something to do now: name -> (seconds that they may stand still, how much they have done).
+    dds.udp.PORT reads one port, and may sleep while nothing arrives there. dds.ev.N has a clock, and wakes up at least every 2 s."""
+    found, ports = {}, unread()
+    for task in os.listdir('/proc/self/task'):
+        try:
+            name, _, port = Path(f'/proc/self/task/{task}/comm').read_text().strip().rpartition('.')
+            if name == 'dds.ev' or name == 'dds.udp' and int(port) in ports:
+                # Context switches and processor time: neither changes while a thread hangs, whatever arrives.
+                switches = Path(f'/proc/self/task/{task}/status').read_text().split('voluntary_ctxt_switches', 1)[1]
+                times = Path(f'/proc/self/task/{task}/stat').read_text().rpartition(')')[2].split()[11:13]
+                found[f'{name}.{port}'] = CLOCK_S if name == 'dds.ev' else DEAF_S, (switches, *times)
+        except (OSError, ValueError, IndexError):
+            pass  # it has just ended, or it is none of these
     return found
 
 
@@ -290,19 +310,21 @@ class Ears:
     """The threads of the DDS library take the messages from the network. If one of them hangs, new devices are not found any more: this
     process would go on sending zeros and look healthy, but not hear a person either."""
 
-    def __init__(self, waiting=waiting):
-        self.waiting, self.asked, self.since = waiting, None, {}
+    def __init__(self, at_work=at_work):
+        self.at_work, self.asked, self.since = at_work, None, {}
 
     def deaf(self, now):
+        """The name of a thread that hangs, or None. Looks once per second."""
         if self.asked is not None and now - self.asked < 1:
-            return False
+            return None
         if self.asked is None or now - self.asked > 2:
             self.since = {}  # this process itself was stopped; the library needs a moment too
         self.asked = now
         old, self.since = self.since, {}
-        for fd, first in self.waiting().items():
-            self.since[fd] = old[fd] if fd in old and old[fd][1] == first else (now, first)
-        return any(now - since > DEAF_S for since, _ in self.since.values())
+        for name, (limit, done) in self.at_work().items():
+            self.since[name] = old[name] if name in old and old[name][1] == done else (now, done)
+            if now - self.since[name][0] > limit:
+                return name
 
 
 # ---------------------------------------------------------------- program
@@ -406,8 +428,8 @@ def main(path):
             send(speed, frame)
         if core:
             core.write()
-        if ears.deaf(now):
-            raise RuntimeError(f'a thread of the DDS library has not read its socket for {DEAF_S:g} s')
+        if hangs := ears.deaf(now):
+            raise RuntimeError(f'the thread {hangs} of the DDS library hangs')
         if now - told >= 1:
             still_here()
             told = now

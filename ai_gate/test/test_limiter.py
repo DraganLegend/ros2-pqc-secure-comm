@@ -1,11 +1,11 @@
 """Rules of ../limiter.py that the tests of the design (motion/) do not have: six axes, what waits during a pause, the two sockets."""
-import json, math, os, pathlib, socket, sys, time
+import json, math, os, pathlib, socket, sys, threading, time
 
 import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import limiter  # noqa: E402
-from limiter import DEAF_S, Ears, GAP_S, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
+from limiter import CLOCK_S, DEAF_S, Ears, GAP_S, at_work, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
 
 SLOW, FAST = (0.2, 0.0, 0.0, 0.0, 0.0, 0.1), (2.0, 0.5, 0.4, 0.3, 0.2, 5.0)
 
@@ -321,37 +321,72 @@ def listen_for(ears, seconds, start=0.0):
             return start + i * PERIOD
 
 
-def test_message_that_nobody_reads():
-    first = listen_for(Ears(lambda: {7: b'a'}), 60)
-    assert DEAF_S < first <= DEAF_S + 1.1
+def test_thread_that_hangs():
+    ears = Ears(lambda: {'dds.udp.7410': (DEAF_S, 5)})
+    assert DEAF_S < listen_for(ears, 60) <= DEAF_S + 1.1
+    assert listen_for(Ears(lambda: {'dds.ev.0': (CLOCK_S, 5)}), 60) > CLOCK_S
+    assert Ears(lambda: {}).deaf(0.0) is None
 
 
-def test_sockets_that_are_read():
+def test_threads_that_work():
     now = [0]
 
     def busy():
         now[0] += 1
-        return {7: b'%d' % now[0], **({8: b'b'} if now[0] % 3 else {})}  # always another message; or the same one, but read in between
+        return {'a': (DEAF_S, now[0]), **({'b': (DEAF_S, 7)} if now[0] % 3 else {}), 'c': (CLOCK_S, now[0] // 5)}  # b: nothing to do in between
     assert listen_for(Ears(busy), 60) is None
-    assert listen_for(Ears(dict), 60) is None
 
 
 def test_what_waited_while_this_process_was_stopped_does_not_count():
-    ears = Ears(lambda: {7: b'a'})
+    ears = Ears(lambda: {'a': (DEAF_S, 5)})
     assert listen_for(ears, 2) is None
     assert not ears.deaf(10.0)
     assert listen_for(ears, DEAF_S, 10.0) is None
 
 
-def test_waiting_messages_of_real_sockets():
+def test_real_threads():
+    """Always the same bytes: what waits in the socket looks the same, whether the thread reads or hangs."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as a, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as b:
         a.bind(('127.0.0.1', 0))
-        assert a.fileno() not in limiter.waiting()
-        b.sendto(b'one', a.getsockname())
-        b.sendto(b'two', a.getsockname())
-        assert limiter.waiting()[a.fileno()] == b'one' and limiter.waiting()[a.fileno()] == b'one'  # it only looks
-        assert a.recv(9) == b'one'
-        assert limiter.waiting()[a.fileno()] == b'two' and b.fileno() not in limiter.waiting()
+        port, turn, answer, end = a.getsockname()[1], threading.Event(), threading.Event(), []
+
+        def read(name):
+            pathlib.Path(f'/proc/self/task/{threading.get_native_id()}/comm').write_text(name)
+            answer.set()
+            while not end:
+                turn.wait()
+                turn.clear()
+                if not end:
+                    a.recv(9)
+                answer.set()
+
+        def step():
+            answer.clear()
+            turn.set()
+            assert answer.wait(5)
+            time.sleep(0.05)  # until it sleeps again
+        udp, clock = f'dds.udp.{port}', 'dds.ev.7'
+        thread = threading.Thread(target=read, args=(udp,), daemon=True)
+        thread.start()
+        assert answer.wait(5)
+        assert udp not in at_work()  # nothing arrives, so it may sleep
+        for _ in range(3):
+            b.sendto(b'same', a.getsockname())
+        time.sleep(0.05)
+        limit, first = at_work()[udp]
+        assert limit == DEAF_S and at_work()[udp][1] == first and limiter.unread() == {port}  # it hangs; and this only looks
+        step()
+        assert at_work()[udp][1] != first  # it reads
+        pathlib.Path(f'/proc/self/task/{thread.native_id}/comm').write_text(clock)
+        step()
+        step()
+        assert limiter.unread() == set() and udp not in at_work()
+        limit, first = at_work()[clock]
+        assert limit == CLOCK_S and at_work()[clock][1] == first
+        end.append(True)
+        turn.set()
+        thread.join()
+        assert clock not in at_work()
 
 
 def test_word_to_the_service_manager(tmp_path, monkeypatch):

@@ -198,16 +198,36 @@ def faults():
     end(ai)
 
     # One thread of the DDS library hangs: the limiter still sends, but finds no new device, also not that of a person.
-    lim, t0 = limiter()['pid'], time.monotonic()
-    hangs = hang(lim, [f'dds.udp.{port}' for port in range(7410, 7500, 2)])  # it takes what new devices send to make themselves known
-    row('control', 'a thread of the DDS library in the limiter hangs', hangs and limiter()['pid'] == lim)
-    ended = until(lambda: main_pid('ai-gate-limiter.service') != lim, 30)
-    after, said = round(time.monotonic() - t0, 1), sh('journalctl', '-u', 'ai-gate-limiter', '-n', '30', '-o', 'cat', '--no-pager').stdout
-    row('fault', 'the limiter notices that by itself within 6 s and ends', ended and after <= 6 and 'has not read its socket' in said, after_s=after)
-    teleop = Device('/cmd_vel_teleop')
-    teleop.send('0.5 20')
-    row('fault', 'the new one is blocked, and a person can drive', until(lambda: base.ask('state')['v'][0] == 0.5, 10) and limiter()['blocked'])
-    teleop.end()
+    # An even port is where new devices make themselves known.
+    for what, names, limit in (('reads new devices', [f'dds.udp.{port}' for port in range(7410, 7500, 2)], 6), ('has the clock', ['dds.ev.0'], 15)):
+        lim, t0 = limiter()['pid'], time.monotonic()
+        row('control', f'the thread of the DDS library that {what} hangs in the limiter', hang(lim, names) and limiter()['pid'] == lim)
+        ended = until(lambda: main_pid('ai-gate-limiter.service') != lim, 30)
+        after, said = round(time.monotonic() - t0, 1), sh('journalctl', '-u', 'ai-gate-limiter', '-n', '30', '-o', 'cat', '--no-pager').stdout
+        row('fault', f'the limiter notices that by itself within {limit} s and ends', ended and after <= limit and f'the thread {names[0].rpartition(".")[0]}' in said, after_s=after)
+        teleop = Device('/cmd_vel_teleop')
+        teleop.send('0.5 20')
+        row('fault', 'the new one is blocked, and a person can drive', until(lambda: base.ask('state')['v'][0] == 0.5, 10) and limiter()['blocked'])
+        teleop.end()
+
+    # Threads that work are not mistaken for that, however much arrives. Always the same bytes, from the account of the AI.
+    lim = limiter()['pid']
+    tasks = {(t / 'comm').read_text().strip(): t for t in Path(f'/proc/{lim}/task').iterdir()}
+    for name in sorted(n for n in tasks if n.startswith('dds.udp.')):
+        def cpu():
+            return sum(map(int, (tasks[name] / 'stat').read_text().rpartition(')')[2].split()[11:13])) / os.sysconf('SC_CLK_TCK')
+        before, junk = cpu(), spawn('setpriv', f'--reuid={pwd.getpwnam(AI).pw_uid}', f'--regid={pwd.getpwnam(AI).pw_gid}', '--init-groups', '--', 'python3', '-c',
+                                    'import socket, sys\ns = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)\nwhile True:\n    s.sendto(bytes(100), ("127.0.0.1", int(sys.argv[1])))',
+                                    name.rpartition('.')[2])
+        time.sleep(12)
+        busy = cpu() - before
+        teleop = Device('/cmd_vel_teleop')
+        teleop.send('0.5 20')
+        drives_now = until(lambda: base.ask('state')['v'][0] == 0.5, 10)
+        end(junk)
+        teleop.end()
+        row('control', f'junk for {name}: it arrives', busy > 1, cpu_s=round(busy, 1))
+        row('fault', f'junk for {name}: the limiter goes on, and a new teleop device moves the robot', limiter()['pid'] == lim and drives_now, longest=limiter()['longest_gap_s'])
     lim, t0 = limiter()['pid'], time.monotonic()
     os.kill(lim, signal.SIGSTOP)
     back = until(lambda: main_pid('ai-gate-limiter.service') not in (0, lim), 30) and until(lambda: 'pid' in limiter(), 10)
