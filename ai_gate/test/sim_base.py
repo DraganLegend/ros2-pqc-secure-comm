@@ -9,7 +9,7 @@ import rclpy
 from geometry_msgs.msg import Twist, TwistStamped
 from nav_msgs.msg import Odometry
 from rclpy.action import ActionServer
-from rclpy.executors import MultiThreadedExecutor
+from rclpy.executors import SingleThreadedExecutor
 from std_srvs.srv import Trigger
 from tf2_msgs.action import LookupTransform  # an action type that every ROS 2 installation has
 
@@ -108,6 +108,7 @@ node.create_service(Trigger, '/sim_base/jump', jump)
 ActionServer(node, LookupTransform, '/sim_base/act', act)
 node.create_timer(1 / HZ, step)
 threading.Thread(target=serve, daemon=True).start()
-executor = MultiThreadedExecutor(3)
+# Not the multi-threaded one of rclpy: it can spin at 100% CPU, and the base then stands still for up to seconds.
+executor = SingleThreadedExecutor()
 executor.add_node(node)
 executor.spin()
