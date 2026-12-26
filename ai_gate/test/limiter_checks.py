@@ -209,6 +209,8 @@ def person():
     # The interlock is not the only thing that limits the AI.
     behind = Device('/ai_gate/cmd_vel')
     for speed in ('2 0 0 0 0 0', '-2 0 0 0 0 0', '0.2 0 0 0 0 5', '0.2 1 0 0 0 0', '0.2 0 1 1 1 0', 'nan 0 0 0 0 0', '0.2 0 0 0 0 inf', '0.2 0 0 0 0 0'):
+        behind.send('quiet')
+        time.sleep(0.6)  # the speed before has to be over, or it is measured again
         base.ask('reset')
         heard = limiter()['heard']['agent']
         behind.send(f'{speed} 20')
@@ -331,7 +333,7 @@ def setup():
     row('refuse', '6. the base stands still after the failed test', base.still_after(3) is not None)
     base.ask('timeout 0.5')
     second = Device('/base/cmd_vel', role='limiter')
-    second.send('0 20')
+    second.send('0 2')  # so rarely that the base still follows the test
     refuses('6. something else sends to the base while the limiter is frozen', 'another node published on /base/cmd_vel', 'base-test', '--yes')
     second.end()
     time.sleep(1)
