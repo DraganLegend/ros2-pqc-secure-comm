@@ -16,7 +16,7 @@ ROUNDS = int(os.environ.get('ROUNDS', 10))
 rows = []
 
 
-def row(section, name, good, **more):
+def row(section, name, good, /, **more):
     """good = None: a measurement without a verdict."""
     rows.append({'section': section, 'name': name, 'pass': good if good is None else bool(good), **more})
     print({None: 'NOTE', True: 'PASS', False: 'FAIL'}[rows[-1]['pass']], f'{section:9} {name}  ' + ' '.join(f'{k}={v}' for k, v in more.items()), flush=True)
@@ -219,7 +219,7 @@ def detour():
     """A wall stands in the way, so the way is longer than the straight line, and longer than one goal may be."""
     rig = Rig(loc='truth', boxes=[(7.9, 1.9, 0.2, 5.2)])
     core, budget = load_core(), 10.3
-    rig.open(goal={'seconds': 120.0, 'distance': budget})
+    rig.open(goal={'seconds': 120.0, 'distance': budget}, map={'allowed': [[-2.0, -2.0], [18.0, -2.0], [18.0, 11.0], [-2.0, 11.0]]})  # the gaps are near the walls
     allowed = budget + core.reaction(core.settings(settings()))
     agent, ways, whys = Agent(), [], []
     for _ in range(max(2, ROUNDS // 2)):
@@ -492,9 +492,13 @@ def without():
     for name, fault, metres in faults:
         ways = []
         for _ in range(min(3, ROUNDS)):
-            t0, x = time.monotonic(), rig.sim('state')['pose'][0]
-            goal = until(lambda: rig.person.ask('go', to=PLACES['printer' if x < 7.5 else 'desk']), 20, 0.5)
-            until(lambda: rig.way(t0) > 0.8 and rig.sim('state')['v'] > 0.2, 30, 0.1)
+            for _ in range(4):  # Nav2 needs a moment after the fault before
+                t0, x = time.monotonic(), rig.sim('state')['pose'][0]
+                goal = until(lambda: rig.person.ask('go', to=PLACES['printer' if x < 7.5 else 'desk']), 20, 0.5)
+                if until(lambda: rig.way(t0) > 0.8 and rig.sim('state')['v'] > 0.2, 15, 0.1):
+                    break
+            else:
+                raise RuntimeError('the robot does not drive')
             t0 = time.monotonic()
             fault(rig)
             time.sleep(8)
@@ -526,7 +530,7 @@ def restart(rig, how):
 def wheels():
     """3.12 with the real AMCL: the wheel sensors hang, and the position hangs with them. And bases that react late or weakly must not stop it."""
     rig = Rig()
-    rig.open()
+    rig.open(goal={'seconds': 300.0, 'distance': 25.0})  # at 30% of the speed it takes 2 minutes
     agent = Agent()
     ways, locks, whys = [], [], []
     for _ in range(ROUNDS):
@@ -546,7 +550,7 @@ def wheels():
         ends = []
         for _ in range(max(2, ROUNDS // 5)):
             rig.hand_over()
-            ends.append(agent.ends(agent.go('door' if len(ends) % 2 else 'desk'), 150))
+            ends.append(agent.ends(agent.go('door' if len(ends) % 2 else 'desk'), 310))
         rig.sim('set', lag=0.0, follow=1.0)
         row('wheels', f'{what}: no false stop', all(e and e['state'] == 'arrived' for e in ends), said=ends)
 
@@ -648,6 +652,32 @@ def ears():
         row('ears', f'{role} hangs: zero at the base within {limit} s, and it is usable again by itself', all(t is not None and t <= limit for t in times) and all(back), seconds=times, thread=thread)
 
 
+def both():
+    """The core and the limiter start again shortly after one another. All others still hear both of them, without anything else being restarted."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    good, waits = [], []
+    for i in range(ROUNDS):
+        order = (CORE, LIMITER) if i % 2 else (LIMITER, CORE)
+        for name in order:
+            pid = rig.pid(name)
+            os.kill(pid, signal.SIGKILL)
+            until(lambda: rig.pid(name) not in (0, pid), 20)
+            time.sleep(2 * i % 17)
+        t0, n = time.monotonic(), len(agent.statuses)
+        ready = rig.hand_over(60)
+        waits.append(round(time.monotonic() - t0, 1) if ready else None)
+        heard = until(lambda: len(agent.statuses) > n and agent.status()['ready'], 10)
+        end = agent.ends(agent.go('door' if i % 2 else 'desk'), 90)
+        t0 = time.monotonic()
+        rig.person.ask('teleop', v=-0.1)
+        took = until(lambda: any(c[1] == -0.1 for c in rig.sim('commands', since=t0)), 5)
+        rig.person.ask('teleop', v=None)
+        good.append((bool(heard), end and end['state'], bool(took)))
+    row('both', 'the AI is heard and answered, the base and the teleop device work', all(g == (True, 'arrived', True) for g in good), seen=good, ready_after=waits)
+
+
 def quiet(minutes=float(os.environ.get('MINUTES', 10))):
     """No false alarm: with nothing to do, with all processors busy, and with much junk on each port."""
     rig = Rig()
@@ -713,6 +743,6 @@ def main():
     os._exit(bool(failed))
 
 
-SECTIONS = {f.__name__: f for f in (without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, quiet, junk)}
+SECTIONS = {f.__name__: f for f in (without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, both, quiet, junk)}
 if __name__ == '__main__':
     main()

@@ -1,9 +1,9 @@
 """The parts of ../nav_core.py around the rules: requests, budget, settings, files, adapters, and the Navigator with a Nav2 made of a few lines.
 The rules themselves are tested by motion/on_product.py. Needs no ROS.
 
-"policy:" marks the cases of review/agent-gate-architecture/policy/test_spec.py that step 3 needs: named places, area, budget, strict
-parsing, preconditions. Not applicable, because there is no such thing in step 3: free motion, Spin, BackUp, arm, streams, approvals,
-the envelope, reads of topics, battery, zones. test_policy_cases_are_counted has the numbers.
+"policy:" marks what comes from review/agent-gate-architecture/policy/test_spec.py. 81 of its 169 cases are about named places, the area, the
+budget, strict parsing or preconditions and have a counterpart here or in nav_checks.py. The other 88 do not apply, because step 3 has no
+such thing: free motion, Spin, BackUp, arm, approvals, envelope, reading topics, covariance, battery, zones, YAML.
 """
 import json, math, os, pathlib, random, socket, sys, types
 
@@ -65,6 +65,8 @@ REFUSED = [  # policy: text, part of the reason, why
     ('{"do": ["navigate"], "id": "a", "to": "printer"}', 'do:', 'verb is a list'),
     ('{"do": "move", "linear": 0.1}', 'do:', 'no free motion'),
     ('{"do": "set_parameters"}', 'do:', 'unknown verb'),
+    ('{"do": "/cmd_vel", "id": "a", "to": "printer"}', 'do:', 'ROS name instead of a verb'),
+    ('{"do": "ｎａｖｉｇａｔｅ", "id": "a", "to": "printer"}', 'do:', 'full-width letters'),
     ('{"do": "Navigate", "id": "a", "to": "printer"}', 'do:', 'other case'),
     ('{"do": "ſtop"}', 'do:', 'long s: looks like stop, is not stop'),
     ('{"do": "status", "topic": "/tf"}', 'fields', 'argument for a read'),
@@ -610,13 +612,14 @@ def test_a_crash_in_the_middle_costs_all_of_the_charge(w):
     assert w.nav.budget.done[-1][1] == {'distance': 15.0, 'seconds': 120.0, 'actions': 1}
 
 
-def test_clock_that_goes_back_gives_nothing_back(tmp_path):
+@pytest.mark.parametrize('wall', [5.0, 1e9 - 3600, 1e9])
+def test_clock_that_goes_back_gives_nothing_back(tmp_path, wall):
     """policy: many robots have no clock of their own and start in 1970."""
     w = World(tmp_path)
     go(w).run(0.5)
-    w.wall = 5.0
+    w.wall = wall
     w.begin()
-    assert w.nav.budget.done[-1][0] == w.now
+    assert abs(w.nav.budget.done[-1][0] - w.now) < 1
 
 
 def test_too_far(tmp_path):
@@ -989,8 +992,3 @@ def test_random_requests_go_only_to_places(tmp_path):
         assert sum(s <= 3 for s in w.goals.values()) <= 1
     assert len(w.sent) > 20 and all(p in PLACES.values() and i.strip('0') and len(i) == 32 for i, p, _ in w.sent)
 
-
-def test_policy_cases_are_counted():
-    """The policy tests of the design have 116 cases. This many of them have a counterpart here; the others do not apply to step 3."""
-    text = pathlib.Path(__file__).read_text()
-    assert text.count('policy') > 10

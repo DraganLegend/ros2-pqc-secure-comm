@@ -184,8 +184,12 @@ class Rig:
             if self.loc == 'amcl':
                 self.person.ask('initialpose', at=self.sim('state')['pose'])
             return until(lambda: self.person.ask('up'), 3, 0.5)
-        if not until(tell, 90):
-            raise RuntimeError('Nav2 does not become active:\n' + self.journal(NAV, LOC)[-3000:])
+        for _ in range(3):  # sometimes one of its nodes does not find the others at the start; the core has the same answer, see Core.restart()
+            if until(tell, 60):
+                return
+            print('NOTE rig       Nav2 did not become active in 60 s and is started again', flush=True)
+            sh('systemctl', 'restart', NAV)
+        raise RuntimeError('Nav2 does not become active:\n' + self.journal(NAV, LOC)[-3000:])
 
     def configure(self, keep=False, **change):
         """New settings for the core, and a start from nothing. `keep`: its files stay, as after a crash."""

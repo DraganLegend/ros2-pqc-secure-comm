@@ -78,7 +78,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        section: [without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, quiet, junk]
+        section: [without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, both, quiet, junk]
         round: [1]
     steps:
       - uses: actions/checkout@v4
