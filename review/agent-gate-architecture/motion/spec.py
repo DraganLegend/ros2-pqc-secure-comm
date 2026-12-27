@@ -263,7 +263,8 @@ class Core:
         return True
 
     def active(self, now, seen):
-        """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S has never had a goal."""
+        """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S counts as one without a goal: an
+        assumption, wrong if this process cannot hear it. Then the robot stands, also for a person, until the core has subscribed again."""
         if seen['server'] is None or None in (seen['active'], seen['parts']) and now - self.since <= SETTLE_S:
             return None
         return seen['active'] or set()
