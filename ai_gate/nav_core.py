@@ -118,12 +118,13 @@ class Locator:
         slack = self.trust.drift * way
         return way >= 0 and math.hypot(x, y) <= metres + slack and abs(yaw) <= self.trust.turn + slack
 
-    def bad(self, fix):
+    def bad(self, fix, person=False):
         if fix is None or not finite(fix.at, *fix.pose, *fix.odom, fix.travelled, fix.blind, fix.sent):
             return 'no position'
         if fix.ok is not True:
             return 'localisation does not say that it is tracking'
-        if fix.blind > self.trust.blind:
+        # A person who has compared the position is a correction as well: AMCL makes none while the robot stands.
+        if not person and min(fix.blind, fix.travelled - self.disk.get('person', -math.inf)) > self.trust.blind:
             return 'too far without a correction of the position'
         return None
 
@@ -183,9 +184,10 @@ class Locator:
 
     def confirm(self, fix):
         """A person at the robot has compared the position on the screen with the real one."""
-        if self.bad(fix) or fix.map != self.map:
+        if self.bad(fix, person=True) or fix.map != self.map:
             return False
         self.disk.clear()
+        self.disk['person'] = fix.travelled
         self.known, self.past = [], []
         self.trusted(fix)
         return True
@@ -529,11 +531,11 @@ class Files:
             m = json.loads((self.folder / 'position.json').read_text())
             f = m['position']['fix']
             m['position']['fix'] = Fix(*(tuple(v) if type(v) is list else v for v in f))
-            self.position, self.odometry = m['position'], m['odometry']
+            self.position, self.odometry, self.corrected = m['position'], m['odometry'], m.get('corrected')
             if m['boot'] != boot_id:
                 self.position.setdefault('lock', 'the computer was started again; nobody has confirmed the position since')
         except (OSError, ValueError, LookupError, TypeError):
-            self.position, self.odometry = {}, None  # Locator then asks for a person
+            self.position, self.odometry, self.corrected = {}, None, None  # Locator then asks for a person
         self.saved = self.marks()
 
     def marks(self):
@@ -583,10 +585,10 @@ class Files:
         done = [*budget.done, *([budget.open] if budget.open else [])]
         return self.write('goals.json', {'ids': self.ids, 'requests': self.requests, 'budget': [(wall - (now - t), c) for t, c in done]}, True)
 
-    def save_position(self, odometry):
-        """Once a second, and at once when a lock or a loss is new. `odometry`: who published it, see Amcl."""
+    def save_position(self, odometry, corrected):
+        """Once a second, and at once when a lock or a loss is new. `odometry`: who published it, `corrected`: which correction was the last, see Amcl."""
         if 'fix' in self.position:
-            self.write('position.json', {'boot': self.boot, 'odometry': odometry, 'position': self.position}, False)
+            self.write('position.json', {'boot': self.boot, 'odometry': odometry, 'corrected': corrected, 'position': self.position}, False)
             self.saved = self.marks()
 
     def log(self, wall, **what):
@@ -648,8 +650,10 @@ class Amcl:
     """Turns the localisation of Nav2 (AMCL) and the odometry into a Fix. AMCL does not say whether it is tracking. In its place: laser and
     map->odom keep arriving; everything else is the business of Locator, which has been measured with this source."""
 
-    def __init__(self, turn_radius, old=None, odometry=None):
-        self.radius, self.odometry = turn_radius, odometry
+    def __init__(self, turn_radius, old=None, odometry=None, corrected=None):
+        """All but the first come from the file: the last fix, who published the odometry, and the time stamp of the last correction."""
+        self.radius, self.odometry, self.corrected = turn_radius, odometry, corrected
+        self.correctors, self.repeats, self.rolled = set(), True, 0.0  # rolled: since that file was written
         self.travelled, self.blind = (old.travelled, old.blind) if old else (0.0, 0.0)
         self.odom, self.odom_at = old.odom if old else None, None
         self.speed = self.shift = self.shift_at = self.scan_at = self.map = None
@@ -669,7 +673,7 @@ class Amcl:
             if self.odom_at is not None and not way <= 0.3 + 3.0 * (at - self.odom_at):
                 self.travelled -= 1000.0
             elif math.isfinite(step):
-                self.travelled, self.blind = self.travelled + step, self.blind + step
+                self.travelled, self.blind, self.rolled = self.travelled + step, self.blind + step, self.rolled + step
         self.odom, self.odom_at, self.speed = pose, at, speed
 
     def on_shift(self, at, shift):
@@ -678,8 +682,19 @@ class Amcl:
     def on_scan(self, at):
         self.scan_at = at
 
-    def on_corrected(self):
-        self.blind = 0.0
+    def on_correctors(self, there):
+        """Who publishes the corrections. The first one from somebody new is a repetition: AMCL gives its last one to everybody who comes later."""
+        self.repeats = self.repeats or bool(set(there) - self.correctors)
+        self.correctors = set(there)
+
+    def on_corrected(self, stamp):
+        """`stamp` only says whether it is the same correction as before; it is no time here. A repetition with another stamp than the one in the
+        file was made while this process was away, nobody knows when: then the robot has at most rolled what it did since the file."""
+        if not self.repeats:
+            self.blind = 0.0
+        elif self.corrected is not None and stamp != self.corrected:
+            self.blind = min(self.blind, self.rolled)
+        self.corrected, self.repeats = stamp, False
 
     def fix(self, now):
         if None in (self.odom_at, self.shift_at, self.map):
@@ -702,7 +717,7 @@ class Navigator:
         self.c, self.files, self.out, self.wall, limits = c, files, out, wall, settings(c)
         area, radius = c['map']['allowed'], c['robot']['radius']
         self.core = Core(limits, lambda x, y, gap: inside(area, x, y, gap + radius), files.ids)
-        self.place = Amcl(c['robot']['turn_radius'], files.position.get('fix'), files.odometry)
+        self.place = Amcl(c['robot']['turn_radius'], files.position.get('fix'), files.odometry, files.corrected)
         self.locator = Locator(limits, c['map']['id'], files.position, TRUST[c['localisation']['source']])
         self.budget = Budget(c['budget'], files.budget)
         self.goal = c['actions']['goal']
@@ -875,7 +890,7 @@ class Navigator:
         if len(self.core.disk) != known or now - self.saved >= 1 and self.files.errors:  # perhaps there is room again
             self.files.save_goals(now, self.wall(), self.budget)
         if now - self.saved >= 1 or self.files.saved != self.files.marks():
-            self.files.save_position(self.place.odometry)
+            self.files.save_position(self.place.odometry, self.place.corrected)
             self.saved = now
         return lease
 
@@ -892,7 +907,7 @@ class Navigator:
         return {**self.status(), 'lock': self.files.position.get('lock'), 'lost': self.lost, 'map': self.place.map,
                 'seen_position': [round(v, 3) for v in self.fix.pose] if self.fix else None, 'navigation': 'up' if self.core.up(self.now, self.seen) else self.hint or 'not up',
                 'goals_of_the_ai': len(set(self.core.disk) - self.core.over), 'goals_of_others': len((self.seen['active'] or set()) - set(self.core.disk)),
-                'parts': len(self.seen['parts'] or ()), 'person_has_control': self.seen['took'], 'errors': self.files.errors, 'longest_gap': round(self.longest, 3), 'travelled': round(self.place.travelled, 2)}
+                'parts': len(self.seen['parts'] or ()), 'person_has_control': self.seen['took'], 'errors': self.files.errors, 'longest_gap': round(self.longest, 3), 'travelled': round(self.place.travelled, 2), 'without_correction': round(self.place.blind, 2)}
 
     def confirm(self, pose):
         """A person has compared `pose`, which "status" had shown, with where the robot really is. Returns why not, or None."""
@@ -902,7 +917,7 @@ class Navigator:
                 and abs(math.remainder(pose[2] - self.fix.pose[2], math.tau)) <= 0.2):
             return 'the position is not the one that was confirmed; look again'
         if not self.locator.confirm(self.fix):
-            return self.locator.bad(self.fix) or 'the map is not the one in the settings'
+            return self.locator.bad(self.fix, person=True) or 'the map is not the one in the settings'
         self.lost, self.changed = None, True
         self.files.log(self.wall(), confirmed=pose)
 
@@ -1004,7 +1019,7 @@ class Ros:
         self.requests = self.listen(String, t['request'], QoSProfile(depth=50))
         self.odom, self.scan = self.listen(Odometry, t['odom'], newest), self.listen(LaserScan, t['scan'], newest)
         self.tf = self.listen(TFMessage, t['tf'], QoSProfile(depth=100, reliability=ReliabilityPolicy.BEST_EFFORT))
-        self.corrected, self.map = self.listen(PoseWithCovarianceStamped, t['corrected'], newest), self.listen(OccupancyGrid, t['map'], self.sure)
+        self.corrected, self.map = self.listen(PoseWithCovarianceStamped, t['corrected'], self.sure), self.listen(OccupancyGrid, t['map'], self.sure)
         self.estop = self.listen(Bool, t['estop'], newest) if t['estop'] else None
         self.estop_at = -math.inf
         self.status = self.node.create_publisher(String, t['status'], self.sure)
@@ -1023,6 +1038,9 @@ class Ros:
         with sub.handle:
             got = sub.handle.take_message(sub.msg_type, raw)
         return got[0] if got else None
+
+    def publishers(self, topic):
+        return {bytes(i.endpoint_gid).hex() for i in self.node.get_publishers_info_by_topic(topic)}
 
     def send(self, what, client, question, now, about=None):
         if not client.service_is_ready():
@@ -1046,10 +1064,10 @@ class Ros:
     def read(self, now, before):
         """Everything that has arrived. Returns the requests of the AI."""
         nav, frames = self.nav, self.c['frames']
-        nav.place.on_publishers({bytes(i.endpoint_gid).hex() for i in self.node.get_publishers_info_by_topic(self.c['topics']['odom'])})
+        nav.place.on_publishers(self.publishers(self.c['topics']['odom']))
         for a in self.actions:
             topic, w = a + '/_action/status', nav.watch[a]
-            if w.look(now, {bytes(i.endpoint_gid).hex() for i in self.node.get_publishers_info_by_topic(topic)}):
+            if w.look(now, self.publishers(topic)):
                 if a in self.statuses:
                     self.node.destroy_subscription(self.statuses[a])
                 self.statuses[a] = self.listen(self.Status, topic, self.sure)
@@ -1068,8 +1086,9 @@ class Ros:
                     nav.place.on_shift(before, (p.x, p.y, heading(t.transform.rotation)))
         if self.take(self.scan, True):
             nav.place.on_scan(before)
-        if self.take(self.corrected, True):
-            nav.place.on_corrected()
+        nav.place.on_correctors(self.publishers(self.c['topics']['corrected']))
+        if m := self.take(self.corrected):
+            nav.place.on_corrected([m.header.stamp.sec, m.header.stamp.nanosec])
         if m := self.take(self.map):
             nav.place.map = map_id(m)
         if self.estop:

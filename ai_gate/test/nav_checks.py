@@ -301,6 +301,44 @@ def kill():
             left.append(sum(1 for s in rig.person.ask('status', action='navigate_to_pose').values() if s[-1][1] < 4))
         row('kill', f'the core {name}: zero at the base within 0.7 s', all_below(times, 0.7), seconds=times)
         row('kill', f'the core {name}: the new one ends the old goal, and nothing moves', all(b is not None for b in back) and all_below(moved, 0.02) and not any(left), usable_after=back, moved=moved, goals_left=left)
+    # Corrections of the position by the real AMCL while the core was away. It repeats the last one for everybody who comes later.
+    same, made = [], []
+    for _ in range(min(ROUNDS, 5)):
+        for _ in range(5):
+            under_way(rig, agent, 0.6, onward(rig))
+            agent.stop()
+            rig.still()
+            time.sleep(1.5)  # the file is written once a second
+            if rig.core().get('without_correction', 0) > 0.1:
+                break
+        for seen, person in ((same, False), (made, True)):
+            before = rig.core()['without_correction']
+            sh('systemctl', 'stop', CORE)
+            if person:
+                rig.person.ask('initialpose', at=rig.sim('state')['pose'])
+                time.sleep(2)
+            sh('systemctl', 'start', CORE)
+            rig.hand_over()
+            time.sleep(1)
+            seen.append((before, rig.core()['without_correction']))
+    row('kill', 'the last correction that the core knew already gives nothing back after a restart', all(b > 0.1 and abs(a - b) < 0.03 for b, a in same), before_after=same)
+    row('kill', 'a correction that AMCL made while the core was away counts', all(b > 0.1 and a < 0.03 for b, a in made), before_after=made)
+    # To and fro in a small place: AMCL corrects only 0.25 m or 0.2 rad away from the last time, so the budget without a correction can run out.
+    stops, back, most = 0, [], 0.0
+    for i in range(ROUNDS):
+        back.append(bool(rig.hand_over()))
+        t0, goal = time.monotonic(), agent.go('desk' if i % 2 else 'printer')
+        until(lambda: rig.way(t0) > 0.6 or (agent.goal(goal) or {}).get('state') in ('stopped', 'failed'), 30, 0.1)
+        most = max(most, rig.core().get('without_correction', 0))
+        if (agent.goal(goal) or {}).get('why') == 'too far without a correction of the position':
+            stops += 1
+            time.sleep(32)  # until it locks
+        else:
+            pid = rig.pid(CORE)
+            os.kill(pid, signal.SIGKILL)
+            until(lambda: rig.pid(CORE) not in (0, pid) and rig.core(), 20)
+    row('kill', 'to and fro in a small place, and a new core each time: at most a person has to confirm the position', all(back), back=back)
+    row('kill', 'stops of these because AMCL makes no correction there (known limit)', None, stops=f'{stops}/{ROUNDS}', most_without_a_correction=most)
     end = trip(rig, agent, far(rig))
     row('control', 'afterwards the AI can go somewhere again', end and end['state'] == 'arrived', said=end)
 

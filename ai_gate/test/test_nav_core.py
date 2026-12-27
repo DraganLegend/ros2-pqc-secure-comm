@@ -271,6 +271,8 @@ def amcl(**k):
     a.on_odom(0.0, (0.0, 0.0, 0.0), 0.0)
     a.on_shift(0.0, (1.0, 2.0, math.pi / 2))
     a.on_scan(0.0)
+    a.on_correctors({'c'})
+    a.on_corrected([1, 0])
     a.map = MAP
     return a
 
@@ -285,7 +287,8 @@ def test_fix_is_shift_and_odometry():
     f = a.fix(0.1)
     assert f.ok and f.map == MAP and abs(f.pose[0] - 1.0) < 1e-9 and abs(f.pose[1] - 2.3) < 1e-9 and abs(f.pose[2] - math.pi / 2 - 0.1) < 1e-9
     assert f.odom == (0.3, 0.0, 0.1) and abs(f.travelled - 0.315) < 1e-9 and abs(f.blind - 0.315) < 1e-9 and f.sent == 0.7 and f.at == 0.0 and a.speed == 0.2
-    a.on_corrected()
+    a.on_correctors({'c'})
+    a.on_corrected([2, 0])
     assert a.fix(0.1).blind == 0.0 and abs(a.fix(0.1).travelled - 0.315) < 1e-9
 
 
@@ -332,6 +335,48 @@ def test_odometry_that_is_no_number():
     assert a.travelled == -1000
 
 
+@pytest.mark.parametrize('saved,came,blind', [([7, 5], [7, 5], 0.9), ([7, 5], [8, 5], 0.2), ([7, 5], [6, 5], 0.2), (None, [8, 5], 0.9)])
+def test_corrections_while_the_core_was_away(saved, came, blind):
+    """AMCL repeats its last correction for everybody who comes later. The one that the file already knows gives nothing back, whenever it comes;
+    another one was made after the file was written, so what the robot has rolled since then is the most that is without a correction."""
+    for first in ('odometry', 'correction'):
+        a = Amcl(0.15, Fix(0.0, True, MAP, (0, 0, 0), (1.0, 0.0, 0.0), 5.0, 0.7), ['d'], saved)
+        a.on_correctors({'c'})
+        if first == 'correction':
+            a.on_corrected(came)
+        a.on_odom(9.0, (1.2, 0.0, 0.0), 0.0)
+        if first == 'odometry':
+            a.on_corrected(came)
+        assert abs(a.blind - blind) < 1e-9 and a.corrected == came
+    a.on_odom(9.1, (1.3, 0.0, 0.0), 0.0)
+    a.on_correctors({'c'})
+    a.on_corrected([9, 5])
+    assert a.blind == 0, 'from now on they count'
+
+
+def test_less_without_a_correction_than_since_the_file():
+    a = Amcl(0.15, Fix(0.0, True, MAP, (0, 0, 0), (1.0, 0.0, 0.0), 5.0, 0.0), ['d'], [7, 5])
+    a.on_odom(9.0, (1.2, 0.0, 0.0), 0.0)
+    a.blind = 0.1
+    a.on_corrected([8, 5])
+    assert a.blind == 0.1
+
+
+def test_a_repetition_from_a_new_localisation_gives_nothing_back():
+    a = amcl()
+    a.on_odom(0.1, (0.3, 0.0, 0.0), 0.0)
+    a.on_correctors(set())
+    a.on_corrected([1, 0])
+    assert a.blind == 0, 'the old one has only gone away'
+    a.on_odom(0.2, (0.6, 0.0, 0.0), 0.0)
+    a.on_correctors({'c'})
+    a.on_corrected([3, 0])
+    assert abs(a.blind - 0.3) < 1e-9, 'it is there again, and nobody knows from when this is'
+    a.on_correctors({'c'})
+    a.on_corrected([4, 0])
+    assert a.blind == 0
+
+
 def test_map_id_is_the_content():
     def grid(data=b'\0\1', origin=0.0, cell=0.05):
         ns = types.SimpleNamespace
@@ -353,7 +398,7 @@ class World:
         self.leases, self.sent, self.asked, self.restarts = [], [], [], 0
         self.goals, self.parts, self.gids = {}, {}, {a: {a + '1'} for a in ('/navigate_to_pose', '/follow_path', '/spin', '/dock_robot')}
         self.up, self.took, self.link, self.limiter, self.goal_ok, self.mute, self.cancels, self.disk = True, False, True, True, True, False, True, True
-        self.pose, self.v, self.way, self.odom = [2.0, 2.0, 0.0], 0.0, 0.0, 0.0
+        self.pose, self.v, self.way, self.odom, self.corrects, self.stamp = [2.0, 2.0, 0.0], 0.0, 0.0, 0.0, True, None
         self.begin()
         if confirm:
             self.run(1)
@@ -400,7 +445,10 @@ class World:
         n.place.on_odom(before, (self.odom, 0.0, 0.0), abs(self.v))
         n.place.on_shift(before, (self.pose[0] - self.odom, self.pose[1], 0.0))
         n.place.on_scan(before)
-        n.place.on_corrected()
+        n.place.on_correctors({'c'})
+        if self.corrects or self.stamp and n.place.repeats:  # to everybody who comes later it says the last one again
+            self.stamp = [round(self.now * 10), 0] if self.corrects else self.stamp
+            n.place.on_corrected(self.stamp)
         n.place.map = MAP
         for a, w in n.watch.items():
             w.look(self.now, self.gids[a])
@@ -764,6 +812,22 @@ def test_a_crash_with_a_goal(w):
     assert w.leases[-1].clear and w.leases[-1].valid and len(w.sent) == 1
 
 
+def test_the_last_correction_is_in_the_file(w):
+    w.corrects = False
+    w.v = 0.3
+    w.run(2)
+    w.v = 0.0
+    w.run(1.1)
+    blind = w.nav.place.blind
+    w.begin()
+    w.run(1)
+    assert blind > 0.5 and abs(w.nav.place.blind - blind) < 1e-6, 'the same correction again gives nothing back'
+    w.stamp = [77, 0]
+    w.begin()
+    w.run(1)
+    assert w.nav.place.blind == 0, 'another one was made in between, and the robot stood'
+
+
 def test_the_id_is_on_the_disk_before_the_goal_is_sent(w, monkeypatch):
     there = []
     old = w.goal
@@ -878,7 +942,7 @@ def test_a_lock_does_not_wait_for_the_disk_but_a_goal_does(w, monkeypatch):
     waited = []
     monkeypatch.setattr(nav_core.os, 'fsync', waited.append)
     w.nav.locator.lock('test')
-    w.files.save_position(None)
+    w.files.save_position(None, None)
     w.files.work(0)
     assert json.loads((w.tmp / 'position.json').read_text())['position']['lock'] == 'test' and not waited
     w.files.save_goals(w.now, 0, w.nav.budget)

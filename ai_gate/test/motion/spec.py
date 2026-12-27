@@ -122,12 +122,13 @@ class Locator:
         slack = self.trust.drift * way
         return way >= 0 and math.hypot(x, y) <= metres + slack and abs(yaw) <= self.trust.turn + slack
 
-    def bad(self, fix):
+    def bad(self, fix, person=False):
         if fix is None or not finite(fix.at, *fix.pose, *fix.odom, fix.travelled, fix.blind, fix.sent):
             return 'no position'
         if fix.ok is not True:
             return 'localisation does not say that it is tracking'
-        if fix.blind > self.trust.blind:
+        # A person who has compared the position is a correction as well: AMCL makes none while the robot stands.
+        if not person and min(fix.blind, fix.travelled - self.disk.get('person', -math.inf)) > self.trust.blind:
             return 'too far without a correction of the position'
         return None
 
@@ -187,9 +188,10 @@ class Locator:
 
     def confirm(self, fix):
         """A person at the robot has compared the position on the screen with the real one."""
-        if self.bad(fix) or fix.map != self.map:
+        if self.bad(fix, person=True) or fix.map != self.map:
             return False
         self.disk.clear()
+        self.disk['person'] = fix.travelled
         self.known, self.past = [], []
         self.trusted(fix)
         return True
