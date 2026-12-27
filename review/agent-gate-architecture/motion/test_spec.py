@@ -825,6 +825,18 @@ def rolling(ways, trust=Trust()):
     return out
 
 
+def test_person_gives_the_budget_back():
+    """Seen with the real AMCL: it corrects only after 0.25 m or 0.2 rad from the last place, so a robot that goes to and fro uses up the
+    budget, and then it stands, so AMCL never corrects again."""
+    trip = Trip(once(corrects=False))
+    assert 'too long' in trip.locked and trip.fix(60.0).blind > 1.0
+    locator, fix = trip.locator, trip.fix(60.0)
+    on = lambda way: fix._replace(at=60.0 + way, odom=move(fix.odom, way), pose=move(fix.pose, way), travelled=fix.travelled + way, blind=fix.blind + way, sent=fix.sent + way)
+    assert locator.confirm(fix) and locator.look(60.1, on(0.1)) is None
+    assert locator.look(60.9, on(0.9)) is None and 'correction' in locator.look(61.1, on(1.1)), 'as far as after any other correction'
+    assert not locator.confirm(fix._replace(blind=None)) and not locator.confirm(fix._replace(blind=NAN)) and not locator.confirm(None)
+
+
 def test_slow_wheels_are_not_hanging_wheels():
     late = [(0.03 * i, max(0.0, 0.03 * (i - 5))) for i in range(100)]  # the base reacts after half a second
     assert rolling(late) == [None] * 100
