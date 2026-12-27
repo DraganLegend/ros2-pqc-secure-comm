@@ -41,21 +41,48 @@ def onward(rig):
     return rig.onward
 
 
-given_up, no_correction = [], []
-BLIND = 'too far without a correction of the position'
+given_up, no_correction, jumps = [], [], []
+BLIND, LOST = 'too far without a correction of the position', 'position does not agree with wheels and IMU'
 
 
 def rightly_blind(rig, agent, name, t0):
     """The goal that was sent at t0 ended because the budget without a correction ran out, and AMCL has really made none since: the known limit when the
     robot turns round and the core was new. A correction that the core did not count would be an error."""
-    at = rig.person.ask('corrected')
-    return (agent.goal(name) or {}).get('why') == BLIND and at is not None and at < t0
+    made = rig.person.ask('corrected')
+    return (agent.goal(name) or {}).get('why') == BLIND and bool(made) and made[-1][0] < t0
+
+
+def rightly_lost(rig, agent, name):
+    """The goal ended because the position did not agree with the wheels, and it was really AMCL that jumped: between two of its corrections of the last
+    2 m it moved against what the robot drove by more than the 0.20 m or 0.20 rad that are allowed (measured here with the truth of the simulation, whose
+    wheels are exact; 0.03 for the times). Otherwise the stop would be an error of the core."""
+    if rig.loc != 'amcl' or (agent.goal(name) or {}).get('why') != LOST:
+        return False
+    track, seen = rig.sim('track', since=time.monotonic() - 120), []
+    for _, at, *pose in rig.person.ask('corrected'):
+        if track and track[0][0] <= at:
+            seen.append((pose, min(track, key=lambda p: abs(p[0] - at))))
+    worst = 0.0, 0.0
+    for i, (a, p) in enumerate(seen):
+        for b, q in seen[i + 1:]:
+            if track[-1][5] - p[5] <= 2.5:
+                c, s, dx, dy = math.cos(a[2] - p[3]), math.sin(a[2] - p[3]), q[1] - p[1], q[2] - p[2]
+                off = math.hypot(b[0] - a[0] - c * dx + s * dy, b[1] - a[1] - s * dx - c * dy)
+                worst = max(worst[0], off), max(worst[1], abs(math.remainder(b[2] - a[2] - q[3] + p[3], math.tau)))
+    print(f'NOTE rig       the core stopped: {LOST}; AMCL itself moved by {worst[0]:.2f} m, {worst[1]:.2f} rad', flush=True)
+    if worst[0] > 0.17 or worst[1] > 0.17:
+        jumps.append([round(w, 2) for w in worst])
+        return True
+    return False
 
 
 def trip(rig, agent, to, seconds=90):
     """The AI goes there. On a busy computer Nav2 itself sometimes gives up (it waits 0.02 s for its own servers); then once more, and main() says how often."""
     for last in (False, True):
-        end = agent.ends(agent.go(to), seconds) if rig.hand_over() else None
+        name = agent.go(to) if rig.hand_over() else None
+        end = agent.ends(name, seconds) if name else None
+        if not last and end and rightly_lost(rig, agent, name):
+            continue
         if last or end and end['why'] != 'the navigation gave up':
             return end
         if not rig.revive():
@@ -73,13 +100,13 @@ def under_way(rig, agent, metres=0.8, to=None):
 
         def gave_up():
             return (agent.goal(name) or {}).get('why') == 'the navigation gave up'
-        drives = until(lambda: gave_up() or (agent.goal(name) or {}).get('why') == BLIND or rig.way(t0) > metres and abs(rig.sim('state')['v']) > 0.2, 30, 0.1)
+        drives = until(lambda: (agent.goal(name) or {}).get('state') in ('stopped', 'failed') or rig.way(t0) > metres and abs(rig.sim('state')['v']) > 0.2, 30, 0.1)
         if drives and (agent.goal(name) or {}).get('state') not in ('stopped', 'failed'):
             return name
         if not last and rightly_blind(rig, agent, name, t0):
             no_correction.append(name)  # it locks after 30 s, and hand_over() confirms the position like a person
             continue
-        if not last and rig.revive():
+        if not last and (rightly_lost(rig, agent, name) or rig.revive()):
             continue
         if last or not gave_up():
             raise RuntimeError(f'the robot does not drive: {time.monotonic() - t0:.1f} s, {rig.way(t0):.2f} m, {rig.sim("state")} {[c for c in rig.sim("commands", since=time.monotonic() - 1)][-5:]} {agent.goal(name)} {rig.core()} {rig.limiter()}\n{rig.journal(CORE, NAV)[-2500:]}')
@@ -968,6 +995,8 @@ def main():
         rows.clear()
     if no_correction:
         row(what, 'goals that stopped because AMCL made no correction where the robot turned round (known limit), confirmed and repeated', None, times=len(no_correction))
+    if jumps:
+        row(what, 'goals that stopped because AMCL itself jumped by more than is allowed, and that were repeated', None, metres_and_rad=jumps)
     if given_up:
         row(what, 'trips that Nav2 itself gave up, and that were repeated', None, times=len(given_up))
     if revived:

@@ -4,7 +4,8 @@
   {"do": "go", "to": [x, y, yaw]}, "through" (several places) or "spin": sends a goal, answers with its id
   {"do": "result", "id": ID}: 4 succeeded, 5 cancelled, 6 aborted, null = still going      {"do": "cancel", "id": ID}
   {"do": "teleop", "v": SPEED, "hz": 20}, null = lets go      {"do": "speed", "v": SPEED}: a script that sends to /cmd_vel itself
-  {"do": "status", "action": NAME}: ids and states, and since when they are known      {"do": "corrected"}: when AMCL last corrected the position
+  {"do": "status", "action": NAME}: ids and states, and since when they are known 
+  {"do": "corrected"}: the corrections of the position by AMCL, each [when it arrived, the time that it is about, x, y, yaw]
 """
 import json, math, os, sys, threading, time
 
@@ -41,7 +42,12 @@ for name in ('navigate_to_pose', 'follow_path'):
     follow(name)
 
 
-node.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', lambda m: corrected.append(time.monotonic()), QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+def on_corrected(m):
+    now, p = time.monotonic(), m.pose.pose
+    corrected.append((now, now - time.time() + m.header.stamp.sec + m.header.stamp.nanosec / 1e9, p.position.x, p.position.y, 2 * math.atan2(p.orientation.z, p.orientation.w)))
+
+
+node.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', on_corrected, QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
 
 def wait(future, seconds=8.0):
@@ -86,7 +92,7 @@ def answer(m):
         handle.get_result_async().add_done_callback(lambda f: results.__setitem__(i, f.result().status))
         return i
     elif do == 'corrected':
-        return corrected[-1] if corrected else None
+        return corrected[-200:]
     elif do == 'result':
         return results.get(m['id'])
     elif do == 'cancel':
