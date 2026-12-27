@@ -361,9 +361,9 @@ class Rig:
         return round(after[last + 1][0] - t0, 3)
 
     def way(self, t0, t1=math.inf):
-        """Metres that the robot really went between two times."""
+        """Metres that the robot really drove between two times. When somebody moves it by hand, that does not count."""
         p = [x for x in self.sim('track', since=t0) if x[0] <= t1]
-        return sum(math.dist(a[1:3], b[1:3]) for a, b in zip(p, p[1:]))
+        return p[-1][5] - p[0][5] if p else 0.0
 
     def drives(self, seconds=20, speed=0.15):
         """Waits until the robot is on its way."""

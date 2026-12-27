@@ -122,7 +122,7 @@ class Sim:
             if not s['odom_freeze']:
                 self.odom = add(self.odom, [self.v * dt, 0.0, self.w * dt])
             self.fake[1] += s['loc_drift'] * dt * (abs(self.v) > 0.01)
-            self.track.append((now, *self.truth, self.v))
+            self.track.append((now, *self.truth, self.v, self.moved))
             del self.track[:-30 * 60 * HZ]
             out = [self.transform('odom', 'base_footprint', self.odom)] if not s['odom_stop'] else []
             if self.localises and s['loc'] != 'stop':
