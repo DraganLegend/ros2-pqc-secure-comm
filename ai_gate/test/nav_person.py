@@ -6,6 +6,7 @@
   {"do": "teleop", "v": SPEED, "hz": 20}, null = lets go      {"do": "speed", "v": SPEED}: a script that sends to /cmd_vel itself
   {"do": "status", "action": NAME}: ids and states, and since when they are known 
   {"do": "corrected"}: the corrections of the position by AMCL, each [when it arrived, the time that it is about, x, y, yaw]
+  {"do": "why_not"}: why the last goal got no id      {"do": "asked", "since": T}: the messages on /cmd_vel, each [time, not zero]
 """
 import json, math, os, sys, threading, time
 
@@ -27,6 +28,7 @@ actions = {'go': ActionClient(node, NavigateToPose, '/navigate_to_pose'), 'throu
            'spin': ActionClient(node, Spin, '/spin')}
 up, load = node.create_client(Trigger, '/lifecycle_manager_navigation/is_active'), node.create_client(LoadMap, '/map_server/load_map')
 goals, results, known, corrected = {}, {}, {}, []
+asked, why_not = [], [None]  # the speeds of Nav2 behind which the limiter comes; why the last goal was not taken
 
 
 def follow(name):
@@ -48,6 +50,7 @@ def on_corrected(m):
 
 
 node.create_subscription(PoseWithCovarianceStamped, '/amcl_pose', on_corrected, QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+node.create_subscription(Twist, '/cmd_vel', lambda m: asked.append((time.monotonic(), bool(m.linear.x or m.linear.y or m.angular.z))), 10)
 
 
 def wait(future, seconds=8.0):
@@ -82,15 +85,22 @@ def answer(m):
                 'spin': lambda: Spin.Goal(target_yaw=float(m['to']))}[do]()
         if do == 'spin':
             goal.time_allowance.sec = 20
+        why_not[0] = None
         if not actions[do].wait_for_server(8.0):
+            why_not[0] = 'this client does not see the server of Nav2'
             return None
         handle = wait(actions[do].send_goal_async(goal))
         if not handle or not handle.accepted:
+            why_not[0] = 'Nav2 rejected it' if handle else 'Nav2 did not answer in 8 s'
             return None
         i = bytes(handle.goal_id.uuid).hex()
         goals[i] = handle
         handle.get_result_async().add_done_callback(lambda f: results.__setitem__(i, f.result().status))
         return i
+    elif do == 'why_not':
+        return why_not[0]
+    elif do == 'asked':
+        return [a for a in asked if a[0] >= m['since']]
     elif do == 'corrected':
         return corrected[-200:]
     elif do == 'result':

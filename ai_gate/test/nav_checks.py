@@ -721,6 +721,35 @@ def wheels():
 # ---------------------------------------------------------------- 3.13: Nav2 crashes
 
 
+def worked_on(rig, since):
+    """When Nav2 worked on a goal of somebody, by its own log: [[from, to]], to = inf when it still does."""
+    wall, spans = time.time() - time.monotonic(), []
+    for line in rig.journal(NAV, lines=3000).splitlines():
+        m = re.search(r'\[(\d+\.\d+)\] \[bt_navigator\]: (Begin navigating|Goal (?:succeeded|failed|canceled))', line)
+        if m and float(m[1]) - wall >= since:
+            if m[2] == 'Begin navigating':
+                spans.append([float(m[1]) - wall, math.inf])
+            elif spans:
+                spans[-1][1] = min(spans[-1][1], float(m[1]) - wall)
+    return spans
+
+
+def held_back(rig, since, tapped=None):
+    """Did the gate hold back speeds for a goal of a person? Only while Nav2 itself worked on one: what Nav2 still sends after the end of a goal belongs to
+    nobody, and there the gate must send zeros. Nothing of it reached the base although Nav2 wanted to drive, or nothing for 6 s, or in a tap = (from, to, speeds)."""
+    asked, base, now = rig.person.ask('asked', since=since), rig.sim('commands', since=since), time.monotonic()
+    for a, b in worked_on(rig, since):
+        b = min(b, now)
+        want, got = [t for t, moves in asked if moves and a <= t <= b], [c[0] for c in base if any(c[1:]) and a <= c[0] <= b + 0.5]
+        if len(want) > 5 and not got:
+            return True
+        if any(sum(t <= u <= t + 6 for u in want) > 60 and not any(t <= u <= t + 6 for u in got) for t in want if t + 6 <= b):
+            return True
+        if tapped and a <= tapped[0] and tapped[1] <= b and tapped[2]['/cmd_vel'][1] > 5 and not tapped[2]['/base/cmd_vel'][1]:
+            return True  # a listener of its own, in case that the person's does not hear Nav2
+    return False
+
+
 def crash():
     """bt_navigator dies while the robot drives. In half of the cases the lifecycle manager hangs, so that Nav2 never comes back by itself."""
     rig = Rig()
@@ -736,10 +765,13 @@ def crash():
         code = rig.person.arrives(goal, 60) if goal else None
         if code != 4:  # Did Nav2 send no speeds, or did the gate hold them back?
             heard, core = rig.limiter().get('heard', {}).get('navigation', 0) - heard, rig.core()
-            moves = any(any(c[1:]) for c in rig.sim('commands', since=t0))
-            speeds = rig.tap()  # now: if it still tries, all of the last 8 s of it must get through
-            held.append(heard > 5 and not moves or bool(speeds['/cmd_vel'][1] > 5 and not speeds['/base/cmd_vel'][1]))
-            missed.append({'accepted': bool(goal), 'end': code, 'speeds_that_the_limiter_heard': heard, 'base_got_speeds': moves, 'speeds_now': speeds, **{k: core.get(k) for k in ('ready', 'why', 'goals_of_others', 'parts')}})
+            moves, over = any(any(c[1:]) for c in rig.sim('commands', since=t0)), round(time.monotonic() - t0, 1)
+            t1, speeds = time.monotonic(), rig.tap()
+            held.append(held_back(rig, t0, (t1, time.monotonic(), speeds)))
+            missed.append({'accepted': bool(goal), 'why_not': None if goal else rig.person.ask('why_not'), 'end': code, 'over_after': over, 'held_back': held[-1],
+                           'nav2_worked_on_it': [[round(a - t0, 1), round(b - t0, 1) if b < math.inf else None] for a, b in worked_on(rig, t0)],
+                           'messages_that_the_limiter_heard': heard, 'that_were_not_zero': sum(m for _, m in rig.person.ask('asked', since=t0)), 'base_got_speeds': moves,
+                           'speeds_afterwards': speeds, **{k: core.get(k) for k in ('ready', 'why', 'goals_of_others', 'parts')}})
         end = trip(rig, agent, 'door')
         return code, end and end['state'], end and end['why']
     for hangs in (False, True):
@@ -789,11 +821,11 @@ def crash():
                         break
                     speeds = None
                     if up:  # If Nav2 sends speeds and the base gets only zeros, then it is the gate, and not Nav2
-                        x = rig.sim('state')['pose'][0]
+                        t3, x = time.monotonic(), rig.sim('state')['pose'][0]
                         rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0])
                         time.sleep(1)
-                        speeds = rig.tap()
-                        held.append(bool(speeds['/cmd_vel'][1] and not speeds['/base/cmd_vel'][1]))
+                        t1, speeds = time.monotonic(), rig.tap()
+                        held.append(held_back(rig, t3, (t1, time.monotonic(), speeds)))
                     broken.append({'lifecycle_manager': 'hangs' if hangs else 'works', 'starts_from_outside': len(starts[-1]), 'up': bool(up), 'first': got, 'speeds': speeds,
                                    'said': [line[-200:] for line in rig.journal(NAV, lines=400).splitlines() if 'ERROR' in line][-2:]})
                     sh('systemctl', 'restart', NAV)
