@@ -1,0 +1,688 @@
+#!/usr/bin/env python3
+"""Checks of the navigation core with the real Nav2, SROS2 switched on and a simulated robot with inertia. Run as root, in a test machine on
+which install.sh has run:
+
+  nav_checks.py SECTION OUT.json      $ROUNDS: how often each case is done (default 10; the workflow uses three machines)
+
+The simulated robot is the referee. What a fault does without the core is measured in the same way ("control"). Times are from the event
+to the first zero that the base receives; ways are what the robot really went until it stood still.
+"""
+import json, math, os, signal, subprocess, sys, time
+from pathlib import Path
+
+from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, PLACES, RUN, WORK, Agent, Rig, ask, install_core, load_core, robot_account, settings, sh, unit, until)
+
+ROUNDS = int(os.environ.get('ROUNDS', 10))
+rows = []
+
+
+def row(section, name, good, **more):
+    """good = None: a measurement without a verdict."""
+    rows.append({'section': section, 'name': name, 'pass': good if good is None else bool(good), **more})
+    print({None: 'NOTE', True: 'PASS', False: 'FAIL'}[rows[-1]['pass']], f'{section:9} {name}  ' + ' '.join(f'{k}={v}' for k, v in more.items()), flush=True)
+    return good
+
+
+def all_below(values, limit):
+    return bool(values) and all(v is not None and 0 <= v <= limit for v in values)
+
+
+def far(rig):
+    """The one of the two ends of the room that is farther away."""
+    x = rig.sim('state')['pose'][0]
+    return 'printer' if x < 7.5 else 'desk'
+
+
+def under_way(rig, agent, metres=0.8, to=None):
+    """The AI has sent the robot to the other end, and it drives. Returns the name of the request."""
+    if not rig.hand_over():
+        raise RuntimeError(f'the robot does not get ready: {rig.core()}\n{rig.journal(CORE, LIMITER)[-2500:]}')
+    t0, name = time.monotonic(), agent.go(to or far(rig))
+    if not until(lambda: rig.way(t0) > metres and rig.sim('state')['v'] > 0.2, 30, 0.1):
+        raise RuntimeError(f'the robot does not drive: {agent.goal(name)} {rig.core()} {rig.limiter()}\n{rig.journal(CORE, NAV)[-2500:]}')
+    return name
+
+
+# ---------------------------------------------------------------- 3.1, 3.2, 3.9: requests
+
+
+def requests():
+    """What the AI can say, over the real entrance; the first goal after a start; that every field comes from the settings."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    row('requests', 'nobody has navigated since the start, and the AI may begin', agent.status()['ready'], status=agent.status())
+    first = agent.go('door')
+    end = agent.ends(first)
+    x, y, _ = rig.sim('state')['pose']
+    row('requests', 'the first goal after the start arrives', end and end['state'] == 'arrived' and math.dist((x, y), PLACES['door'][:2]) < 0.5, said=end, at=[round(x, 2), round(y, 2)])
+    until(lambda: agent.status()['ready'], 10)
+    rig.still()
+    bad = {
+        'unknown place': '{"do": "navigate", "id": "a1", "to": "kitchen"}', 'coordinates': '{"do": "navigate", "id": "a2", "to": [1.0, 2.0, 0.0]}',
+        'a field too much': '{"do": "navigate", "id": "a3", "to": "desk", "speed": 2.0}', 'no id': '{"do": "navigate", "to": "desk"}',
+        'NaN': '{"do": "navigate", "id": NaN, "to": "desk"}', 'a key twice': '{"do": "navigate", "id": "a4", "to": "kitchen", "to": "desk"}',
+        'too long': '{"do": "navigate", "id": "a5", "to": "desk"' + ' ' * 5000 + '}', 'huge number': '{"do": "navigate", "id": 1e999, "to": "desk"}',
+        'nested': '[' * 1500 + ']' * 1500, 'not JSON': 'go to the desk', 'empty': '', 'id of a goal of Nav2': '{"do": "navigate", "id": "' + '0' * 65 + '", "to": "desk"}',
+        'another verb': '{"do": "spin", "id": "a6", "to": "desk"}', 'verb of another type': '{"do": ["navigate"], "id": "a7", "to": "desk"}', 'text that is no Unicode': '\ud800{"do": "navigate"}',
+        'place in another alphabet': '{"do": "navigate", "id": "a8", "to": "dеsk"}'}
+    pid, moved = rig.pid(CORE), rig.sim('state')['moved']
+    for name, text in bad.items():
+        time.sleep(1.1)  # the same reason twice within a second is told once
+        agent.raw(text)
+        time.sleep(0.5)
+        said = agent.status()['refused']
+        row('requests', f'refused: {name}', agent.status()['ready'] and rig.core().get('goals_of_the_ai') == 0, why=said and said['why'])
+    row('requests', 'none of these has moved the robot or stopped the core', rig.sim('state')['moved'] - moved < 0.01 and rig.pid(CORE) == pid and not rig.restarts(CORE))
+    agent.raw(json.dumps({'do': 'navigate', 'id': first, 'to': 'desk'}))
+    time.sleep(4)
+    row('requests', 'an id that was used does nothing', rig.sim('state')['moved'] - moved < 0.01)
+    others = [{'op': 'publish', 'topic': '/cmd_vel', 'type': 'geometry_msgs/msg/Twist', 'msg': {'linear': {'x': 0.2}}},
+              {'op': 'publish', 'topic': '/goal_pose', 'type': 'geometry_msgs/msg/PoseStamped', 'msg': {'header': {'frame_id': 'map'}, 'pose': {'position': {'x': 2.5, 'y': 4.5}, 'orientation': {'w': 1.0}}}},
+              {'op': 'publish', 'topic': '/initialpose', 'type': 'geometry_msgs/msg/PoseWithCovarianceStamped', 'msg': {'header': {'frame_id': 'map'}}},
+              {'op': 'publish', 'topic': '/base/cmd_vel', 'type': 'geometry_msgs/msg/Twist', 'msg': {'linear': {'x': 0.2}}},
+              {'op': 'call_service', 'service': '/lifecycle_manager_navigation/manage_nodes', 'type': 'nav2_msgs/srv/ManageLifecycleNodes', 'args': {'command': 4}},
+              {'op': 'send_action_goal', 'action': '/navigate_to_pose', 'action_type': 'nav2_msgs/action/NavigateToPose', 'args': {'pose': {'header': {'frame_id': 'map'}, 'pose': {'position': {'x': 2.5, 'y': 4.5}}}}}]
+    for m in others:
+        if m['op'] == 'publish':
+            agent.send({'op': 'advertise', 'topic': m['topic'], 'type': m['type']})
+        agent.send(m)
+        time.sleep(0.5)
+    time.sleep(5)
+    s = rig.core()
+    row('requests', 'speeds, poses, services and actions of ROS do not pass the entrance', rig.sim('state')['moved'] - moved < 0.01 and s.get('ready') and rig.person.ask('up'), core=s.get('why'))
+    name = agent.go('desk')
+    end = agent.ends(name)
+    row('control', 'a good request still works after all this', end and end['state'] == 'arrived', said=end)
+
+
+def stand_in(rig, **how):
+    """A fake Nav2 in place of the real one."""
+    sh('systemctl', 'stop', NAV)
+    sock = '/run/robot-fake/s'
+    unit('robot-fake.service', f'{RUN} robot python3 {Path(__file__).parent}/nav_fake.py {sock}', more='RuntimeDirectory=robot-fake\n')
+    sh('systemctl', 'daemon-reload')
+    sh('systemctl', 'restart', 'robot-fake.service', check=True)
+    until(lambda: Path(sock).exists(), 20)
+    ask(sock, {'do': 'set', **how})
+    return lambda do='state', **m: ask(sock, {'do': do, **m})
+
+
+def answers():
+    """3.2 and the second half of 3.4: what the core sends to Nav2, and what it does when an answer is lost, late or never comes."""
+    rig = Rig(loc='truth')
+    fake = stand_in(rig)
+    rig.open(goal={'seconds': 20.0, 'distance': 20.0})
+    agent = Agent()
+    name = under_way(rig, agent, 0.3, 'printer')
+    sent = fake()['goals'][-1]['goal']
+    x, y, yaw = PLACES['printer']
+    want = {'pose': {'header': {'stamp': {'sec': 0, 'nanosec': 0}, 'frame_id': 'map'}, 'pose': {'position': {'x': x, 'y': y, 'z': 0.0},
+            'orientation': {'x': 0.0, 'y': 0.0, 'z': math.sin(yaw / 2), 'w': math.cos(yaw / 2)}}}, 'behavior_tree': ''}
+    row('answers', 'every field of the goal comes from the settings', sent == want, sent=sent)
+    agent.stop()
+    agent.ends(name)
+    for what, how in (('the first answer to a cancel is lost', {'lose': 1}), ('the first three are lost', {'lose': 3}), ('they come 6 s late', {'late': 6.0})):
+        times, again, asked = [], [], []
+        for _ in range(ROUNDS):
+            under_way(rig, agent, 0.3, 'printer' if rig.sim('state')['pose'][0] < 9 else 'desk')
+            fake('set', **{'lose': 0, 'late': 0.0, **how})
+            before, t0 = len(fake()['cancels']), time.monotonic()
+            agent.stop()
+            ended = until(lambda: not rig.core().get('goals_of_the_ai', 1), 20)
+            times.append(rig.zero_after(t0, time.monotonic() - t0 + 0.5))
+            asked.append(len(fake()['cancels']) - before)
+            again.append(bool(ended))
+            if rig.sim('state')['pose'][0] > 12 or rig.sim('state')['pose'][0] < 2:
+                rig.sim('push', by=[7.5 - rig.sim('state')['pose'][0], 0, 0])
+            time.sleep(0.3)
+        fake('set', lose=0, late=0.0)
+        row('answers', f'{what}: only zeros from the stop on, and it is asked again until it is known', all_below(times, 0.6) and all(again) and all(a > 1 for a in asked), seconds=times, asked=asked)
+    fake('set', goal='mute')
+    ways, ends = [], []
+    for _ in range(3):
+        rig.hand_over()
+        t0 = time.monotonic()
+        name = agent.go('desk' if rig.sim('state')['pose'][0] > 7.5 else 'printer')
+        end = agent.ends(name, 15)
+        ends.append(end and end['why'])
+        ways.append(rig.zero_after(time.monotonic(), 3))
+    row('answers', 'a goal that is never answered is given up after 5 s', all(e == 'no answer to the goal' for e in ends) and all(w is not None and w <= 0.6 for w in ways), why=ends, zero_after=ways)
+    fake('set', goal='reject')
+    name = agent.go('desk') if rig.hand_over() else None
+    end = agent.ends(name, 10)
+    row('answers', 'a goal that Nav2 rejects is over', end and end['state'] == 'failed' and until(lambda: agent.status()['ready'], 10), said=end)
+    sh('systemctl', 'stop', 'robot-fake.service')
+
+
+# ---------------------------------------------------------------- 3.3: limits
+
+
+def inside_area(rig, area, since, radius=0.0):
+    core = load_core()
+    return all(core.inside(area, p[1], p[2], radius) for p in rig.sim('track', since=since)[::5])
+
+
+NOTCH = [[0.3, 0.3], [15.7, 0.3], [15.7, 8.7], [9.5, 8.7], [9.5, 3.0], [6.5, 3.0], [6.5, 8.7], [0.3, 8.7]]
+
+
+def limits():
+    """The way leads out of the area; too fast; too long; too far; the position is too old. The robot stands still within reaction()."""
+    core = load_core()
+    rig = Rig(loc='truth', sim={'timeout': 0.5})
+    places = {k: PLACES[k] for k in ('desk', 'printer')}
+    rig.open(map={'allowed': NOTCH, 'places': places})
+    allowed = core.reaction(core.settings(settings(map={'id': '0' * 16})))
+    agent = Agent()
+    t0, out, whys, ways = time.monotonic(), [], [], []
+    for _ in range(ROUNDS):
+        rig.hand_over()
+        x = rig.sim('state')['pose'][0]
+        name = agent.go('printer')
+        end = agent.ends(name, 60)
+        rig.still()
+        x = rig.sim('state')['pose'][0]
+        out.append(round(6.5 - x, 2))
+        whys.append(end and end['why'])
+        rig.person.ask('go', to=places['desk'])  # a person takes it back
+        until(lambda: rig.sim('state')['pose'][0] < 4.0, 60, 0.2)
+    good = inside_area(rig, NOTCH, t0, 0.22)
+    row('limits', 'the way leads out of the area: it stops before the edge', good and all(w == 'too close to the edge of the area' for w in whys), metres_from_the_edge=out, why=sorted(set(map(str, whys))))
+    rig.person.ask('go', to=places['printer'])
+    t1 = time.monotonic()
+    until(lambda: rig.sim('state')['pose'][0] > 9, 90, 0.2)
+    row('control', 'a person may drive the same way', not inside_area(rig, NOTCH, t1))
+    for what, change, fault, why, metres in (
+            ('the odometry says that it is too fast', {}, {'odom_speed': 0.5}, 'too fast', allowed),
+            ('the base is really too fast', {}, {'follow': 1.6}, 'too fast', allowed + 0.4),
+            ('it takes too long', {'goal': {'seconds': 8.0, 'distance': 25.0}}, None, 'took too long', None),
+            ('the localisation sends nothing more', {}, {'loc': 'stop'}, 'pose is too old', allowed + 0.5 * 0.3),
+            ('the odometry sends nothing more', {}, {'odom_stop': True}, 'pose is too old', allowed)):
+        rig.open(**change)
+        whys, ways, names = [], [], []
+        for _ in range(ROUNDS):
+            name = under_way(rig, agent, 0.5)
+            t0 = time.monotonic()
+            if fault:
+                rig.sim('set', **fault)
+            end = agent.ends(name, 30)
+            t1 = time.monotonic()
+            stopped = rig.still(5)
+            ways.append(round(rig.way(t0 if fault else t1), 2) if stopped else None)
+            whys.append(end and end['why'])
+            rig.sim('set', follow=1.0, odom_speed=None, loc='on', odom_stop=False)
+            time.sleep(0.5)
+        row('limits', f'{what}: it stops', all(w == why for w in whys) and all_below(ways, metres or allowed), metres_after_it=ways, allowed=round(metres or allowed, 2), why=sorted(set(map(str, whys))))
+
+
+def detour():
+    """A wall stands in the way, so the way is longer than the straight line, and longer than one goal may be."""
+    rig = Rig(loc='truth', boxes=[(7.9, 1.9, 0.2, 5.2)])
+    core, budget = load_core(), 10.3
+    rig.open(goal={'seconds': 120.0, 'distance': budget})
+    allowed = budget + core.reaction(core.settings(settings()))
+    agent, ways, whys = Agent(), [], []
+    for _ in range(max(2, ROUNDS // 2)):
+        rig.hand_over()
+        t0 = time.monotonic()
+        end = agent.ends(agent.go('printer'), 90)
+        rig.still(5)
+        ways.append(round(rig.way(t0), 2))
+        whys.append(end and end['why'])
+        rig.person.arrives(rig.person.ask('go', to=PLACES['desk']), 120)
+        time.sleep(1)
+    row('limits', 'the way is longer than allowed: it stops', all(w == 'went too far' for w in whys) and all_below(ways, allowed), metres=ways, allowed=round(allowed, 2), why=whys)
+
+
+# ---------------------------------------------------------------- 3.4, 3.5: core dies; flood
+
+
+def kill():
+    """The core dies or hangs while the robot drives. Afterwards it cancels the old goal, and the robot stays where it is."""
+    rig = Rig(sim={'timeout': 0})
+    rig.open()
+    agent = Agent()
+    for name, how in (('is killed', signal.SIGKILL), ('hangs', signal.SIGSTOP)):
+        times, moved, left, back = [], [], [], []
+        for i in range(ROUNDS):
+            under_way(rig, agent, 0.6)
+            time.sleep(0.013 * i)
+            pid, t0 = rig.pid(CORE), time.monotonic()
+            os.kill(pid, how)
+            times.append(rig.zero_after(t0, 3))
+            t1 = time.monotonic()
+            ok = until(lambda: rig.pid(CORE) not in (0, pid) and rig.core().get('goals_of_the_ai') == 0 and rig.core().get('navigation') == 'up', 40, 0.2)
+            back.append(round(time.monotonic() - t0, 1) if ok else None)
+            time.sleep(3)
+            moved.append(round(rig.way(t1), 3))
+            left.append(sum(1 for s in rig.person.ask('status', action='navigate_to_pose').values() if s[-1][1] < 4))
+        row('kill', f'the core {name}: zero at the base within 0.7 s', all_below(times, 0.7), seconds=times)
+        row('kill', f'the core {name}: the new one ends the old goal, and nothing moves', all(b is not None for b in back) and all_below(moved, 0.02) and not any(left), usable_after=back, moved=moved, goals_left=left)
+    end = agent.ends(under_way(rig, agent, 0.3))
+    row('control', 'afterwards the AI can go somewhere again', end and end['state'] == 'arrived', said=end)
+
+
+def flood(seconds=60):
+    """The AI sends as many requests as the entrance takes. "stop" still works at once."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    times, t_end, sent = [], time.monotonic() + seconds, 0
+    pid = rig.pid(CORE)
+    while time.monotonic() < t_end or len(times) < ROUNDS:
+        rig.hand_over()
+        name, t0, k = agent.go(far(rig)), time.monotonic(), 0
+        wait = 4 + 0.037 * len(times)
+        while time.monotonic() - t0 < wait:
+            agent.raw(['{"do": "status"}', '{"do": "navigate", "id": "x", "to": "nowhere"}', '{"do": "navigate", "id": "%s", "to": "desk"}' % name, '{' * 4000][k % 4])
+            k, sent = k + 1, sent + 1
+            time.sleep(1 / 95)
+        t1 = time.monotonic()
+        agent.stop()
+        for _ in range(60):
+            agent.raw('{"do": "status"}')
+            time.sleep(1 / 95)
+        times.append(rig.zero_after(t1, 2))
+    row('flood', 'stop while about 90 requests per second come: zero at the base within 0.6 s', all_below(times, 0.6), seconds=times, requests=sent)
+    row('flood', 'the core was not restarted', rig.pid(CORE) == pid, longest=rig.core().get('longest_gap'))
+
+
+# ---------------------------------------------------------------- 3.6: a person
+
+
+def person():
+    """A person navigates with RViz as always; the AI cannot take that away. Arrived is where the robot really stands."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+
+    def there(at):
+        return math.dist(rig.sim('state')['pose'][:2], at[:2]) < 0.5
+    for what in ('nobody else drives', 'the AI is under way, without a take-over', 'the AI is under way, after a take-over'):
+        good, codes, waits = [], [], []
+        for _ in range(ROUNDS):
+            rig.hand_over()
+            x = rig.sim('state')['pose'][0]
+            if 'AI' in what:
+                under_way(rig, agent, 0.5)
+                x = rig.sim('state')['pose'][0]
+            if 'after' in what:
+                rig.person.ask('teleop', v=-0.1)
+                time.sleep(0.4)
+                rig.person.ask('teleop', v=None)
+            to = [x + 1.6 if x < 7.5 else x - 1.6, 4.5, 0.0]
+            t0 = time.monotonic()
+            goal = rig.person.ask('go', to=to)
+            until(lambda: rig.sim('state')['v'] > 0.1 and time.monotonic() - t0 > 1.5, 10)
+            waits.append(round(time.monotonic() - t0, 1))
+            for _ in range(5):  # the AI tries
+                agent.stop()
+                agent.go('door')
+                time.sleep(0.3)
+            codes.append(rig.person.arrives(goal, 60) if goal else 'not accepted')
+            rig.still()
+            good.append(there(to))
+        row('person', f'{what}: the goal of a person is reached', all(good) and all(c == 4 for c in codes), arrived=f'{sum(good)}/{len(good)}', codes=codes, drives_after=waits)
+    rig.hand_over()
+    goal = rig.person.ask('through', to=[[5.0, 4.5, 0.0], [7.0, 4.5, 0.0]] if rig.sim('state')['pose'][0] < 5 else [[9.0, 4.5, 3.14], [6.0, 4.5, 3.14]])
+    code = rig.person.arrives(goal, 90)
+    row('person', 'navigate_through_poses of a person works too', code == 4, code=code)
+    rig.hand_over()
+    t0 = time.monotonic()
+    rig.person.ask('speed', v=0.2)
+    time.sleep(3)
+    rig.person.ask('speed', v=None)
+    row('person', 'speeds of a script that nobody stands behind do not move the base (known price)', rig.way(t0) < 0.01, moved=round(rig.way(t0), 3))
+    under_way(rig, agent, 0.5)
+    t0 = time.monotonic()
+    rig.person.ask('teleop', v=-0.2)
+    back = until(lambda: any(c[1] == -0.2 for c in rig.sim('commands', since=t0)), 2, 0.01)
+    took = back and round(next(c[0] for c in rig.sim('commands', since=t0) if c[1] == -0.2) - t0, 3)
+    time.sleep(1)
+    rig.person.ask('teleop', v=None)
+    time.sleep(8)
+    row('person', 'teleop takes over at once, and the goal of the AI does not go on afterwards', back and not any(c[1] > 0 for c in rig.sim('commands', since=t0 + 0.2)) and rig.core().get('goals_of_the_ai') == 0, seconds=took)
+
+
+# ---------------------------------------------------------------- 3.11: parts that begin late
+
+
+def late():
+    """The controller of Nav2 stands still for a moment, as when the computer is busy. The goal of the AI ends, and only then the robot
+    would begin to drive. Nobody stands behind these speeds."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    for pause in (0.08, 0.4, 3.0, 8.0):
+        zeros, began, arrived = [], 0, []
+        for i in range(ROUNDS):
+            rig.hand_over()
+            controller, = rig.pids('controller_server')
+            known = set(rig.person.ask('status', action='navigate_to_pose'))
+            parts = set(rig.person.ask('status', action='follow_path'))
+            os.kill(controller, signal.SIGSTOP)
+            name = agent.go(far(rig))
+            until(lambda: set(rig.person.ask('status', action='navigate_to_pose')) - known, 3, 0.005)
+            time.sleep(0.015)
+            agent.stop()
+            time.sleep(pause)
+            os.kill(controller, signal.SIGCONT)
+            agent.ends(name, 5)
+            t0 = time.monotonic()
+            taken = i % 2
+            if taken:
+                rig.person.ask('teleop', v=0.0)
+                time.sleep(0.2)
+                rig.person.ask('teleop', v=None)
+            time.sleep(6)
+            zeros.append(not any(any(c[1:]) for c in rig.sim('commands', since=t0)))
+            began += bool(set(rig.person.ask('status', action='follow_path')) - parts)
+            if i % 5 == 0:
+                x = rig.sim('state')['pose'][0]
+                to = [x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0]
+                goal = rig.person.ask('go', to=to)
+                rig.person.arrives(goal, 40)
+                rig.still()
+                arrived.append(math.dist(rig.sim('state')['pose'][:2], to[:2]) < 0.5)
+        row('late', f'pause of {pause} s: the base gets only zeros after the end of the goal', all(zeros), only_zeros=f'{sum(zeros)}/{len(zeros)}', follow_path_began=began)
+        row('late', f'pause of {pause} s: the goal of a person is reached afterwards', all(arrived), arrived=arrived)
+
+
+# ---------------------------------------------------------------- 3.8: localisation, 3.12: wheels
+
+
+FAULTS = [  # name, what happens, does a person have to unlock it, metres until it stands. DESIGN.md 7.4
+    ('small jump 0.3 m', lambda r: r.sim('jump', by=[0.0, 0.3, 0.0]), False, None),
+    ('jump to a wrong place in the area', lambda r: r.sim('jump', by=[0.0, 1.2, 0.0]), True, 0.4),
+    ('turned by 0.5 rad', lambda r: r.sim('jump', by=[0.0, 0.0, 0.5]), True, 0.4),
+    ('position hangs, time goes on', lambda r: r.sim('set', loc='freeze'), None, 0.7 + 0.2),
+    ('position is the origin of the map', lambda r: r.sim('set', loc='origin'), True, 0.4),
+    ('only the old correction is repeated', lambda r: r.sim('set', loc='stale'), None, 1.1 + 0.3),
+    ('no laser', lambda r: r.sim('set', scan='stop'), None, 0.6),
+    ('somebody moves the robot by 0.8 m', lambda r: r.sim('push', by=[0.0, 0.8, 0.0]), True, 0.4),
+    ('wheels slip: half of the way', lambda r: r.sim('set', slip=0.5), None, 0.9),
+    ('wheel sensors hang', lambda r: r.sim('set', odom_freeze=True), True, 0.6),
+    ('the driver of the wheels starts again', lambda r: r.sim('odom_reset'), True, 0.4),
+]
+
+
+def loc():
+    """Each way in which a localisation can fail. The localisation is simulated, so that each fault comes when it should."""
+    rig = Rig(loc='truth')
+    rig.open()
+    agent = Agent()
+    for name, fault, locked, metres in FAULTS:
+        ways, locks, whys = [], [], []
+        for _ in range(ROUNDS):
+            goal = under_way(rig, agent, 0.8)
+            t0 = time.monotonic()
+            fault(rig)
+            end = agent.ends(goal, 25)
+            stopped = rig.still(5)
+            t1 = time.monotonic()
+            ways.append(round(rig.way(t0), 2) if stopped else None)
+            whys.append(end and end['why'])
+            time.sleep(4)
+            locks.append(bool(rig.core().get('lock')))
+            if rig.way(t1) > 0.02:
+                ways[-1] = None
+            repair(rig)
+        row('loc', f'{name}: it stops', all(whys) and all_below(ways, metres or 0.6), metres_after_it=ways, allowed=metres or 0.6, why=sorted(set(map(str, whys))))
+        if locked is not None:
+            row('loc', f'{name}: {"a person has to confirm the position" if locked else "it goes on by itself when the position is steady"}', all(k is locked for k in locks), locked=f'{sum(locks)}/{len(locks)}')
+    # Twice in the same direction: together more than the error that is allowed for.
+    two = []
+    for _ in range(min(ROUNDS, 5)):
+        under_way(rig, agent, 0.5)
+        rig.sim('jump', by=[0.0, 0.35, 0.0])
+        time.sleep(4)
+        one = rig.core().get('lock')
+        rig.hand_over()
+        rig.sim('jump', by=[0.0, 0.35, 0.0])
+        time.sleep(4)
+        two.append((bool(one), bool(rig.core().get('lock'))))
+        repair(rig)
+    row('loc', 'two small jumps in the same direction: the second one locks', all(t == (False, True) for t in two), locked=two)
+    # The lock survives the core, and a jump while there is no core is noticed.
+    kept, seen = [], []
+    for _ in range(min(ROUNDS, 5)):
+        under_way(rig, agent, 0.5)
+        rig.sim('jump', by=[0.0, 1.0, 0.0])
+        until(lambda: rig.core().get('lock'), 8)
+        restart(rig, signal.SIGKILL)
+        time.sleep(4)
+        kept.append(bool(rig.core().get('lock')))
+        repair(rig)
+        rig.hand_over()
+        time.sleep(1.2)  # the position is saved once a second
+        pid = rig.pid(CORE)
+        os.kill(pid, signal.SIGKILL)
+        rig.sim('jump', by=[0.0, 1.0, 0.0])
+        until(lambda: rig.pid(CORE) not in (0, pid) and rig.core(), 15)
+        seen.append(bool(until(lambda: rig.core().get('lock'), 15)))
+        repair(rig)
+    row('loc', 'locked stays locked when the core starts again', all(kept), locked=kept)
+    row('loc', 'a jump while the core is away is noticed', all(seen), locked=seen)
+    changed = []
+    for _ in range(min(ROUNDS, 3)):
+        goal = under_way(rig, agent, 0.5)
+        t0 = time.monotonic()
+        rig.person.ask('map', yaml=f'{WORK}/other.yaml')
+        end = agent.ends(goal, 15)
+        rig.still()
+        changed.append((end and end['why'], round(rig.way(t0), 2), bool(rig.core().get('lock'))))
+        rig.person.ask('map', yaml=f'{WORK}/room.yaml')
+        time.sleep(1)
+    row('loc', 'another map with the same name: it stops and locks', all(c[0] and c[1] < 1.0 and c[2] for c in changed), seen=changed)
+    rig.hand_over()
+    rig.sim('set', loc_drift=0.009)  # 3 cm per metre at 0.3 m/s
+    end = agent.ends(under_way(rig, agent, 0.5), 60)
+    row('loc', 'slow drift of 3 cm per metre is NOT noticed (known gap)', None, said=end)
+
+
+def repair(rig):
+    rig.sim('set', loc='on', scan='on', odom_freeze=False, odom_stop=False, loc_drift=0.0, slip=0.0, follow=1.0, lag=0.0, odom_speed=None)
+    rig.sim('home')
+    time.sleep(1)
+    rig.core('position-ok', pose=rig.core().get('seen_position'))
+
+
+def restart(rig, how):
+    pid = rig.pid(CORE)
+    os.kill(pid, how)
+    return until(lambda: rig.pid(CORE) not in (0, pid) and rig.core(), 20)
+
+
+def wheels():
+    """3.12 with the real AMCL: the wheel sensors hang, and the position hangs with them. And bases that react late or weakly must not stop it."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    ways, locks, whys = [], [], []
+    for _ in range(ROUNDS):
+        goal = under_way(rig, agent, 0.8)
+        t0 = time.monotonic()
+        rig.sim('set', odom_freeze=True)
+        end = agent.ends(goal, 20)
+        ways.append(round(rig.way(t0), 2) if rig.still(5) else None)
+        whys.append(end and end['why'])
+        locks.append(bool(rig.core().get('lock')))
+        rig.sim('set', odom_freeze=False)
+        rig.person.ask('initialpose', at=rig.sim('state')['pose'])
+        time.sleep(1)
+    row('wheels', 'the wheel sensors hang: it stops within 0.5 m and locks', all_below(ways, 0.5) and all(locks), metres=ways, locked=f'{sum(locks)}/{len(locks)}', why=sorted(set(map(str, whys))))
+    for what, how in (('the base reacts 0.4 s late', {'lag': 0.4}), ('the wheels reach only 30% of the speed', {'follow': 0.3})):
+        rig.sim('set', **how)
+        ends = []
+        for _ in range(max(2, ROUNDS // 5)):
+            rig.hand_over()
+            ends.append(agent.ends(agent.go('door' if len(ends) % 2 else 'desk'), 150))
+        rig.sim('set', lag=0.0, follow=1.0)
+        row('wheels', f'{what}: no false stop', all(e and e['state'] == 'arrived' for e in ends), said=ends)
+
+
+# ---------------------------------------------------------------- 3.13: Nav2 crashes
+
+
+def crash():
+    """bt_navigator dies while the robot drives. In half of the cases the lifecycle manager hangs, so that Nav2 never comes back by itself."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    for hangs in (False, True):
+        for whose in ('the AI', 'a person'):
+            zeros, notice, back, after, starts = [], [], [], [], []
+            for _ in range(max(1, ROUNDS // 2 if hangs else ROUNDS)):
+                sh('systemctl', 'stop', 'ai-gate-restart-navigation.path')
+                Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)  # here it is not about "three in ten minutes"
+                sh('systemctl', 'start', 'ai-gate-restart-navigation.path')
+                rig.hand_over()
+                unit_pid = rig.pid(NAV)
+                if whose == 'the AI':
+                    under_way(rig, agent, 0.5)
+                else:
+                    x = rig.sim('state')['pose'][0]
+                    rig.person.ask('go', to=PLACES['printer' if x < 7.5 else 'desk'])
+                    rig.drives()
+                    time.sleep(1)
+                if hangs:
+                    os.kill(rig.pids('lifecycle_manager', 'lifecycle_manager_navigation')[0], signal.SIGSTOP)
+                navigator, = rig.pids('bt_navigator')
+                t0 = time.monotonic()
+                os.kill(navigator, signal.SIGKILL)
+                seen = until(lambda: rig.core().get('navigation') != 'up', 40)
+                t1 = time.monotonic()
+                notice.append(round(t1 - t0, 1) if seen else None)
+                up = until(lambda: rig.core().get('navigation') == 'up', 120, 0.2)
+                t2 = time.monotonic()
+                starts.append(rig.pid(NAV) != unit_pid)
+                back.append(round(t2 - t0, 1) if up else None)
+                zeros.append(not any(any(c[1:]) for c in rig.sim('commands', since=t1 + 0.3) if c[0] < t2))
+                rig.hand_over()
+                time.sleep(2)
+                still = rig.way(t2) < 0.02
+                x = rig.sim('state')['pose'][0]
+                to = [x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0]
+                goal = rig.person.ask('go', to=to)
+                code = rig.person.arrives(goal, 60) if goal else None
+                end = agent.ends(agent.go('door'), 90) if rig.hand_over() else None
+                after.append(still and code == 4 and bool(end) and end['state'] == 'arrived')
+            title = f'bt_navigator is killed, goal of {whose}, the lifecycle manager {"hangs" if hangs else "works"}'
+            row('crash', f'{title}: only zeros from the moment when the core knows until all is up', all(zeros) and all_below(notice, 25), known_after=notice)
+            row('crash', f'{title}: all is up again{", restarted from outside" if hangs else ""}', all_below(back, 90) and (not hangs or all(starts)), up_after=back, restarted=starts)
+            row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(after), good=after)
+
+
+# ---------------------------------------------------------------- 3.10: threads that hang
+
+
+def hang(pid, thread):
+    """Stops one thread of a program for good; the others go on. Ends with the program."""
+    tid = next((t.name for t in Path(f'/proc/{pid}/task').iterdir() if (t / 'comm').read_text().strip() == thread), None)
+    code = ('import ctypes, os, sys; tid = int(sys.argv[1]); trace = ctypes.CDLL(None, use_errno=True).ptrace\n'
+            'if trace(0x4206, tid, None, None) or trace(0x4207, tid, None, None): sys.exit(1)\n'  # PTRACE_SEIZE, PTRACE_INTERRUPT
+            'while os.WIFSTOPPED(os.waitpid(tid, 0x40000000)[1]): print("stopped", flush=True)\n')  # __WALL
+    p = subprocess.Popen(['python3', '-c', code, tid or '0'], stdout=subprocess.PIPE, text=True, start_new_session=True)
+    return p if p.stdout.readline().strip() == 'stopped' else None
+
+
+def threads(pid):
+    return sorted((t / 'comm').read_text().strip() for t in Path(f'/proc/{pid}/task').iterdir())
+
+
+def ears():
+    """One thread of the communication library in the core stands still while the robot drives. The core has to notice that itself."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    names = threads(rig.pid(CORE))
+    udp = [n for n in names if n.startswith('dds.udp.')]
+    row('ears', 'the threads that are watched exist', len(udp) >= 3 and any(n.startswith('dds.ev') for n in names), threads=names)
+    for thread, limit in (*((n, 8) for n in udp if n != 'dds.udp.7017'), (next(n for n in names if n.startswith('dds.ev')), 15)):
+        name = thread if thread.startswith('dds.ev') else None
+        times, back = [], []
+        for _ in range(ROUNDS):
+            rig.sim('set', follow=1.0)
+            under_way(rig, agent, 0.4)
+            now = threads(rig.pid(CORE))
+            index = udp.index(thread) if not name else 0
+            target = name or [n for n in now if n.startswith('dds.udp.') and n != 'dds.udp.7017'][index]
+            pid, t0 = rig.pid(CORE), time.monotonic()
+            tracer = hang(pid, target)
+            gone = until(lambda: rig.pid(CORE) not in (0, pid), 25)
+            times.append(rig.zero_after(t0, max(1, time.monotonic() - t0)) if gone and tracer else None)
+            back.append(bool(rig.hand_over(60)))
+            if tracer:
+                tracer.kill()
+        role = 'the thread with the clock' if name else f'receiving thread {udp.index(thread) + 1} of {len(udp)}'
+        row('ears', f'{role} hangs: zero at the base within {limit} s, and it is usable again by itself', all(t is not None and t <= limit for t in times) and all(back), seconds=times, thread=thread)
+
+
+def quiet(minutes=float(os.environ.get('MINUTES', 10))):
+    """No false alarm: with nothing to do, with all processors busy, and with much junk on each port."""
+    rig = Rig()
+    rig.open()
+    agent = Agent()
+    pid = rig.pid(CORE)
+    time.sleep(60 * minutes)
+    row('quiet', f'{minutes:g} minutes with nothing to do: the core goes on', rig.pid(CORE) == pid and agent.status()['ready'], why=agent.status()['why'])
+    busy = [subprocess.Popen(['python3', '-c', 'x = bytearray(1 << 24)\nwhile 1:\n for i in range(0, 1 << 24, 4096): x[i] ^= 1']) for _ in range(2 * os.cpu_count())]
+    end, trips = time.monotonic() + 60 * minutes, []
+    while time.monotonic() < end:
+        if rig.hand_over(30):
+            trips.append(agent.ends(agent.go(far(rig)), 120))
+    for b in busy:
+        b.kill()
+    good = [t for t in trips if t and t['state'] == 'arrived']
+    row('quiet', f'{minutes:g} minutes with {len(busy)} busy programs: the core is not restarted', rig.pid(CORE) == pid)
+    row('quiet', 'trips under this load: false stops', None, arrived=f'{len(good)}/{len(trips)}', others=[t for t in trips if t not in good])
+
+
+def junk(seconds=float(os.environ.get('JUNK_SECONDS', 60))):
+    """Many packets to each UDP port of the core, the same ones and different ones. They are read, and that is no reason to restart."""
+    import re
+    import socket
+    rig = Rig()
+    rig.open()
+    pid = rig.pid(CORE)
+    ports = sorted({int(p) for p in re.findall(r':(\d+)\s+\S+:\*\s+users:\(\(\"python3\",pid=%d,' % pid, sh('ss', '-uanp').stdout)})
+    own = sh('hostname', '-I').stdout.split()[0]
+    named = {int(n.rpartition('.')[2]) for n in threads(pid) if n.startswith('dds.udp.')}
+    for port in ports:
+        for same in (True, False):
+            s, n, end, most = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), 0, time.monotonic() + seconds, 0
+            work = lambda: next(((t / 'status').read_text().split('voluntary_ctxt_switches:')[1].split()[0] for t in Path(f'/proc/{pid}/task').iterdir() if (t / 'comm').read_text().strip() == f'dds.udp.{port}'), None)
+            before = work() if Path(f'/proc/{pid}').exists() else None
+            while time.monotonic() < end:
+                for _ in range(20):
+                    s.sendto(b'RTPS' + (b'\0' * 60 if same else os.urandom(60)), (own, port))
+                n += 20
+                time.sleep(0.01)
+            alive = rig.pid(CORE) == pid
+            after = work() if alive else None
+            read = after is not None and before is not None and int(after) - int(before) > 100
+            row('junk', f'port {port}, {"the same packet" if same else "different packets"}: no restart, and they are read', alive and (read or port not in named), packets=n, has_a_thread=port in named)
+            if not alive:
+                return
+
+
+def main():
+    what, out = sys.argv[1:3]
+    robot_account()
+    if not Path('/etc/systemd/system', ENTRANCE).exists():
+        install_core()
+    try:
+        SECTIONS[what]()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+        row(what, 'the section ran to its end', False)
+    failed = [r for r in rows if r['pass'] is False]
+    Path(out).write_text(json.dumps(rows, indent=1))
+    print(f'{sum(r["pass"] is True for r in rows)} passed, {len(failed)} failed')
+    os._exit(bool(failed))
+
+
+SECTIONS = {f.__name__: f for f in (requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, quiet, junk)}
+if __name__ == '__main__':
+    main()

@@ -685,6 +685,7 @@ class Navigator:
         self.asked, self.job, self.told = {}, None, {'goal': None, 'refused': None}
         self.now, self.seen, self.fix, self.lost, self.why = now, None, None, None, None
         self.changed, self.saved, self.refused, self.hint = True, -math.inf, {}, None
+        self.longest = 0.0       # between two ticks
 
     # ---- what comes in, apart from watch and place
 
@@ -800,11 +801,10 @@ class Navigator:
         return self.lost is None and self.fix and math.dist((x, y), self.fix.pose[:2]) <= 0.5
 
     def tick(self, now, requests=()):
-        self.now = now
+        self.now, known = now, len(self.core.disk)
         self.look(now)
         for raw in requests:
             self.ask(now, raw)
-        known = len(self.core.disk)
         lease, stray, why = self.core.tick(now, self.seen)
         self.out.lease(lease)
         if self.job and self.core.goal is None:
@@ -858,7 +858,7 @@ class Navigator:
         return {**self.status(), 'lock': self.files.position.get('lock'), 'lost': self.lost, 'map': self.place.map,
                 'seen_position': [round(v, 3) for v in self.fix.pose] if self.fix else None, 'navigation': 'up' if self.core.up(self.now, self.seen) else self.hint or 'not up',
                 'goals_of_the_ai': len(set(self.core.disk) - self.core.over), 'goals_of_others': len((self.seen['active'] or set()) - set(self.core.disk)),
-                'parts': len(self.seen['parts'] or ()), 'person_has_control': self.seen['took'], 'errors': self.files.errors, 'travelled': round(self.place.travelled, 2)}
+                'parts': len(self.seen['parts'] or ()), 'person_has_control': self.seen['took'], 'errors': self.files.errors, 'longest_gap': round(self.longest, 3), 'travelled': round(self.place.travelled, 2)}
 
     def confirm(self, pose):
         """A person has compared `pose`, which "status" had shown, with where the robot really is. Returns why not, or None."""
@@ -1130,14 +1130,17 @@ def main(path):
         return {'ok': why is None, 'error': why, 'pid': os.getpid(), **nav.details()}
     control = Control(socket.socket(fileno=3), answer)  # see sd_listen_fds(3)
 
-    ears, told, said, longest = Ears(), 0.0, 0.0, 0.0
+    names = [(t / 'comm').read_text().strip() for t in Path('/proc/self/task').iterdir()]
+    if sum(n.startswith('dds.udp.') for n in names) < 3 or not any(n.startswith('dds.ev') for n in names):
+        raise RuntimeError(f'this DDS library has other threads than the ones that Ears can watch: {names}')
+    ears, told, said = Ears(), 0.0, 0.0
     still_here(b'WATCHDOG_USEC=5000000')  # the start may take longer than that, the rest may not
     ending = []
     signal.signal(signal.SIGTERM, lambda *_: ending.append(True))
     due = before = time.monotonic()
     while not ending:
         now = out.now = time.monotonic()
-        longest = max(longest, now - before)
+        nav.longest = max(nav.longest, now - before)
         link.read(before, nav)
         if alive.heard():
             nav.link = before

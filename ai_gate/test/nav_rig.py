@@ -146,16 +146,16 @@ def settings(**change):
 
 
 class Rig:
-    def __init__(self, loc='amcl', start=PLACES['desk'], gate=True, sim=None, domain='0'):
+    def __init__(self, loc='amcl', start=PLACES['desk'], gate=True, sim=None, boxes=BOXES):
         """`loc`: "amcl", or "truth": the simulation says where it is. gate=False: the base listens to Nav2 directly, there is no core."""
-        self.loc, self.start, self.gate, self.domain = loc, start, gate, domain
+        self.loc, self.gate = loc, gate
         self.sock, self.change, self.map = f'/run/robot-sim/{os.getpid()}.sock', {}, None
         for name in (ENTRANCE, CORE, NAV, LOC, SIM):
             sh('systemctl', 'stop', name)
         WORK.mkdir(exist_ok=True)
         WORK.chmod(0o755)
-        world(WORK)
-        world(WORK, 'other', [*BOXES[1:], (7.0, 4.0, 0.3, 0.3)])
+        world(WORK, boxes=boxes)
+        world(WORK, 'other', [*boxes[1:], (7.0, 4.0, 0.3, 0.3)])
         (WORK / 'localisation.py').write_text(LOCALISATION)
         share = sh(RUN, 'open', 'ros2', 'pkg', 'prefix', 'nav2_bringup', check=True).stdout.strip() + '/share/nav2_bringup'
         params = Path(f'{share}/params/nav2_params.yaml').read_text().replace('use_external_detection_pose: true', 'use_external_detection_pose: false')
@@ -163,7 +163,7 @@ class Rig:
         remap = '--ros-args -r /cmd_vel:=/base/cmd_vel' if gate else ''
         unit(SIM, f'{RUN} robot python3 {HERE}/nav_sim.py {self.sock} {start[0]} {start[1]} {start[2]} {"truth" if loc == "truth" else ""} {remap}', more='RuntimeDirectory=robot-sim\n')
         unit(LOC, f'{RUN} robot python3 {WORK}/localisation.py {WORK}/room.yaml {WORK}/params.yaml map_server {"amcl" if loc == "amcl" else ""}')
-        unit(NAV, f'{RUN} robot ros2 launch nav2_bringup navigation_launch.py params_file:={WORK}/params.yaml use_composition:=False use_sim_time:=False')
+        unit(NAV, f'{RUN} robot ros2 launch nav2_bringup navigation_launch.py params_file:={WORK}/params.yaml use_composition:=False use_respawn:=True')
         sh('systemctl', 'daemon-reload', check=True)
         sh('systemctl', 'start', SIM, LOC, NAV, check=True)
         if gate:
@@ -237,12 +237,13 @@ class Rig:
     def restarts(self, name):
         return int(sh('systemctl', 'show', '-P', 'NRestarts', name).stdout or 0)
 
-    def pids(self, program):
-        """The processes of Nav2 with this name."""
+    def pids(self, program, word=''):
+        """The processes of Nav2 with this name, and this word in the command line."""
         found = []
         for p in Path('/proc').iterdir():
             try:
-                if p.name.isdigit() and os.path.basename((p / 'cmdline').read_bytes().split(b'\0')[0].decode()) == program:
+                line = (p / 'cmdline').read_bytes().decode()
+                if p.name.isdigit() and os.path.basename(line.split('\0')[0]) == program and word in line:
                     found.append(int(p.name))
             except OSError:
                 pass

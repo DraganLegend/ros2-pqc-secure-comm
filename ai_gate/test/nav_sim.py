@@ -6,7 +6,7 @@ counts is where this robot really was, not what odometry or localisation say.
 It listens to /cmd_vel; behind the gate it is started with a remap. Requests on the socket are one JSON object each:
   {"do": "state"}      {"do": "track", "since": T}: [[time, x, y, yaw, speed] ...]      {"do": "commands", "since": T}: [[time, vx, wz] ...]
   {"do": "set", NAME: VALUE ...}: see DEFAULT      {"do": "push", "by": [dx, dy, dyaw]}: moves the robot, and nothing notices
-  {"do": "jump", "by": [dx, dy, dyaw]}: the localisation jumps ("truth" only)      {"do": "odom_reset"}: as after a restart of the driver
+  {"do": "jump", "by": [dx, dy, dyaw]}: the localisation jumps ("truth" only)      {"do": "home"}: it is right again      {"do": "odom_reset"}: as after a restart of the driver
 Times are CLOCK_MONOTONIC.
 """
 import json, math, os, socket, sys, threading, time
@@ -187,6 +187,8 @@ class Sim:
                 self.truth = [a + b for a, b in zip(self.truth, m['by'])]
             elif what == 'jump':
                 self.fake = [a + b for a, b in zip(self.fake, m['by'])]
+            elif what == 'home':
+                self.fake, self.held, self.corrected_at = [0.0] * 3, None, None
             elif what == 'odom_reset':
                 self.odom = [0.0] * 3
             elif what == 'track':
