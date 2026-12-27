@@ -428,7 +428,7 @@ FAULTS = [  # name, what happens, does a person have to unlock it, metres until 
     ('position is the origin of the map', lambda r: r.sim('set', loc='origin'), True, 0.4),
     ('only the old correction is repeated', lambda r: r.sim('set', loc='stale'), None, 1.1 + 0.3),
     ('no laser', lambda r: r.sim('set', scan='stop'), None, 0.6),
-    ('somebody moves the robot by 0.8 m', lambda r: r.sim('push', by=[0.0, 0.8, 0.0]), True, 0.4),
+    ('somebody moves the robot by 0.8 m', lambda r: r.sim('push', by=[0.0, math.copysign(0.8, 4.5 - r.sim('state')['pose'][1]), 0.0]), True, 0.4),
     ('wheels slip: half of the way', lambda r: r.sim('set', slip=0.5), None, 0.9),
     ('wheel sensors hang', lambda r: r.sim('set', odom_freeze=True), True, 0.6),
     ('the driver of the wheels starts again', lambda r: r.sim('odom_reset'), True, 0.4),
