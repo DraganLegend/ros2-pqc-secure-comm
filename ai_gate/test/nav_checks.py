@@ -736,9 +736,12 @@ def worked_on(rig, since):
 
 def held_back(rig, since, tapped=None):
     """Did the gate hold back speeds for a goal of a person? Only while Nav2 itself worked on one: what Nav2 still sends after the end of a goal belongs to
-    nobody, and there the gate must send zeros. Nothing of it reached the base although Nav2 wanted to drive, or nothing for 6 s, or in a tap = (from, to, speeds)."""
+    nobody, and there the gate must send zeros. Speeds without any goal in that log are not explained, so they count too. Nothing of it reached the base although Nav2 wanted to drive, or nothing for 6 s, or in a tap = (from, to, speeds)."""
     asked, base, now = rig.person.ask('asked', since=since), rig.sim('commands', since=since), time.monotonic()
-    for a, b in worked_on(rig, since):
+    spans = worked_on(rig, since)
+    if not spans and not any(any(c[1:]) for c in base) and (sum(m for _, m in asked) > 5 or tapped and tapped[2]['/cmd_vel'][1] > 5):
+        return 'perhaps: Nav2 has no goal in its log, but it wants to drive'
+    for a, b in spans:
         b = min(b, now)
         want, got = [t for t, moves in asked if moves and a <= t <= b], [c[0] for c in base if any(c[1:]) and a <= c[0] <= b + 0.5]
         if len(want) > 5 and not got:
