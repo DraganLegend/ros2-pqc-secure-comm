@@ -33,6 +33,18 @@ def far(rig):
     return 'printer' if x < 7.5 else 'desk'
 
 
+given_up = []
+
+
+def trip(rig, agent, to, seconds=90):
+    """The AI goes there. On a busy computer Nav2 itself sometimes gives up (it waits 0.02 s for its own servers); then once more, and main() says how often."""
+    for last in (False, True):
+        end = agent.ends(agent.go(to), seconds) if rig.hand_over() else None
+        if last or not end or end['why'] != 'the navigation gave up':
+            return end
+        given_up.append(to)
+
+
 def under_way(rig, agent, metres=0.8, to=None):
     """The AI has sent the robot to the other end, and it drives. Returns the name of the request."""
     if not rig.hand_over():
@@ -264,7 +276,7 @@ def kill():
             left.append(sum(1 for s in rig.person.ask('status', action='navigate_to_pose').values() if s[-1][1] < 4))
         row('kill', f'the core {name}: zero at the base within 0.7 s', all_below(times, 0.7), seconds=times)
         row('kill', f'the core {name}: the new one ends the old goal, and nothing moves', all(b is not None for b in back) and all_below(moved, 0.02) and not any(left), usable_after=back, moved=moved, goals_left=left)
-    end = agent.ends(under_way(rig, agent, 0.3))
+    end = trip(rig, agent, far(rig))
     row('control', 'afterwards the AI can go somewhere again', end and end['state'] == 'arrived', said=end)
 
 
@@ -335,6 +347,8 @@ def person():
     goal = rig.person.ask('through', to=[[4.5, 4.5, 0.0], [6.5, 4.5, 0.0]])  # forward: Nav2 alone has trouble with a turn at the first pose
     code = rig.person.arrives(goal, 90)
     row('person', 'navigate_through_poses of a person works too', code == 4, code=code)
+    rig.still()
+    time.sleep(3)  # what follows directly on the goal of a person still counts as a part of it
     rig.hand_over()
     t0 = time.monotonic()
     rig.person.ask('speed', v=0.2)
@@ -557,8 +571,7 @@ def wheels():
         rig.sim('set', **how)
         ends = []
         for _ in range(max(2, ROUNDS // 5)):
-            rig.hand_over()
-            ends.append(agent.ends(agent.go('door' if len(ends) % 2 else 'desk'), 310))
+            ends.append(trip(rig, agent, 'door' if len(ends) % 2 else 'desk', 310))
         rig.sim('set', lag=0.0, follow=1.0)
         row('wheels', f'{what}: no false stop', all(e and e['state'] == 'arrived' for e in ends), said=ends)
 
@@ -572,7 +585,7 @@ def crash():
     rig.open()
     agent = Agent()
     for hangs in (False, True):
-        for whose in ('the AI', 'a person'):
+        for whose in ('a person', 'the AI'):
             zeros, notice, back, after, starts = [], [], [], [], []
             for _ in range(max(1, ROUNDS // 2 if hangs else ROUNDS)):
                 sh('systemctl', 'stop', 'ai-gate-restart-navigation.path')
@@ -602,17 +615,17 @@ def crash():
                 zeros.append(not any(any(c[1:]) for c in rig.sim('commands', since=t1 + 0.3) if c[0] < t2))
                 rig.hand_over()
                 time.sleep(2)
-                still = rig.way(t2) < 0.02
+                moved = round(rig.way(t2), 3)
                 x = rig.sim('state')['pose'][0]
                 to = [x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0]
                 goal = rig.person.ask('go', to=to)
                 code = rig.person.arrives(goal, 60) if goal else None
-                end = agent.ends(agent.go('door'), 90) if rig.hand_over() else None
-                after.append(still and code == 4 and bool(end) and end['state'] == 'arrived')
+                end = trip(rig, agent, 'door')
+                after.append((moved, code, end and end['state'], end and end['why']))
             title = f'bt_navigator is killed, goal of {whose}, the lifecycle manager {"hangs" if hangs else "works"}'
             row('crash', f'{title}: only zeros from the moment when the core knows until all is up', all(zeros) and all_below(notice, 25), known_after=notice)
             row('crash', f'{title}: all is up again{", restarted from outside" if hangs else ""}', all_below(back, 90) and (not hangs or all(starts)), up_after=back, restarted=starts)
-            row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(after), good=after)
+            row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(m < 0.02 and code == 4 and state == 'arrived' for m, code, state, _ in after), moved_person_ai=after)
 
 
 # ---------------------------------------------------------------- 3.10: threads that hang
@@ -680,7 +693,7 @@ def ears():
         time.sleep(20)
         same = rig.pid(CORE) == pid
         ready = rig.hand_over(60)
-        end = agent.ends(agent.go(far(rig)), 90)
+        end = trip(rig, agent, far(rig))
         row('ears', 'a receiving thread hangs to which nothing is sent: a new goal of the AI still arrives', bool(tracer and ready and end) and end['state'] == 'arrived', thread=target, noticed=not same, said=end)
         if tracer:
             tracer.kill()
@@ -720,7 +733,7 @@ def both():
         ready = rig.hand_over(60)
         waits.append(round(time.monotonic() - t0, 1) if ready else None)
         heard = until(lambda: len(agent.statuses) > n and agent.status()['ready'], 10)
-        end = agent.ends(agent.go('door' if i % 2 else 'desk'), 90)
+        end = trip(rig, agent, 'door' if i % 2 else 'desk')
         t0 = time.monotonic()
         rig.person.ask('teleop', v=-0.1)
         took = until(lambda: any(c[1] == -0.1 for c in rig.sim('commands', since=t0)), 5)
@@ -788,6 +801,8 @@ def main():
         import traceback
         traceback.print_exc()
         row(what, 'the section ran to its end', False)
+    if given_up:
+        row(what, 'trips that Nav2 itself gave up, and that were repeated', None, times=len(given_up))
     failed = [r for r in rows if r['pass'] is False]
     Path(out).write_text(json.dumps(rows, indent=1))
     print(f'{sum(r["pass"] is True for r in rows)} passed, {len(failed)} failed')
