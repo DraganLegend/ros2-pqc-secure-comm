@@ -7,6 +7,21 @@ on:
     paths: ['ai_gate/**', '.github/workflows/ai_gate.yml']
 
 jobs:
+  rules:
+    # The rules of the limiter need no ROS.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get install -y -q python3-pytest
+      - run: python3 -B -m pytest -q -p no:cacheprovider ai_gate/test/test_limiter.py
+      - name: The tests of the design, on the product
+        run: python3 -B ai_gate/test/motion/on_product.py pytest
+      - name: Recordings of the real Nav2
+        run: python3 -B ai_gate/test/motion/on_product.py replay && python3 -B ai_gate/test/motion/on_product.py replay --limiter
+      - name: Do the tests notice missing protections?
+        run: python3 -B ai_gate/test/mutate_limiter.py
+
   bypass:
     # A fresh machine each time: ROS 2 from its apt repository, then the one-command installation as a user would do it.
     runs-on: ubuntu-24.04
@@ -14,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        section: [websocket, mcp, dds, stops, checks, changes]
+        section: [websocket, mcp, dds, stops, checks, changes, faults, person, setup, core, load]
         round: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
@@ -44,7 +59,7 @@ jobs:
           dpkg -l | grep -E 'ros-jazzy-(fastrtps|rosbridge-server|rmw-fastrtps-cpp|sros2) ' | awk '{print $2, $3}'
 
       - name: Security checks (${{ matrix.section }})
-        run: sudo CLIENT_PYTHON=/opt/client/bin/python python3 /opt/ai_gate_test/bypass.py ${{ matrix.section }} /tmp/result.json
+        run: sudo CLIENT_PYTHON=/opt/client/bin/python python3 /opt/ai_gate_test/${{ contains(fromJSON('["faults", "person", "setup", "core", "load"]'), matrix.section) && 'limiter_checks.py' || 'bypass.py' }} ${{ matrix.section }} /tmp/result.json
 
       - name: Logs
         if: failure()

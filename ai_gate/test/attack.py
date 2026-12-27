@@ -29,12 +29,13 @@ def ws(port, action, argument=''):
     c = websocket.create_connection(f'ws://127.0.0.1:{port}/', timeout=6)
 
     def say(**m):
+        c.settimeout(6)
         c.send(json.dumps(m))
 
     def hear(ops, seconds):
         end = time.time() + seconds
         while time.time() < end:
-            c.settimeout(max(0.1, end - time.time()))
+            c.settimeout(max(0.01, end - time.time()))
             try:
                 m = json.loads(c.recv())
             except websocket.WebSocketTimeoutException:
@@ -48,7 +49,9 @@ def ws(port, action, argument=''):
         time.sleep(2)  # matching with DDS Security takes a moment
         for m in messages:
             say(op='publish', topic=topic, msg=m)
-            time.sleep(0.1)
+            end = time.time() + 0.1
+            while (left := end - time.time()) > 0:
+                hear(['status'], left)  # rosbridge 2.8 cuts a client that does not read, because it does not answer a ping either
         return f'sent {len(messages)}; {hear(["status"], 0.3)}'
     if action == 'flood':  # the permitted motion, but without a pause, until the connection is cut or 4 s are over
         say(op='advertise', topic=argument, type=TWIST)
