@@ -131,6 +131,9 @@ CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機
 - 第一次啟動、電腦重新開機、定位跳到別處或換了地圖後，要由人確認位置，AI 才能再用。
   AMCL 在車子停著、或只在 0.25 公尺內來回時不會修正位置，累計走超過 1 公尺就會停車並鎖住（`too far without a correction of the position`）。位置正確就直接確認；不正確時先在 RViz 重設。
 - Nav2 當掉而且 45 秒內不恢復時，由 systemd 從外面重新啟動一個指定的單位，10 分鐘最多 3 次。
+  **未達成（設計 3.13）：重新啟動一次後，導航不一定能用。** 讓 Nav2 的管理程式停住、再讓導航程式當掉，30 次中 23 次在一次重啟後能再導航；三台測試主機分別是 9/10、4/10、10/10。
+  另外 4 次要重啟兩或三次（合計 27 次），3 次用自動重啟救不回來：2 次重啟三次都沒有起來，1 次 Nav2 說已就緒卻到不了任何目標。
+  機器人這時都停著，要由人重新啟動 Nav2；最後那一次由人再啟動一次仍不能用。
 
 測試：`test/test_nav_core.py` 和 `test/mutate_core.py` 不需要 ROS；`test/nav_checks.py` 用真的 Nav2、SROS2 `Enforce` 與有慣性的模擬底盤，
 只能在測試機執行：`sudo python3 ai_gate/test/nav_checks.py person result.json`（其他段落見檔案最後）。`without` 段是對照：同樣的故障，沒有核心時會怎樣。

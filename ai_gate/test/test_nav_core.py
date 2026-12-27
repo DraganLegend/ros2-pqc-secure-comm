@@ -858,7 +858,19 @@ def test_restart_of_the_navigation(tmp_path):
     w = World(tmp_path / 'b', lambda c: c.update(restart=False))
     w.up = False
     w.run(52)
-    assert w.restarts == 0 and 'restart it' in w.nav.details()['navigation']
+    assert w.restarts == 0 and 'a person has to restart it' in w.nav.details()['navigation']
+
+
+def test_it_says_when_a_person_has_to_restart_the_navigation(tmp_path):
+    w = World(tmp_path)
+    w.up = False
+    said = []
+    for _ in range(16):
+        w.run(46)
+        said.append(w.nav.details()['navigation'])
+    assert said[:3] == ['restarted from outside'] * 3 or said[1:4] == ['restarted from outside'] * 3, said
+    fourth = said.index('the navigation does not come back; a person has to restart it')
+    assert fourth <= 4 and said[-1] == 'restarted from outside', 'ten minutes later the other side does it again: ' + str(said)
 
 
 # ---- files

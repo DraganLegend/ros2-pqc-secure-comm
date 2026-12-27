@@ -233,6 +233,8 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('cancel: again', 'if now - self.asked.get(goal_id, -math.inf) >= ASK_S:', 'if goal_id not in self.asked:'),
     ('cancel: its own action', 'next((a for a, w in self.watch.items() if goal_id in w.ids()), self.goal)', 'self.goal'),
     ('restart from outside', '                self.out.restart()\n', '                pass\n'),
+    ('restart: a person has to', "'restarted from outside' if allowed else", "'restarted from outside' if self.c['restart'] else"),
+    ('restart: when it asked', 'self.restarts = allowed or self.restarts', 'pass'),
     ('restart only if it is allowed', "            if self.c['restart']:\n", '            if True:\n'),
     ('confirm: the pose that was shown', 'and math.dist(pose[:2], self.fix.pose[:2]) <= 0.2', ''),
     ('confirm: heading', '\n                and abs(math.remainder(pose[2] - self.fix.pose[2], math.tau)) <= 0.2', ''),

@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from limiter import AFTER_S, GAP_S, INPUT_S, LEASE_S, SWITCH_S, Control, Ears, Lease, say, still_here  # noqa: F401 (the tests read them here)
+from restart_navigation import due
 
 CORE_S = 0.10        # period of this process. Seconds, like all of these
 LINK_S = 2.0         # the entrance may be gone this long
@@ -731,6 +732,7 @@ class Navigator:
         self.asked, self.job, self.told = {}, None, {'goal': None, 'refused': None}
         self.now, self.seen, self.fix, self.lost, self.why = now, None, None, None, None
         self.changed, self.saved, self.refused, self.hint = True, -math.inf, {}, None
+        self.restarts = []       # when it has asked for a restart of Nav2 from outside
         self.longest = 0.0       # between two ticks
         self.silent, self.pause = None, 1.0  # since when Nav2 must have said something about a goal; see unheard()
 
@@ -896,7 +898,9 @@ class Navigator:
                     self.asked[goal_id] = now
         self.asked = {i: t for i, t in self.asked.items() if now - t < KEEP_S}
         if self.core.restart(now, self.seen):
-            self.hint = 'restarted from outside' if self.c['restart'] else 'the navigation does not come back; restart it'
+            allowed = due(self.restarts, now) if self.c['restart'] else None  # only for what it says: the other side counts for itself
+            self.restarts = allowed or self.restarts
+            self.hint = 'restarted from outside' if allowed else 'the navigation does not come back; a person has to restart it'
             self.files.log(self.wall(), navigation=self.hint)
             if self.c['restart']:
                 self.out.restart()

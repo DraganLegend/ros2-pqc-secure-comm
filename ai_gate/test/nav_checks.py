@@ -683,7 +683,7 @@ def crash():
     rig = Rig()
     rig.open()
     rig.agent = agent = Agent()
-    broken = []
+    broken, held = [], []
 
     def both_arrive():
         x = rig.sim('state')['pose'][0]
@@ -694,7 +694,7 @@ def crash():
         return code, end and end['state'], end and end['why']
     for hangs in (False, True):
         for whose in ('a person', 'the AI'):
-            zeros, notice, back, after, starts = [], [], [], [], []
+            zeros, notice, back, after, starts, designed = [], [], [], [], [], []
             for _ in range(max(1, ROUNDS // 2 if hangs else ROUNDS)):
                 sh('systemctl', 'stop', 'ai-gate-restart-navigation.path')
                 Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)  # here it is not about "three in ten minutes"
@@ -721,7 +721,7 @@ def crash():
                 def up_again():
                     pids.setdefault(rig.pid(NAV), round(time.monotonic() - t0, 1))
                     return rig.core().get('navigation') == 'up'
-                up = until(up_again, 150, 0.2)
+                up = until(up_again, 200, 0.2)  # three starts, 45 s apart, and the time that the last one takes
                 t2 = time.monotonic()
                 starts.append([t for p, t in pids.items() if p not in (0, unit_pid)])
                 back.append(round(t2 - t0, 1) if up else None)
@@ -730,10 +730,19 @@ def crash():
                 time.sleep(2)
                 moved = round(rig.way(t2), 3)
                 got, pids = both_arrive(), (rig.pid(CORE), rig.pid(LIMITER))
+                if starts[-1]:
+                    designed.append((got[:2] == (4, 'arrived'), len(starts[-1])))
                 for _ in range(4):  # Neither of them arrives. Is it Nav2? Then it helps to start Nav2 alone again, with the same core and limiter
                     if got[0] == 4 or got[1] == 'arrived':
                         break
-                    broken.append({'lifecycle_manager': 'hangs' if hangs else 'works', 'starts_from_outside': len(starts[-1]), 'up': bool(up), 'first': got,
+                    speeds = None
+                    if up:  # If Nav2 sends speeds and the base gets only zeros, then it is the gate, and not Nav2
+                        x = rig.sim('state')['pose'][0]
+                        rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0])
+                        time.sleep(1)
+                        speeds = rig.tap()
+                        held.append(bool(speeds['/cmd_vel'][1] and not speeds['/base/cmd_vel'][1]))
+                    broken.append({'lifecycle_manager': 'hangs' if hangs else 'works', 'starts_from_outside': len(starts[-1]), 'up': bool(up), 'first': got, 'speeds': speeds,
                                    'said': [line[-200:] for line in rig.journal(NAV, lines=400).splitlines() if 'ERROR' in line][-2:]})
                     sh('systemctl', 'restart', NAV)
                     time.sleep(3)
@@ -745,11 +754,17 @@ def crash():
                 after.append((moved, *got))
             title = f'bt_navigator is killed, goal of {whose}, the lifecycle manager {"hangs" if hangs else "works"}'
             row('crash', f'{title}: only zeros from the moment when the core knows until all is up', all(zeros) and all_below(notice, 25), known_after=notice)
-            # The gate starts Nav2 again, every 45 s and three times at most. Whether Nav2 then comes up is not in its hands: that is a NOTE.
+            # The gate starts Nav2 again, every 45 s and three times at most. Whether Nav2 then works is not in its hands, but 3.13 of the design
+            # wants it. So that is counted, and shown as a warning whenever it is not met.
             good = all(len(t) <= 3 and all(b - a > 40 for a, b in zip(t, t[1:])) and (b is not None or len(t) == 3) and (not hangs or t and t[0] <= 60) for t, b in zip(starts, back))
             row('crash', f'{title}: started again from outside{" within 60 s" if hangs else " if it does not come back by itself"}, until it is up, at most 3 times', good, up_after=back, started_after=starts)
-            row('crash', f'{title}: up again within 90 s', None, times=f'{sum(b is not None and b <= 90 for b in back)}/{len(back)}')
+            once, atall = sum(ok and n == 1 for ok, n in designed), sum(ok for ok, _ in designed)
+            row('crash', f'{title}: 3.13 AS DESIGNED, after a start from outside new goals of a person and of the AI arrive', None,
+                after_one_start=f'{once}/{len(designed)}', after_three_at_most=f'{atall}/{len(designed)}')
+            if once < len(designed):
+                print(f'::warning title=3.13 is not met::{title}: after one start of Nav2 from outside new goals arrived in only {once} of {len(designed)} cases, after three at most in {atall}', flush=True)
             row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(m < 0.02 and code == 4 and state == 'arrived' for m, code, state, _ in after), moved_person_ai=after)
+    row('crash', 'when Nav2 was up and no goal arrived, it was not the gate that held back its speeds', not any(held), looked=len(held))
     row('crash', 'Nav2 was not up, or said that it was but reached no goal, neither of a person nor of the AI; a person started it again', None, times=len(broken), which=broken)
 
 
