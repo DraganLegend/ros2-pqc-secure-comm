@@ -352,7 +352,7 @@ class World:
         (change or (lambda c: None))(self.c)
         self.leases, self.sent, self.asked, self.restarts = [], [], [], 0
         self.goals, self.parts, self.gids = {}, {}, {a: {a + '1'} for a in ('/navigate_to_pose', '/follow_path', '/spin', '/dock_robot')}
-        self.up, self.took, self.link, self.limiter, self.goal_ok, self.mute, self.cancels = True, False, True, True, True, False, True
+        self.up, self.took, self.link, self.limiter, self.goal_ok, self.mute, self.cancels, self.disk = True, False, True, True, True, False, True, True
         self.pose, self.v, self.way, self.odom = [2.0, 2.0, 0.0], 0.0, 0.0, 0.0
         self.begin()
         if confirm:
@@ -415,7 +415,10 @@ class World:
         if self.link:
             n.link = before
         n.on_ready(before, self.up)
-        return n.tick(self.now, requests)
+        lease = n.tick(self.now, requests)
+        if self.disk:
+            self.files.work(0)
+        return lease
 
     def run(self, seconds):
         for _ in range(round(seconds * 10)):
@@ -772,12 +775,50 @@ def test_the_id_is_on_the_disk_before_the_goal_is_sent(w, monkeypatch):
 def test_disk_that_cannot_be_written(w, monkeypatch):
     monkeypatch.setattr(nav_core.os, 'replace', lambda *a: (_ for _ in ()).throw(OSError(28, 'No space left on device')))
     go(w).run(1)
-    assert not w.sent and 'files' in w.refused() and w.nav.budget.open is None
+    assert not w.sent and w.state()[0] == 'failed' and 'files' in w.state()[1] and w.nav.budget.open is None
     assert w.nav.core.goal is None and w.nav.core.settled()
+    go(w, 'c')
+    assert 'files' in w.refused()
     monkeypatch.undo()
     w.run(1.5)
     go(w, 'b').run(0.5)
     assert len(w.sent) == 1, 'there is room again'
+
+
+def test_refused_at_the_last_moment_costs_nothing(w, monkeypatch):
+    monkeypatch.setattr(w.nav.core, 'start', lambda *_: 'something')
+    go(w)
+    assert w.refused() == 'something' and w.nav.budget.open is None and w.nav.budget.done[-1][1]['distance'] == 0
+
+
+def test_a_slow_disk_does_not_hold_up_the_leases(w):
+    w.disk = False
+    go(w).run(2)
+    assert not w.sent and w.state() == ('going', None) and all(x.valid for x in w.leases[-20:])
+    w.files.work(0)
+    w.tick()
+    assert len(w.sent) == 1 and w.sent[0][0] in (w.tmp / 'goals.json').read_text()
+    w.goals[w.sent[0][0]] = 5
+    w.run(4)
+    go(w, 'b').run(6)
+    assert len(w.sent) == 1 and w.state() == ('stopped', 'no answer to the goal') and w.nav.core.settled(), 'too slow'
+
+
+def test_only_the_last_of_several_is_written(w):
+    first, last = (w.files.write('x', i, i == 1) for i in (1, 2))
+    assert not w.files.on_disk('x', first)
+    w.files.work(0)
+    assert w.files.on_disk('x', last) and (w.tmp / 'x').read_text() == '2'
+
+
+def test_the_thread_that_writes(w):
+    import threading
+    import time
+    threading.Thread(target=nav_core.write_all, args=(w.files,), daemon=True).start()
+    number, end = w.files.write('x', 3, True), time.monotonic() + 5
+    while not w.files.on_disk('x', number) and time.monotonic() < end:
+        time.sleep(0.001)
+    assert (w.tmp / 'x').read_text() == '3'
 
 
 def test_stop_works_with_a_full_disk(w, monkeypatch):
@@ -867,6 +908,7 @@ def test_the_log_does_not_grow_with_the_requests(w):
 def test_the_log_has_two_files(w):
     (w.tmp / 'log.jsonl').write_text('x' * 5_000_001)
     w.files.log(0.0, a=1)
+    w.files.work(0)
     assert (w.tmp / 'log.1.jsonl').stat().st_size == 5_000_001 and (w.tmp / 'log.jsonl').stat().st_size < 100
 
 

@@ -9,7 +9,7 @@ the time stamps in messages may come from another clock and are ignored.
 First the rules (Locator, Core): they know neither ROS nor files, and their text is the one of the design (review/agent-gate-architecture/motion).
 Then requests, budget and files, then the one that puts them together (Navigator), and last what talks to ROS and to the limiter.
 """
-import hashlib, json, math, os, re, signal, socket, struct, sys, time, uuid
+import hashlib, json, math, os, re, signal, socket, struct, sys, threading, time, traceback, uuid
 from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
@@ -511,10 +511,13 @@ def boot():
 
 class Files:
     """What has to survive a crash of this process. `ids`: the goals that may still be active; if they are lost, a goal of the AI looks like one
-    of a person, so an unreadable file is an error for a person to look at. `position`: if that is lost, a person confirms it again."""
+    of a person, so an unreadable file is an error for a person to look at. `position`: if that is lost, a person confirms it again.
+
+    work() writes, in a thread of its own: a disk can need longer for that than a lease is valid."""
 
     def __init__(self, folder, now, wall, boot_id):
         self.folder, self.errors, self.boot = Path(folder), {}, boot_id
+        self.todo, self.lines, self.number, self.done, self.more = {}, [], 0, {}, threading.Condition()  # done: name -> number of what is on the disk
         try:
             m = json.loads((self.folder / 'goals.json').read_text())
         except FileNotFoundError:
@@ -536,47 +539,73 @@ class Files:
         return {k: v for k, v in self.position.items() if k != 'fix'}
 
     def write(self, name, m, sure):
-        tmp = self.folder / (name + '.new')
-        try:
-            with open(tmp, 'w') as f:
-                json.dump(m, f)
-                if sure:
-                    f.flush()
-                    os.fsync(f.fileno())
-            os.replace(tmp, self.folder / name)
-        except OSError as e:
-            self.errors[name] = str(e)
-            return False
-        self.errors.pop(name, None)
-        return True
+        """Returns the number of this content, see on_disk(). Of several that wait only the last one is written."""
+        text = json.dumps(m)
+        with self.more:
+            self.number += 1
+            self.todo[name] = self.number, text, sure or name in self.todo and self.todo[name][2]
+            self.more.notify()
+            return self.number
+
+    def on_disk(self, name, number):
+        return self.done.get(name, 0) >= number
+
+    def work(self, wait=None):
+        """Writes what there is. main() has a thread that does only this."""
+        with self.more:
+            if not self.todo and not self.lines:
+                self.more.wait(wait)
+            todo, self.todo, lines, self.lines = self.todo, {}, self.lines, []
+        for name, (number, text, sure) in todo.items():
+            tmp = self.folder / (name + '.new')
+            try:
+                with open(tmp, 'w') as f:
+                    f.write(text)
+                    if sure:
+                        f.flush()
+                        os.fsync(f.fileno())
+                os.replace(tmp, self.folder / name)
+            except OSError as e:
+                self.errors = {**self.errors, name: str(e)}
+                continue
+            self.done[name] = number
+            self.errors = {k: v for k, v in self.errors.items() if k != name}
+        if lines:
+            self.append(lines)
 
     @property
     def error(self):
         return 'the core cannot write its files' if self.errors else None
 
     def save_goals(self, now, wall, budget):
-        """Before a goal is sent. An open charge is written as if it were used up: that is what counts if this process ends now."""
+        """The goal is sent when this is on the disk. An open charge is written as if it were used up: that is what counts if this process ends now."""
         done = [*budget.done, *([budget.open] if budget.open else [])]
         return self.write('goals.json', {'ids': self.ids, 'requests': self.requests, 'budget': [(wall - (now - t), c) for t, c in done]}, True)
 
     def save_position(self, odometry):
         """Once a second, and at once when a lock or a loss is new. `odometry`: who published it, see Amcl."""
         if 'fix' in self.position:
-            sure = self.saved != self.marks()
-            if self.write('position.json', {'boot': self.boot, 'odometry': odometry, 'position': self.position}, sure):
-                self.saved = self.marks()
+            sure = self.saved != self.marks() or 'position.json' in self.errors
+            self.write('position.json', {'boot': self.boot, 'odometry': odometry, 'position': self.position}, sure)
+            self.saved = self.marks()
 
     def log(self, wall, **what):
-        """One line per event. Two files, so that it cannot fill the disk."""
+        """One line per event."""
+        with self.more:
+            self.lines = [*self.lines[-1000:], json.dumps({'time': round(wall, 3), **what}) + '\n']
+            self.more.notify()
+
+    def append(self, lines):
+        """Two files, so that it cannot fill the disk."""
         try:
             path = self.folder / 'log.jsonl'
             if path.exists() and path.stat().st_size > 5_000_000:
                 os.replace(path, self.folder / 'log.1.jsonl')
             with open(path, 'a') as f:
-                f.write(json.dumps({'time': round(wall, 3), **what}) + '\n')
-            self.errors.pop('log', None)
+                f.writelines(lines)
+            self.errors = {k: v for k, v in self.errors.items() if k != 'log'}
         except OSError as e:
-            self.errors['log'] = str(e)
+            self.errors = {**self.errors, 'log': str(e)}
 
 
 # ---------------------------------------------------------------- what comes from ROS, without ROS
@@ -758,13 +787,11 @@ class Navigator:
             why = self.core.start(now, goal_id, self.seen)
             if not why:
                 self.files.requests[:] = [*self.files.requests, name][-REMEMBER:]
-                if not self.files.save_goals(now, self.wall(), self.budget):
-                    self.core.goal, why = None, self.files.error
-                    self.core.over.add(goal_id)  # it was never sent
+                saved = self.files.save_goals(now, self.wall(), self.budget)
             if why:
                 self.budget.settle(now, 0.0, 0.0)
                 raise Refuse(why)
-            self.job = {'id': name, 'to': to, 'goal': goal_id, 'at': now, 'travelled': self.seen['travelled'], 'lease': None, 'sent': False}
+            self.job = {'id': name, 'to': to, 'goal': goal_id, 'at': now, 'travelled': self.seen['travelled'], 'lease': None, 'saved': saved, 'sent': False}
             self.tell(goal={'id': name, 'to': to, 'state': 'going', 'why': None})
         except Refuse as e:
             self.refuse(now, raw, str(e))
@@ -820,11 +847,14 @@ class Navigator:
             else:
                 self.end('failed', {4: 'the navigation says that it has arrived, but the robot is somewhere else', 5: 'somebody cancelled it',
                                     6: 'the navigation gave up'}.get(code, 'the navigation did not take it'))
+        if self.job and not self.job['sent'] and self.files.error:
+            self.core.goal = None
+            self.end('failed', self.files.error)
         if self.job and not self.job['sent']:
             # The limiter must have this lease first, otherwise the speeds could still count as a person's. It answers after it has
             # read, but the first answer can be to a moment before.
             self.job['lease'] = self.job['lease'] or lease.made
-            if sum(at > self.job['lease'] for at in self.answers) >= 2:
+            if sum(at > self.job['lease'] for at in self.answers) >= 2 and self.files.on_disk('goals.json', self.job['saved']):
                 self.job['sent'] = self.out.goal(self.job['goal'], self.c['map']['places'][self.job['to']])
         for goal_id in stray:
             if now - self.asked.get(goal_id, -math.inf) >= ASK_S:
@@ -1114,6 +1144,15 @@ class Out:
             say(f'cannot ask for a restart of the navigation: {e}')
 
 
+def write_all(files):
+    try:
+        while True:
+            files.work()
+    except BaseException:  # like the main loop
+        say(traceback.format_exc())
+        os._exit(1)
+
+
 def main(path):
     os.set_blocking(1, False)
     c = json.loads(Path(path).read_text())
@@ -1139,6 +1178,7 @@ def main(path):
         raise RuntimeError(f'this DDS library has other threads than the ones that Ears can watch: {names}')
     ears, told, said = Ears(), 0.0, 0.0
     still_here(b'WATCHDOG_USEC=5000000')  # the start may take longer than that, the rest may not
+    threading.Thread(target=write_all, args=(files,), daemon=True).start()
     ending = []
     signal.signal(signal.SIGTERM, lambda *_: ending.append(True))
     due = before = time.monotonic()
@@ -1169,7 +1209,6 @@ if __name__ == '__main__':
     try:
         main(sys.argv[1])
     except BaseException:  # not one step further in a state that nobody has thought of. The limiter sees the socket close and stops the robot
-        import traceback
         say(traceback.format_exc())
         os._exit(1)  # right here: afterwards Python would take the node apart, and a library that hangs would hold that up
     os._exit(0)

@@ -190,7 +190,7 @@ class Sim:
             elif what == 'home':
                 self.fake, self.held, self.corrected_at = [0.0] * 3, None, None
             elif what == 'odom_reset':
-                self.odom = [0.0] * 3
+                self.odom = [0.0] * 3 if math.hypot(*self.odom[:2]) > 1 else [5.0, 5.0, 1.0]  # anywhere else
             elif what == 'track':
                 return [p for p in self.track if p[0] >= m['since']]
             elif what == 'commands':

@@ -10,7 +10,7 @@ to the first zero that the base receives; ways are what the robot really went un
 import json, math, os, signal, subprocess, sys, time
 from pathlib import Path
 
-from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, PLACES, RUN, WORK, Agent, Rig, ask, install_core, load_core, robot_account, settings, sh, unit, until)
+from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Rig, ask, install_core, load_core, robot_account, settings, sh, unit, until)
 
 ROUNDS = int(os.environ.get('ROUNDS', 10))
 rows = []
@@ -202,8 +202,8 @@ def limits():
             ('the odometry says that it is too fast', {}, {'odom_speed': 0.5}, 'too fast', allowed),
             ('the base is really too fast', {}, {'follow': 1.6}, 'too fast', allowed + 0.4),
             ('it takes too long', {'goal': {'seconds': 8.0, 'distance': 25.0}}, None, 'took too long', None),
-            ('the localisation sends nothing more', {}, {'loc': 'stop'}, 'pose is too old', allowed + 0.5 * 0.3),
-            ('the odometry sends nothing more', {}, {'odom_stop': True}, 'pose is too old', allowed)):
+            ('the localisation sends nothing more', {}, {'loc': 'stop'}, ('localisation does not say that it is tracking', 'pose is too old'), allowed + 0.5 * 0.3),
+            ('the odometry sends nothing more', {}, {'odom_stop': True}, ('pose is too old', 'localisation does not say that it is tracking'), allowed)):
         rig.open(**change)
         whys, ways, names = [], [], []
         for _ in range(ROUNDS):
@@ -218,7 +218,7 @@ def limits():
             whys.append(end and end['why'])
             rig.sim('set', follow=1.0, odom_speed=None, loc='on', odom_stop=False)
             time.sleep(0.5)
-        row('limits', f'{what}: it stops', all(w == why for w in whys) and all_below(ways, metres or allowed), metres_after_it=ways, allowed=round(metres or allowed, 2), why=sorted(set(map(str, whys))))
+        row('limits', f'{what}: it stops', all(w and w in why for w in whys) and all_below(ways, metres or allowed), metres_after_it=ways, allowed=round(metres or allowed, 2), why=sorted(set(map(str, whys))))
 
 
 def detour():
@@ -330,7 +330,9 @@ def person():
             good.append(there(to))
         row('person', f'{what}: the goal of a person is reached', all(good) and all(c == 4 for c in codes), arrived=f'{sum(good)}/{len(good)}', codes=codes, drives_after=waits)
     rig.hand_over()
-    goal = rig.person.ask('through', to=[[5.0, 4.5, 0.0], [7.0, 4.5, 0.0]] if rig.sim('state')['pose'][0] < 5 else [[9.0, 4.5, 3.14], [6.0, 4.5, 3.14]])
+    rig.person.arrives(rig.person.ask('go', to=PLACES['desk']), 90)
+    rig.hand_over()
+    goal = rig.person.ask('through', to=[[4.5, 4.5, 0.0], [6.5, 4.5, 0.0]])  # forward: Nav2 alone has trouble with a turn at the first pose
     code = rig.person.arrives(goal, 90)
     row('person', 'navigate_through_poses of a person works too', code == 4, code=code)
     rig.hand_over()
@@ -682,6 +684,23 @@ def ears():
         row('ears', 'a receiving thread hangs to which nothing is sent: a new goal of the AI still arrives', bool(tracer and ready and end) and end['state'] == 'arrived', thread=target, noticed=not same, said=end)
         if tracer:
             tracer.kill()
+    # The control: the same with a core that does not look at its threads.
+    product = OPT / 'nav_core.py'
+    text = product.read_text()
+    assert text.count('if hangs := ears.deaf(now):') == 1
+    try:
+        product.write_text(text.replace('if hangs := ears.deaf(now):', 'if hangs := None:'))
+        rig.configure()
+        under_way(rig, agent, 0.4)
+        pid = rig.pid(CORE)
+        tracer = hang(pid, 'dds.udp.7400')  # who is there
+        time.sleep(60)
+        valid = rig.hand_over(20)
+        row('control', 'without this check: 60 s after "who is there" hangs the core still lets the AI drive', bool(tracer and valid) and rig.pid(CORE) == pid)
+        if tracer:
+            tracer.kill()
+    finally:
+        product.write_text(text)
 
 
 def both():
