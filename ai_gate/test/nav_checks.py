@@ -33,6 +33,14 @@ def far(rig):
     return 'printer' if x < 7.5 else 'desk'
 
 
+def onward(rig):
+    """The end to which it is on its way, until that is near. Turning round every 0.8 m would keep the robot within the 0.25 m in which AMCL does not
+    correct the position; with a new core each time, which does not see all corrections, the budget without a correction (1.0 m) can then run out."""
+    x = rig.sim('state')['pose'][0]
+    rig.onward = 'printer' if x < 5.5 else 'desk' if x > 9.5 else getattr(rig, 'onward', far(rig))
+    return rig.onward
+
+
 given_up = []
 
 
@@ -280,7 +288,7 @@ def kill():
     for name, how in (('is killed', signal.SIGKILL), ('hangs', signal.SIGSTOP)):
         times, moved, left, back = [], [], [], []
         for i in range(ROUNDS):
-            under_way(rig, agent, 0.6)
+            under_way(rig, agent, 0.6, onward(rig))
             time.sleep(0.013 * i)
             pid, t0 = rig.pid(CORE), time.monotonic()
             os.kill(pid, how)

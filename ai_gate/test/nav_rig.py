@@ -300,7 +300,7 @@ class Rig:
 
     def tap(self):
         p = pwd.getpwnam('robot')
-        r = subprocess.run(['setpriv', f'--reuid={p.pw_uid}', f'--regid={p.pw_gid}', '--init-groups', '--', str(RUN), 'robot', 'env', 'AI_GATE_LOG_DIR=/tmp', 'python3',
+        r = subprocess.run(['setpriv', f'--reuid={p.pw_uid}', f'--regid={p.pw_gid}', '--init-groups', '--', 'env', 'AI_GATE_LOG_DIR=/tmp', str(RUN), 'robot', 'python3',
                             str(HERE / 'nav_tap.py')], capture_output=True, text=True, cwd='/', timeout=60)
         return json.loads(r.stdout.splitlines()[-1])
 

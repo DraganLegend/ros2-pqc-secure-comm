@@ -127,6 +127,7 @@ CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機
   任何一項不對，它就不再授權，限制器送零，並取消 AI 的目標。核心自己當掉或卡住時，限制器也會送零。
 - 真人用 RViz 下的導航照常，AI 取消不了。**直接發 `/cmd_vel` 的腳本在這個模式不會動**，因為分不出它是誰的。
 - 第一次啟動、電腦重新開機、定位跳到別處或換了地圖後，要由人確認位置，AI 才能再用。
+  如果原因是「太久沒有修正位置」（`too far without a correction of the position`），要先在 RViz 重設一次位置，再確認；車子停著時 AMCL 不會自己修正。
 - Nav2 當掉而且 45 秒內不恢復時，由 systemd 從外面重新啟動一個指定的單位，10 分鐘最多 3 次。
 
 測試：`test/test_nav_core.py` 和 `test/mutate_core.py` 不需要 ROS；`test/nav_checks.py` 用真的 Nav2、SROS2 `Enforce` 與有慣性的模擬底盤，
