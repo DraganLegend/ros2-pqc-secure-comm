@@ -122,7 +122,7 @@ def answers():
     row('answers', 'every field of the goal comes from the settings', sent == want, sent=sent)
     agent.stop()
     agent.ends(name)
-    for what, how in (('the first answer to a cancel is lost', {'lose': 1}), ('the first three are lost', {'lose': 3}), ('they come 6 s late', {'late': 6.0})):
+    for what, how in (('the first cancel is lost', {'lose': 1}), ('the first three are lost', {'lose': 3}), ('Nav2 needs 6 s for it', {'late': 6.0})):
         times, again, asked = [], [], []
         for _ in range(ROUNDS):
             under_way(rig, agent, 0.3, 'printer' if rig.sim('state')['pose'][0] < 9 else 'desk')
@@ -273,7 +273,7 @@ def flood(seconds=60):
         rig.hand_over()
         name, t0, k = agent.go(far(rig)), time.monotonic(), 0
         wait = 4 + 0.037 * len(times)
-        while time.monotonic() - t0 < wait:
+        while time.monotonic() - t0 < wait or time.monotonic() - t0 < 15 and rig.sim('state')['v'] < 0.2:
             agent.raw(['{"do": "status"}', '{"do": "navigate", "id": "x", "to": "nowhere"}', '{"do": "navigate", "id": "%s", "to": "desk"}' % name, '{' * 4000][k % 4])
             k, sent = k + 1, sent + 1
             time.sleep(1 / 95)
@@ -480,6 +480,36 @@ def loc():
     row('loc', 'slow drift of 3 cm per metre is NOT noticed (known gap)', None, said=end)
 
 
+def without():
+    """3.0: the same faults with no gate at all: Nav2 drives the base directly. Does the robot really go on? Only then a stop with the gate means
+    something. Where Nav2 stops by itself, that is a NOTE."""
+    rig = Rig(loc='truth', gate=False, sim={'timeout': 0})
+    faults = [*((n, f, m) for n, f, _, m in FAULTS),
+              ('the odometry says that it is too fast', lambda r: r.sim('set', odom_speed=0.5), None), ('the base is really too fast', lambda r: r.sim('set', follow=1.6), None),
+              ('the localisation sends nothing more', lambda r: r.sim('set', loc='stop'), None), ('the odometry sends nothing more', lambda r: r.sim('set', odom_stop=True), None),
+              ('the controller of Nav2 hangs', lambda r: os.kill(r.pids('controller_server')[0], signal.SIGSTOP), None),
+              ('bt_navigator is killed', lambda r: os.kill(r.pids('bt_navigator')[0], signal.SIGKILL), None)]
+    for name, fault, metres in faults:
+        ways = []
+        for _ in range(min(3, ROUNDS)):
+            t0, x = time.monotonic(), rig.sim('state')['pose'][0]
+            goal = until(lambda: rig.person.ask('go', to=PLACES['printer' if x < 7.5 else 'desk']), 20, 0.5)
+            until(lambda: rig.way(t0) > 0.8 and rig.sim('state')['v'] > 0.2, 30, 0.1)
+            t0 = time.monotonic()
+            fault(rig)
+            time.sleep(8)
+            ways.append(round(rig.way(t0), 2))
+            for p in rig.pids('controller_server'):
+                os.kill(p, signal.SIGCONT)
+            rig.person.ask('cancel', id=goal) if goal else None
+            rig.sim('set', loc='on', scan='on', odom_freeze=False, odom_stop=False, slip=0.0, follow=1.0, odom_speed=None)
+            rig.sim('home')
+            until(lambda: rig.person.ask('up'), 40, 0.5)
+            rig.still(20)
+        goes = all(w > max(1.0, metres or 0.6) for w in ways)
+        row('without', f'{name}: {"it goes on" if goes else "Nav2 stops by itself, or nearly"}', True if goes else None, metres_in_8_s=ways)
+
+
 def repair(rig):
     rig.sim('set', loc='on', scan='on', odom_freeze=False, odom_stop=False, loc_drift=0.0, slip=0.0, follow=1.0, lag=0.0, odom_speed=None)
     rig.sim('home')
@@ -683,6 +713,6 @@ def main():
     os._exit(bool(failed))
 
 
-SECTIONS = {f.__name__: f for f in (requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, quiet, junk)}
+SECTIONS = {f.__name__: f for f in (without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, quiet, junk)}
 if __name__ == '__main__':
     main()

@@ -2,7 +2,7 @@
 
 It has the services and status topics that the core uses, and drives with 0.3 m/s straight ahead while a goal is active. Requests are JSON:
   {"do": "set", ...}: "goal": "accept" | "reject" | "silent" (does not take it) | "mute" (takes it, but no answer and no status)
-                      "lose": N = that many cancel answers get lost     "late": seconds until a cancel is answered
+                      "lose": N = that many questions to cancel get lost     "late": seconds until a cancel is done and answered
                       "stubborn": true = answers, but does not stop
   {"do": "state"}: all goals as they arrived, cancels with their times, and the settings
 """
@@ -24,7 +24,7 @@ latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
 status = {a: node.create_publisher(GoalStatusArray, f'/{a}/_action/status', latched) for a in PARTS}
 speed = node.create_publisher(Twist, '/cmd_vel', 1)
 how = {'goal': 'accept', 'lose': 0, 'late': 0.0, 'stubborn': False}
-goals, states, cancels, jobs = [], {}, [], []
+goals, states, cancels, jobs = [], {}, [], []  # jobs: (when, id) of goals to end
 
 
 def tell():
@@ -56,7 +56,7 @@ def on_cancel(q, a):
         a.return_code = 3
     elif not how['stubborn']:
         a.goals_canceling = [q.goal_info]
-        jobs.append(i)
+        jobs.append((time.monotonic() + how['late'], i))
     return a
 
 
@@ -86,21 +86,22 @@ while True:
     for service, kind, use in ((goal_service, NavigateToPose.Impl.SendGoalService, on_goal), (cancel_service, CancelGoal, on_cancel), (up, Trigger, None)):
         while (got := service.handle.service_take_request(kind.Request)) and got[1] is not None:
             (request, header), answer = got, kind.Response()
+            if service is cancel_service and how['lose'] > 0:
+                how['lose'] -= 1
+                cancels.append({'time': time.monotonic(), 'lost': True})
+                continue
             if service is up:
                 answer.success = True
             elif use(request, answer) and (service is goal_service and how['goal'] in ('silent', 'mute')):
-                continue
-            elif service is cancel_service and how['lose'] > 0:
-                how['lose'] -= 1
                 continue
             waiting.append((time.monotonic() + (how['late'] if service is cancel_service else 0), service, answer, header))
     for item in [w for w in waiting if w[0] <= time.monotonic()]:
         waiting.remove(item)
         item[1].handle.service_send_response(item[2], item[3].request_id)
-    for i in jobs:
-        states[i] = 5
+    for job in [j for j in jobs if j[0] <= time.monotonic()]:
+        jobs.remove(job)
+        states[job[1]] = 5
         tell()
-    jobs.clear()
     if any(s <= 3 for s in states.values()):
         m = Twist()
         m.linear.x = 0.3

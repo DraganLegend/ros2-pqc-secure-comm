@@ -47,6 +47,8 @@ spec.Limiter = Two
 if __name__ == '__main__':
     what, *sys.argv[1:] = sys.argv[1:]
     if what == 'replay':
+        if '--limiter' in sys.argv:
+            nav_core.PART_S = -1.0  # what replay.py does to spec.py
         runpy.run_path(str(HERE / 'replay.py'), run_name='__main__')
     else:
         import pytest
