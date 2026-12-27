@@ -188,7 +188,7 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('goals of the other actions', 'goal.ids() | others', 'goal.ids()'),
     ('odometry of another publisher', 'if self.odometry is not None and set(there) - set(self.odometry):', 'if False:'),
     ('correction: the same one again', ' and stamp != self.corrected:', ':'),
-    ('correction: nothing known', 'and self.corrected is not None and stamp', 'and stamp'),
+    ('correction: nothing known', 'elif self.corrected is not None and stamp', 'elif stamp'),
     ('correction: made while the core was away', 'self.blind = min(self.blind, self.rolled)', 'pass'),
     ('correction: not from now on', 'self.blind = min(self.blind, self.rolled)', 'self.blind = 0.0'),
     ('correction: less than since the file', 'self.blind = min(self.blind, self.rolled)', 'self.blind = self.rolled'),
