@@ -56,7 +56,8 @@ def on_cancel(q, a):
         a.return_code = 3
     elif not how['stubborn']:
         a.goals_canceling = [q.goal_info]
-        jobs.append((time.monotonic() + how['late'], i))
+        if i not in [j for _, j in jobs]:
+            jobs.append((time.monotonic() + how['late'], i))
     return a
 
 

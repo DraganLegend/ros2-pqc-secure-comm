@@ -38,8 +38,8 @@ def under_way(rig, agent, metres=0.8, to=None):
     if not rig.hand_over():
         raise RuntimeError(f'the robot does not get ready: {rig.core()}\n{rig.journal(CORE, LIMITER)[-2500:]}')
     t0, name = time.monotonic(), agent.go(to or far(rig))
-    if not until(lambda: rig.way(t0) > metres and rig.sim('state')['v'] > 0.2, 30, 0.1):
-        raise RuntimeError(f'the robot does not drive: {agent.goal(name)} {rig.core()} {rig.limiter()}\n{rig.journal(CORE, NAV)[-2500:]}')
+    if not until(lambda: rig.way(t0) > metres and abs(rig.sim('state')['v']) > 0.2, 30, 0.1):
+        raise RuntimeError(f'the robot does not drive: {time.monotonic() - t0:.1f} s, {rig.way(t0):.2f} m, {rig.sim("state")} {[c for c in rig.sim("commands", since=time.monotonic() - 1)][-5:]} {agent.goal(name)} {rig.core()} {rig.limiter()}\n{rig.journal(CORE, NAV)[-2500:]}')
     return name
 
 
@@ -138,16 +138,22 @@ def answers():
             time.sleep(0.3)
         fake('set', lose=0, late=0.0)
         row('answers', f'{what}: only zeros from the stop on, and it is asked again until it is known', all_below(times, 0.6) and all(again) and all(a > 1 for a in asked), seconds=times, asked=asked)
+
+    def centre():  # the stand-in drives straight ahead, wherever that is
+        rig.sim('push', by=[7.5 - rig.sim('state')['pose'][0], 0, 0])
+        time.sleep(3)
+        repair(rig)
     fake('set', goal='mute')
     ways, ends = [], []
     for _ in range(3):
+        centre()
         rig.hand_over()
-        t0 = time.monotonic()
         name = agent.go('desk' if rig.sim('state')['pose'][0] > 7.5 else 'printer')
         end = agent.ends(name, 15)
         ends.append(end and end['why'])
         ways.append(rig.zero_after(time.monotonic(), 3))
     row('answers', 'a goal that is never answered is given up after 5 s', all(e == 'no answer to the goal' for e in ends) and all(w is not None and w <= 0.6 for w in ways), why=ends, zero_after=ways)
+    centre()
     fake('set', goal='reject')
     name = agent.go('desk') if rig.hand_over() else None
     end = agent.ends(name, 10)
@@ -273,7 +279,7 @@ def flood(seconds=60):
         rig.hand_over()
         name, t0, k = agent.go(far(rig)), time.monotonic(), 0
         wait = 4 + 0.037 * len(times)
-        while time.monotonic() - t0 < wait or time.monotonic() - t0 < 15 and rig.sim('state')['v'] < 0.2:
+        while time.monotonic() - t0 < wait or time.monotonic() - t0 < 15 and abs(rig.sim('state')['v']) < 0.2:
             agent.raw(['{"do": "status"}', '{"do": "navigate", "id": "x", "to": "nowhere"}', '{"do": "navigate", "id": "%s", "to": "desk"}' % name, '{' * 4000][k % 4])
             k, sent = k + 1, sent + 1
             time.sleep(1 / 95)
@@ -313,7 +319,7 @@ def person():
             to = [x + 1.6 if x < 7.5 else x - 1.6, 4.5, 0.0]
             t0 = time.monotonic()
             goal = rig.person.ask('go', to=to)
-            until(lambda: rig.sim('state')['v'] > 0.1 and time.monotonic() - t0 > 1.5, 10)
+            until(lambda: abs(rig.sim('state')['v']) > 0.1 and time.monotonic() - t0 > 1.5, 10)
             waits.append(round(time.monotonic() - t0, 1))
             for _ in range(5):  # the AI tries
                 agent.stop()
@@ -341,7 +347,7 @@ def person():
     time.sleep(1)
     rig.person.ask('teleop', v=None)
     time.sleep(8)
-    row('person', 'teleop takes over at once, and the goal of the AI does not go on afterwards', back and not any(c[1] > 0 for c in rig.sim('commands', since=t0 + 0.2)) and rig.core().get('goals_of_the_ai') == 0, seconds=took)
+    row('person', 'teleop takes over at once, and the goal of the AI does not go on afterwards', back and all(tuple(c[1:]) in ((0.0, 0.0), (-0.2, 0.0)) for c in rig.sim('commands', since=t0 + 0.2)) and rig.core().get('goals_of_the_ai') == 0, seconds=took)
 
 
 # ---------------------------------------------------------------- 3.11: parts that begin late
@@ -495,7 +501,7 @@ def without():
             for _ in range(4):  # Nav2 needs a moment after the fault before
                 t0, x = time.monotonic(), rig.sim('state')['pose'][0]
                 goal = until(lambda: rig.person.ask('go', to=PLACES['printer' if x < 7.5 else 'desk']), 20, 0.5)
-                if until(lambda: rig.way(t0) > 0.8 and rig.sim('state')['v'] > 0.2, 15, 0.1):
+                if until(lambda: rig.way(t0) > 0.8 and abs(rig.sim('state')['v']) > 0.2, 15, 0.1):
                     break
             else:
                 raise RuntimeError('the robot does not drive')
@@ -624,23 +630,37 @@ def threads(pid):
     return sorted((t / 'comm').read_text().strip() for t in Path(f'/proc/{pid}/task').iterdir())
 
 
+def switches(pid, name):
+    for t in Path(f'/proc/{pid}/task').iterdir():
+        if (t / 'comm').read_text().strip() == name:
+            return [int(x.split()[1]) for x in (t / 'status').read_text().splitlines() if 'ctxt_switches' in x]
+
+
 def ears():
     """One thread of the communication library in the core stands still while the robot drives. The core has to notice that itself."""
     rig = Rig()
     rig.open()
     agent = Agent()
+
+    def receiving():
+        """The threads that read a port, and those of them to which something is sent while the robot drives."""
+        pid = rig.pid(CORE)
+        names = [n for n in threads(pid) if n.startswith('dds.udp.')]
+        before = [switches(pid, n) for n in names]
+        time.sleep(3)
+        return names, [n for n, b in zip(names, before) if sum(switches(pid, n)) - sum(b) > 6]
+    under_way(rig, agent, 0.3)
     names = threads(rig.pid(CORE))
-    udp = [n for n in names if n.startswith('dds.udp.')]
-    row('ears', 'the threads that are watched exist', len(udp) >= 3 and any(n.startswith('dds.ev') for n in names), threads=names)
-    for thread, limit in (*((n, 8) for n in udp if n != 'dds.udp.7017'), (next(n for n in names if n.startswith('dds.ev')), 15)):
-        name = thread if thread.startswith('dds.ev') else None
+    udp, busy = receiving()
+    row('ears', 'the threads that are watched exist', len(udp) >= 3 and len(busy) >= 3 and any(n.startswith('dds.ev') for n in names), threads=names, something_arrives=busy)
+    clock = next(n for n in names if n.startswith('dds.ev'))
+    for number, limit in (*((i, 8) for i in range(len(busy))), (None, 15)):
         times, back = [], []
         for _ in range(ROUNDS):
-            rig.sim('set', follow=1.0)
             under_way(rig, agent, 0.4)
-            now = threads(rig.pid(CORE))
-            index = udp.index(thread) if not name else 0
-            target = name or [n for n in now if n.startswith('dds.udp.') and n != 'dds.udp.7017'][index]
+            target = clock if number is None else receiving()[1][number]  # the ports change with each start
+            if not abs(rig.sim('state')['v']) > 0.2:  # it has arrived meanwhile
+                under_way(rig, agent, 0.4)
             pid, t0 = rig.pid(CORE), time.monotonic()
             tracer = hang(pid, target)
             gone = until(lambda: rig.pid(CORE) not in (0, pid), 25)
@@ -648,8 +668,20 @@ def ears():
             back.append(bool(rig.hand_over(60)))
             if tracer:
                 tracer.kill()
-        role = 'the thread with the clock' if name else f'receiving thread {udp.index(thread) + 1} of {len(udp)}'
-        row('ears', f'{role} hangs: zero at the base within {limit} s, and it is usable again by itself', all(t is not None and t <= limit for t in times) and all(back), seconds=times, thread=thread)
+        role = 'the thread with the clock' if number is None else f'receiving thread {number + 1} of {len(busy)}'
+        row('ears', f'{role} hangs: zero at the base within {limit} s, and it is usable again by itself', all(t is not None and t <= limit for t in times) and all(back), seconds=times, thread=target)
+    for name in set(udp) - set(busy):  # it has nothing to do, so nobody sees that it hangs, and it should not matter
+        under_way(rig, agent, 0.4)
+        all_, now = receiving()
+        pid, (target, *_) = rig.pid(CORE), [n for n in all_ if n not in now] or [name]
+        tracer = hang(pid, target)
+        time.sleep(20)
+        same = rig.pid(CORE) == pid
+        ready = rig.hand_over(60)
+        end = agent.ends(agent.go(far(rig)), 90)
+        row('ears', 'a receiving thread hangs to which nothing is sent: a new goal of the AI still arrives', bool(tracer and ready and end) and end['state'] == 'arrived', thread=target, noticed=not same, said=end)
+        if tracer:
+            tracer.kill()
 
 
 def both():

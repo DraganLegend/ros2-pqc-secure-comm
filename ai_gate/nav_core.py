@@ -729,7 +729,10 @@ class Navigator:
         """Why the AI could not go anywhere now, or None."""
         if self.core.active(now, self.seen) or self.seen['parts'] or not self.core.settled():
             return 'busy'
-        return self.files.error or self.core.wrong(now, self.seen, Goal('', now, self.seen['travelled'], self.seen['server']))
+        return self.files.error or self.exactly(self.core.wrong(now, self.seen, Goal('', now, self.seen['travelled'], self.seen['server'])))
+
+    def exactly(self, why):
+        return 'the limiter does not answer' if why == 'a person has control' and self.seen['took'] is None else why
 
     def ask(self, now, raw):
         """A request of the AI."""
@@ -807,6 +810,7 @@ class Navigator:
             self.ask(now, raw)
         lease, stray, why = self.core.tick(now, self.seen)
         self.out.lease(lease)
+        why = self.exactly(why)
         if self.job and self.core.goal is None:
             code = self.watch[self.goal].ended.get(self.job['goal'])
             if why:
@@ -837,7 +841,7 @@ class Navigator:
             self.hint = None
         if why != self.why:
             self.why, self.changed = why, True
-            self.files.log(self.wall(), lease=why or 'ok')
+            self.files.log(self.wall(), lease=why or 'ok', longest_gap=round(self.longest, 3))
         if len(self.core.disk) != known or now - self.saved >= 1 and self.files.errors:  # perhaps there is room again
             self.files.save_goals(now, self.wall(), self.budget)
         if now - self.saved >= 1 or self.files.saved != self.files.marks():

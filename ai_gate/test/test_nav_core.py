@@ -506,13 +506,13 @@ def test_no_limiter_no_goal(w):
     w.limiter = False
     w.nav.on_limiter_gone()
     go(w)
-    assert w.refused() == 'a person has control'
+    assert w.refused() == 'the limiter does not answer'
     w.limiter = True
     w.run(1)
     go(w, 'b').run(1)
     w.limiter = False
     w.run(0.5)
-    assert w.state() == ('stopped', 'a person has control') and not w.leases[-1].valid
+    assert w.state() == ('stopped', 'the limiter does not answer') and not w.leases[-1].valid
 
 
 def test_stop(w):

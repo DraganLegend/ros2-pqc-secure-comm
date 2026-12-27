@@ -150,7 +150,7 @@ class Rig:
         """`loc`: "amcl", or "truth": the simulation says where it is. gate=False: the base listens to Nav2 directly, there is no core."""
         self.loc, self.gate = loc, gate
         self.sock, self.change, self.map = f'/run/robot-sim/{os.getpid()}.sock', {}, None
-        for name in (ENTRANCE, CORE, NAV, LOC, SIM):
+        for name in (ENTRANCE, CORE, NAV, 'robot-fake.service', LOC, SIM):
             sh('systemctl', 'stop', name)
         WORK.mkdir(exist_ok=True)
         WORK.chmod(0o755)
@@ -274,7 +274,7 @@ class Rig:
 
     def drives(self, seconds=20, speed=0.15):
         """Waits until the robot is on its way."""
-        return until(lambda: self.sim('state')['v'] > speed, seconds)
+        return until(lambda: abs(self.sim('state')['v']) > speed, seconds)
 
     def still(self, seconds=5):
         return until(lambda: abs(self.sim('state')['v']) < 0.001 and abs(self.sim('state')['w']) < 0.001, seconds)
@@ -350,7 +350,7 @@ class Agent:
 
     def goal(self, name):
         """The newest that the core has said about this request: its state, "refused", or None."""
-        for _, s in reversed(self.statuses[-400:]):
+        for _, s in reversed(self.statuses[-400:] if name else []):
             if (s['goal'] or {}).get('id') == name:
                 return s['goal']
             if (s['refused'] or {}).get('id') == name:
