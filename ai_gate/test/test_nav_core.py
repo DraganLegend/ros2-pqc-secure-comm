@@ -335,6 +335,36 @@ def test_odometry_that_is_no_number():
     assert a.travelled == -1000
 
 
+def test_a_subscription_over_which_nothing_arrives_is_made_again(tmp_path):
+    w = World(tmp_path)
+    w.run(20)
+    assert not w.again  # nobody has navigated, and Nav2 is silent: that is as it should be
+    w.deaf, w.goals, w.parts = 2, {'aa' * 16: 2}, {'bb' * 16: 2}
+    w.run(0.9)
+    assert not w.again and not w.leases[-1].other
+    w.run(3)
+    assert len(w.again) == 2 and w.leases[-1].other  # now the goal of the person counts
+    w.run(20)
+    assert len(w.again) == 2
+
+
+def test_a_goal_of_ours_that_was_accepted_and_is_not_heard(tmp_path):
+    w = World(tmp_path)
+    w.deaf = 1
+    go(w)
+    w.run(3)
+    assert len(w.again) == 1 and w.nav.watch['/navigate_to_pose'].active
+
+
+def test_new_subscriptions_become_rare(tmp_path):
+    w = World(tmp_path)
+    w.deaf, w.goals, w.parts = 999, {'aa' * 16: 2}, {'bb' * 16: 2}
+    w.run(200)
+    gaps = [round(b - a) for a, b in zip(w.again, w.again[1:])]
+    assert gaps[:5] == [2, 4, 8, 16, 30] and set(gaps[5:]) == {30}
+    assert not any(l.other for l in w.leases)  # and until then nothing passes that the limiter does not know
+
+
 @pytest.mark.parametrize('saved,came,blind', [([7, 5], [7, 5], 0.9), ([7, 5], [8, 5], 0.2), ([7, 5], [6, 5], 0.2), (None, [8, 5], 0.9)])
 def test_corrections_while_the_core_was_away(saved, came, blind):
     """AMCL repeats its last correction for everybody who comes later. The one that the file already knows gives nothing back, whenever it comes;
@@ -395,7 +425,7 @@ class World:
         self.now, self.wall, self.boot, self.tmp = 100.0, wall, boot, tmp
         self.c = good()
         (change or (lambda c: None))(self.c)
-        self.leases, self.sent, self.asked, self.restarts = [], [], [], 0
+        self.leases, self.sent, self.asked, self.restarts, self.again, self.deaf = [], [], [], 0, [], 0  # deaf: so many subscriptions do not work
         self.goals, self.parts, self.gids = {}, {}, {a: {a + '1'} for a in ('/navigate_to_pose', '/follow_path', '/spin', '/dock_robot')}
         self.up, self.took, self.link, self.limiter, self.goal_ok, self.mute, self.cancels, self.disk = True, False, True, True, True, False, True, True
         self.pose, self.v, self.way, self.odom, self.corrects, self.stamp = [2.0, 2.0, 0.0], 0.0, 0.0, 0.0, True, None
@@ -453,7 +483,8 @@ class World:
         for a, w in n.watch.items():
             w.look(self.now, self.gids[a])
         if w := n.watch['/navigate_to_pose']:
-            if w.now and self.goals:
+            self.again += [round(self.now, 1)] * n.unheard(self.now)
+            if w.now and self.goals and len(self.again) >= self.deaf:
                 w.on_status(list(self.goals.items()))
         if self.parts:
             n.watch['/follow_path'].on_status(list(self.parts.items()))

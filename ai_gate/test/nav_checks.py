@@ -7,7 +7,7 @@ which install.sh has run:
 The simulated robot is the referee. What a fault does without the core is measured in the same way ("control"). Times are from the event
 to the first zero that the base receives; ways are what the robot really went until it stood still.
 """
-import json, math, os, signal, subprocess, sys, time
+import collections, json, math, os, re, signal, subprocess, sys, time
 from pathlib import Path
 
 from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Rig, ask, hung, install_core, load_core, revived, robot_account, settings, sh, unit, until)
@@ -87,9 +87,9 @@ def requests():
         row('requests', 'nobody has navigated since the start, and the AI may begin', agent.status()['ready'], status=agent.status())
         first = agent.go('door')
         end = agent.ends(first)
-        if last or rig.sim('state')['moved'] > 0.1:
+        if last or end and end['state'] == 'arrived' or rig.person.arrives(rig.person.ask('go', to=PLACES['door']), 40):
             break
-        agent.go('door')  # Nav2 that does not work at all: see Rig.works()
+        agent.go('door')  # Nav2 does not bring a person there either: see Rig.works()
         print('NOTE requests  Nav2 does not move the robot after the start; everything is started again.', end, rig.tap(), 'hanging:', hung(), '\n' + rig.journal(NAV, lines=12)[-1500:], flush=True)
     x, y, _ = rig.sim('state')['pose']
     row('requests', 'the first goal after the start arrives', end and end['state'] == 'arrived' and math.dist((x, y), PLACES['door'][:2]) < 0.5, said=end, at=[round(x, 2), round(y, 2)])
@@ -465,6 +465,7 @@ def late():
             if i % 5 == 0:
                 x = rig.sim('state')['pose'][0]
                 to = [x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0]
+                until(lambda: rig.core().get('navigation') == 'up', 40)  # after the longest pause Nav2 itself takes everything down and up again
                 goal = rig.person.ask('go', to=to)
                 rig.person.arrives(goal, 40)
                 rig.still()
@@ -822,7 +823,10 @@ def quiet(minutes=float(os.environ.get('MINUTES', 10))):
         b.kill()
     good = [t for t in trips if t and t['state'] == 'arrived']
     row('quiet', f'{minutes:g} minutes with {len(busy)} busy programs: the core is not restarted', rig.pid(CORE) == pid)
-    row('quiet', 'trips under this load: false stops', None, arrived=f'{len(good)}/{len(trips)}', others=[t for t in trips if t not in good])
+    row('quiet', 'trips under this load: false stops', None, arrived=f'{len(good)}/{len(trips)}', others=collections.Counter(t and t['why'] for t in trips if t not in good))
+    if len(good) < len(trips):
+        said = (re.sub(r'\[\d+\.\d+\]|[\d.]+ Hz', '', line) for line in rig.journal(NAV, lines=3000).splitlines() if 'ERROR' in line or 'WARN' in line)
+        print('NOTE quiet     what Nav2 said most often:', *(f'\n  {n} x {line[:200]}' for line, n in collections.Counter(said).most_common(8)), flush=True)
 
 
 def junk(seconds=float(os.environ.get('JUNK_SECONDS', 60))):
@@ -877,6 +881,9 @@ def main():
         row(what, 'trips that Nav2 itself gave up, and that were repeated', None, times=len(given_up))
     if revived:
         row(what, "programs of the robot itself that hung and were started again", None, times=len(revived), which=revived)
+    log = Path('/var/lib/ai-gate-core/log.jsonl')
+    if again := log.read_text().count('subscribed again') if log.exists() else 0:
+        row(what, 'the core heard nothing of the goals and subscribed again', None, times=again)
     failed = [r for r in rows if r['pass'] is False]
     Path(out).write_text(json.dumps(rows, indent=1))
     print(f'{sum(r["pass"] is True for r in rows)} passed, {len(failed)} failed')

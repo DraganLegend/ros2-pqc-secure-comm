@@ -730,6 +730,7 @@ class Navigator:
         self.now, self.seen, self.fix, self.lost, self.why = now, None, None, None, None
         self.changed, self.saved, self.refused, self.hint = True, -math.inf, {}, None
         self.longest = 0.0       # between two ticks
+        self.silent, self.pause = None, 1.0  # since when Nav2 must have said something about a goal; see unheard()
 
     # ---- what comes in, apart from watch and place
 
@@ -749,6 +750,21 @@ class Navigator:
 
     def on_cancel_answer(self, asked, goal_id, code):
         self.core.answer(asked, goal_id, code)
+
+    def unheard(self, now):
+        """True = make a new subscription to the status of the goals. Before the first goal Nav2 says nothing, so a subscription over which nothing
+        arrives looks the same, and that has happened after a start (as it does between the nodes of Nav2). The proof that there was a goal:
+        Nav2 has accepted one of ours, or a part is active. Until the core hears it the limiter lets no goal of a person pass."""
+        goal, parts = self.watch[self.goal], [self.watch[a] for a in self.c['actions']['parts']]
+        if goal.now is None or goal.active is not None or not (self.core.accepted - self.core.over or any(w.ids() for w in parts)):
+            self.silent, self.pause = None, 1.0
+            return False
+        self.silent = now if self.silent is None else self.silent
+        if now - self.silent <= self.pause:
+            return False
+        self.silent, self.pause = now, min(2 * self.pause, 30.0)
+        self.files.log(self.wall(), navigation='nothing is heard of its goals; subscribed again')
+        return True
 
     # ---- one tick
 
@@ -1067,7 +1083,7 @@ class Ros:
         nav.place.on_publishers(self.publishers(self.c['topics']['odom']))
         for a in self.actions:
             topic, w = a + '/_action/status', nav.watch[a]
-            if w.look(now, self.publishers(topic)):
+            if w.look(now, self.publishers(topic)) or a == nav.goal and nav.unheard(now):
                 if a in self.statuses:
                     self.node.destroy_subscription(self.statuses[a])
                 self.statuses[a] = self.listen(self.Status, topic, self.sure)

@@ -282,9 +282,11 @@ class Rig:
                 continue
             heard = self.limiter()['heard']['navigation'] if self.gate else 0
             self.person.ask('go', to=ahead)
+            time.sleep(1)
+            state = self.core() if self.gate else ''
             speeds = self.tap()
             heard = self.limiter()['heard']['navigation'] - heard if self.gate else None
-            print('NOTE rig       Nav2 does not move the robot after the start; it is started again.', speeds, 'heard by the limiter:', heard, self.core() if self.gate else '',
+            print('NOTE rig       Nav2 does not move the robot after the start; it is started again.', speeds, 'heard by the limiter:', heard, state,
                   '\n' + self.journal(NAV, lines=12)[-1500:], flush=True)
             if self.gate and speeds['/cmd_vel'][1] and not speeds['/base/cmd_vel'][1]:
                 raise RuntimeError('the limiter does not let the goal of a person through')
