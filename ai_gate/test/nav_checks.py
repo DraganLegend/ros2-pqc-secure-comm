@@ -53,25 +53,28 @@ def rightly_blind(rig, agent, name, t0):
 
 
 def rightly_lost(rig, agent, name):
-    """The goal ended because the position did not agree with the wheels, and it was really AMCL that jumped: between two of its corrections of the last
-    2 m it moved against what the robot drove by more than the 0.20 m or 0.20 rad that are allowed (measured here with the truth of the simulation, whose
-    wheels are exact; 0.03 for the times). Otherwise the stop would be an error of the core."""
+    """The goal ended because the position did not agree with the wheels, and it was really AMCL that jumped: between two of its corrections, at most 2 m
+    apart, it moved against what the robot drove by more than the design allows (0.20 m or 0.20 rad, and 0.05 per metre). Measured here with the truth of
+    the simulation, whose wheels are exact; 0.03 for the times. Otherwise the stop would be an error of the core."""
     if rig.loc != 'amcl' or (agent.goal(name) or {}).get('why') != LOST:
         return False
     track, seen = rig.sim('track', since=time.monotonic() - 120), []
     for _, at, *pose in rig.person.ask('corrected'):
         if track and track[0][0] <= at:
             seen.append((pose, min(track, key=lambda p: abs(p[0] - at))))
-    worst = 0.0, 0.0
+    over = -1.0, 0.0, 0.0, 0.0  # more than allowed by, m, rad, on a way of
     for i, (a, p) in enumerate(seen):
         for b, q in seen[i + 1:]:
-            if track[-1][5] - p[5] <= 2.5:
+            way = q[5] - p[5]
+            if way <= 2.1 and track[-1][5] - q[5] <= 1.0:
                 c, s, dx, dy = math.cos(a[2] - p[3]), math.sin(a[2] - p[3]), q[1] - p[1], q[2] - p[2]
                 off = math.hypot(b[0] - a[0] - c * dx + s * dy, b[1] - a[1] - s * dx - c * dy)
-                worst = max(worst[0], off), max(worst[1], abs(math.remainder(b[2] - a[2] - q[3] + p[3], math.tau)))
-    print(f'NOTE rig       the core stopped: {LOST}; AMCL itself moved by {worst[0]:.2f} m, {worst[1]:.2f} rad', flush=True)
-    if worst[0] > 0.17 or worst[1] > 0.17:
-        jumps.append([round(w, 2) for w in worst])
+                turn = abs(math.remainder(b[2] - a[2] - q[3] + p[3], math.tau))
+                over = max(over, (max(off, turn) - 0.20 - 0.05 * way, off, turn, way))
+    jumped = [round(v, 2) for v in over]
+    print(f'NOTE rig       {name}: {LOST}; AMCL itself: over the limit by, m, rad, on a way of: {jumped}', flush=True)
+    if over[0] > -0.03:
+        jumps.append(jumped)
         return True
     return False
 
@@ -346,7 +349,7 @@ def kill():
     # Corrections of the position by the real AMCL while the core was away. It repeats the last one for everybody who comes later.
     same, made = [], []
     for _ in range(min(ROUNDS, 5)):
-        for _ in range(5):
+        for _ in range(15):  # until it stops somewhere more than 0.1 m after a correction; without that nothing is measured
             under_way(rig, agent, 0.6, onward(rig))
             agent.stop()
             rig.still()
@@ -1006,7 +1009,7 @@ def main():
     if no_correction:
         row(what, 'goals that stopped because AMCL made no correction where the robot turned round (known limit), confirmed and repeated', None, times=len(no_correction))
     if jumps:
-        row(what, 'goals that stopped because AMCL itself jumped by more than is allowed, and that were repeated', None, metres_and_rad=jumps)
+        row(what, 'goals that stopped because AMCL itself jumped by more than is allowed, and that were repeated', None, over_m_rad_way=jumps)
     if given_up:
         row(what, 'trips that Nav2 itself gave up, and that were repeated', None, times=len(given_up))
     if revived:
