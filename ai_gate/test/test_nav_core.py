@@ -356,6 +356,32 @@ def test_a_goal_of_ours_that_was_accepted_and_is_not_heard(tmp_path):
     assert len(w.again) == 1 and w.nav.watch['/navigate_to_pose'].active
 
 
+def test_a_subscription_that_worked_and_hears_nothing_more(tmp_path):
+    w = World(tmp_path)
+    w.goals = {'aa' * 16: 4}
+    w.run(3)
+    assert not w.again and w.nav.watch['/navigate_to_pose'].active == set()
+    w.deaf, w.goals, w.parts = 1, {'cc' * 16: 2}, {'bb' * 16: 2}
+    w.run(3)
+    assert len(w.again) == 1 and w.leases[-1].other
+
+
+def test_without_nav2_there_is_nothing_to_subscribe_to(tmp_path):
+    w = World(tmp_path)
+    w.gids.update({'/navigate_to_pose': set(), '/dock_robot': set()})
+    w.parts = {'bb' * 16: 2}
+    w.run(10)
+    assert not w.again
+
+
+def test_a_goal_of_another_action_explains_the_part(tmp_path):
+    w = World(tmp_path)
+    w.nav.watch['/dock_robot'].on_status([('cc' * 16, 2)])
+    w.parts = {'bb' * 16: 2}
+    w.run(10)
+    assert not w.again and w.leases[-1].other
+
+
 def test_new_subscriptions_become_rare(tmp_path):
     w = World(tmp_path)
     w.deaf, w.goals, w.parts = 999, {'aa' * 16: 2}, {'bb' * 16: 2}
@@ -363,6 +389,13 @@ def test_new_subscriptions_become_rare(tmp_path):
     gaps = [round(b - a) for a, b in zip(w.again, w.again[1:])]
     assert gaps[:5] == [2, 4, 8, 16, 30] and set(gaps[5:]) == {30}
     assert not any(l.other for l in w.leases)  # and until then nothing passes that the limiter does not know
+    w.deaf, start = 0, len(w.again)
+    w.run(31)
+    w.deaf, w.parts = 999, {'dd' * 16: 2}
+    w.nav.watch['/navigate_to_pose'].on_status([])
+    n = len(w.again)
+    w.run(3.5)
+    assert n <= start + 1 and len(w.again) == n + 2  # the next time it is quick again
 
 
 @pytest.mark.parametrize('saved,came,blind', [([7, 5], [7, 5], 0.9), ([7, 5], [8, 5], 0.2), ([7, 5], [6, 5], 0.2), (None, [8, 5], 0.9)])

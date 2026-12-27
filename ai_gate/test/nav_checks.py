@@ -7,7 +7,7 @@ which install.sh has run:
 The simulated robot is the referee. What a fault does without the core is measured in the same way ("control"). Times are from the event
 to the first zero that the base receives; ways are what the robot really went until it stood still.
 """
-import collections, json, math, os, re, signal, subprocess, sys, time
+import collections, json, math, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Rig, ask, hung, install_core, load_core, revived, robot_account, settings, sh, unit, until)
@@ -427,6 +427,35 @@ def person():
     rig.person.ask('teleop', v=None)
     time.sleep(8)
     row('person', 'teleop takes over at once, and the goal of the AI does not go on afterwards', back and all(tuple(c[1:]) in ((0.0, 0.0), (-0.2, 0.0)) for c in rig.sim('commands', since=t0 + 0.2)) and rig.core().get('goals_of_the_ai') == 0, seconds=took)
+    rig.still()
+
+    def deaf(n):
+        """The first n subscriptions of the core do not hear the goals of Nav2. How long does the robot stand when a person sends it somewhere?"""
+        shutil.copy(Path(__file__).with_name('nav_deaf.py'), OPT / 'nav_deaf.py')
+        drop = Path(f'/etc/systemd/system/{CORE}.d/deaf.conf')
+        drop.parent.mkdir(exist_ok=True)
+        drop.write_text(f'[Service]\nEnvironment=DEAF={n}\nExecStart=\nExecStart={RUN} core python3 {OPT}/nav_deaf.py /etc/ai-gate/core.json\n')
+        try:
+            rig.configure()
+            rig.hand_over()
+            x = rig.sim('state')['pose'][0]
+            to, t0 = [x + 1.6 if x < 7.5 else x - 1.6, 4.5, 0.0], time.monotonic()
+            goal = rig.person.ask('go', to=to)
+            drives = until(lambda: rig.way(t0) > 0.05, 20, 0.05)
+            waited = round(time.monotonic() - t0, 1)
+            code = rig.person.arrives(goal, 60) if goal and drives else None
+            rig.still()
+            said = [line['subscribed_again']['/navigate_to_pose'] for line in map(json.loads, Path('/var/lib/ai-gate-core/log.jsonl').read_text().splitlines())
+                    if 'subscribed_again' in line and line['time'] > time.time() - (time.monotonic() - t0)]
+            return code, waited, said
+        finally:
+            drop.unlink()
+    code, waited, said = deaf(2)
+    row('person', 'the core does not hear the goals at first: it subscribes again, and the goal of a person is reached', code == 4 and len(said) == 2, drives_after=waited, visible_and_connected=said)
+    code, waited, said = deaf(9999)
+    row('control', 'the core never hears the goals: the robot stands', code is None, visible_and_connected=said)
+    rig.configure()
+    row('person', 'with the core of the installation again the AI gets the robot back', rig.hand_over())
 
 
 # ---------------------------------------------------------------- 3.11: parts that begin late
@@ -882,8 +911,8 @@ def main():
     if revived:
         row(what, "programs of the robot itself that hung and were started again", None, times=len(revived), which=revived)
     log = Path('/var/lib/ai-gate-core/log.jsonl')
-    if again := log.read_text().count('subscribed again') if log.exists() else 0:
-        row(what, 'the core heard nothing of the goals and subscribed again', None, times=again)
+    if again := [line for line in log.read_text().splitlines() if 'subscribed_again' in line] if log.exists() else []:
+        row(what, 'the core saw parts of goals but no goal, and subscribed again', None, times=len(again), last=again[-3:])
     failed = [r for r in rows if r['pass'] is False]
     Path(out).write_text(json.dumps(rows, indent=1))
     print(f'{sum(r["pass"] is True for r in rows)} passed, {len(failed)} failed')

@@ -259,7 +259,8 @@ class Core:
         return True
 
     def active(self, now, seen):
-        """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S has never had a goal."""
+        """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S counts as one without a goal: an
+        assumption, wrong if this process cannot hear it. Then the robot stands, also for a person, until the core has subscribed again."""
         if seen['server'] is None or None in (seen['active'], seen['parts']) and now - self.since <= SETTLE_S:
             return None
         return seen['active'] or set()
@@ -721,6 +722,7 @@ class Navigator:
         self.locator = Locator(limits, c['map']['id'], files.position, TRUST[c['localisation']['source']])
         self.budget = Budget(c['budget'], files.budget)
         self.goal = c['actions']['goal']
+        self.goals = [self.goal, *c['actions']['others']]
         self.watch = {a: Watch(a in c['actions']['parts']) for a in (self.goal, *c['actions']['parts'], *c['actions']['others'])}
         self.server_since, self.server = now, None
         self.ready = self.link = self.took = self.estop = None
@@ -752,18 +754,17 @@ class Navigator:
         self.core.answer(asked, goal_id, code)
 
     def unheard(self, now):
-        """True = make a new subscription to the status of the goals. Before the first goal Nav2 says nothing, so a subscription over which nothing
-        arrives looks the same, and that has happened after a start (as it does between the nodes of Nav2). The proof that there was a goal:
-        Nav2 has accepted one of ours, or a part is active. Until the core hears it the limiter lets no goal of a person pass."""
-        goal, parts = self.watch[self.goal], [self.watch[a] for a in self.c['actions']['parts']]
-        if goal.now is None or goal.active is not None or not (self.core.accepted - self.core.over or any(w.ids() for w in parts)):
+        """True = make new subscriptions to the status of all goals. A part is active or Nav2 has accepted a goal of ours, but no goal is seen that
+        it could come from. Then the core may not hear one: that has happened after a start, as it does between the nodes of Nav2 itself. The
+        limiter lets no goal of a person pass until it is heard. It is also like this for a moment when a goal ends; that does no harm."""
+        goals, parts = ([self.watch[a] for a in names] for names in (self.goals, self.c['actions']['parts']))
+        if not any(w.now for w in goals) or any(w.active for w in goals) or not (self.core.accepted - self.core.over or any(w.ids() for w in parts)):
             self.silent, self.pause = None, 1.0
             return False
         self.silent = now if self.silent is None else self.silent
         if now - self.silent <= self.pause:
             return False
         self.silent, self.pause = now, min(2 * self.pause, 30.0)
-        self.files.log(self.wall(), navigation='nothing is heard of its goals; subscribed again')
         return True
 
     # ---- one tick
@@ -1058,6 +1059,17 @@ class Ros:
     def publishers(self, topic):
         return {bytes(i.endpoint_gid).hex() for i in self.node.get_publishers_info_by_topic(topic)}
 
+    def matched(self, action):
+        """Only for the log, so whatever goes wrong here must not end this process."""
+        try:
+            from rclpy.impl.implementation_singleton import rclpy_implementation as rclpy
+            with self.statuses[action].handle:
+                event = rclpy.EventHandle(self.statuses[action].handle, rclpy.rcl_subscription_event_type_t.RCL_SUBSCRIPTION_MATCHED)
+                with event:
+                    return event.take_event().current_count
+        except Exception:
+            return None
+
     def send(self, what, client, question, now, about=None):
         if not client.service_is_ready():
             return False
@@ -1081,9 +1093,12 @@ class Ros:
         """Everything that has arrived. Returns the requests of the AI."""
         nav, frames = self.nav, self.c['frames']
         nav.place.on_publishers(self.publishers(self.c['topics']['odom']))
+        again = nav.goals if nav.unheard(now) else []
+        if again:  # visible publishers, and how many of them the subscription is connected to: 0 = not connected, otherwise the data do not arrive
+            nav.files.log(nav.wall(), subscribed_again={a: [len(self.publishers(a + '/_action/status')), self.matched(a)] for a in again})
         for a in self.actions:
             topic, w = a + '/_action/status', nav.watch[a]
-            if w.look(now, self.publishers(topic)) or a == nav.goal and nav.unheard(now):
+            if w.look(now, self.publishers(topic)) or a in again and w.now:
                 if a in self.statuses:
                     self.node.destroy_subscription(self.statuses[a])
                 self.statuses[a] = self.listen(self.Status, topic, self.sure)
