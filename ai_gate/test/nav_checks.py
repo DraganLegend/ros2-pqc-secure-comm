@@ -723,13 +723,20 @@ def crash():
     rig = Rig()
     rig.open()
     rig.agent = agent = Agent()
-    broken, held = [], []
+    broken, held, missed = [], [], []
 
     def both_arrive():
         x = rig.sim('state')['pose'][0]
         to = [x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0]
+        t0, heard = time.monotonic(), rig.limiter().get('heard', {}).get('navigation', 0)
         goal = rig.person.ask('go', to=to)
         code = rig.person.arrives(goal, 60) if goal else None
+        if code != 4:  # Did Nav2 send no speeds, or did the gate hold them back?
+            heard, core = rig.limiter().get('heard', {}).get('navigation', 0) - heard, rig.core()
+            moves = any(any(c[1:]) for c in rig.sim('commands', since=t0))
+            speeds = rig.tap()  # now: if it still tries, all of the last 8 s of it must get through
+            held.append(heard > 5 and not moves or bool(speeds['/cmd_vel'][1] > 5 and not speeds['/base/cmd_vel'][1]))
+            missed.append({'accepted': bool(goal), 'end': code, 'speeds_that_the_limiter_heard': heard, 'base_got_speeds': moves, 'speeds_now': speeds, **{k: core.get(k) for k in ('ready', 'why', 'goals_of_others', 'parts')}})
         end = trip(rig, agent, 'door')
         return code, end and end['state'], end and end['why']
     for hangs in (False, True):
@@ -774,6 +781,8 @@ def crash():
                     designed.append((got[:2] == (4, 'arrived'), len(starts[-1])))
                 for _ in range(4):  # Neither of them arrives. Is it Nav2? Then it helps to start Nav2 alone again, with the same core and limiter
                     if got[0] == 4 or got[1] == 'arrived':
+                        if got[:2] != (4, 'arrived'):  # Only one of them. Nav2 works, so once more without a new start of it
+                            got = both_arrive()
                         break
                     speeds = None
                     if up:  # If Nav2 sends speeds and the base gets only zeros, then it is the gate, and not Nav2
@@ -805,6 +814,7 @@ def crash():
                 print(f'::warning title=3.13 is not met::{title}: after one start of Nav2 from outside new goals arrived in only {once} of {len(designed)} cases, after three at most in {atall}', flush=True)
             row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(m < 0.02 and code == 4 and state == 'arrived' for m, code, state, _ in after), moved_person_ai=after)
     row('crash', 'when Nav2 was up and no goal arrived, it was not the gate that held back its speeds', not any(held), looked=len(held))
+    row('crash', 'goals of a person after a crash of Nav2 that did not arrive at first', None, times=len(missed), which=missed)
     row('crash', 'Nav2 was not up, or said that it was but reached no goal, neither of a person nor of the AI; a person started it again', None, times=len(broken), which=broken)
 
 
