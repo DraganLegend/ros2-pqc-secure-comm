@@ -756,9 +756,10 @@ class Navigator:
     def unheard(self, now):
         """True = make new subscriptions to the status of all goals. A part is active or Nav2 has accepted a goal of ours, but no goal is seen that
         it could come from. Then the core may not hear one: that has happened after a start, as it does between the nodes of Nav2 itself. The
-        limiter lets no goal of a person pass until it is heard. It is also like this for a moment when a goal ends; that does no harm."""
-        goals, parts = ([self.watch[a] for a in names] for names in (self.goals, self.c['actions']['parts']))
-        if not any(w.now for w in goals) or any(w.active for w in goals) or not (self.core.accepted - self.core.over or any(w.ids() for w in parts)):
+        limiter lets no goal of a person pass until it is heard. A part that Nav2 leaves behind looks the same; then this does no harm. Not in the
+        first SETTLE_S, in which nobody drives anyway: everybody is still looking for everybody else."""
+        active = self.core.active(now, self.seen) if self.seen else None
+        if active is None or active or not (self.core.accepted - self.core.over or self.seen['parts']):
             self.silent, self.pause = None, 1.0
             return False
         self.silent = now if self.silent is None else self.silent
