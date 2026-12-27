@@ -672,6 +672,19 @@ def test_silent_actions(tmp_path):
     assert w.nav.seen['active'] == {'aa' * 16} and w.nav.seen['parts'] == set() and w.leases[-1].other
 
 
+def test_a_goal_that_is_being_cancelled_still_drives(w):
+    w.goals['aa' * 16] = 3
+    w.tick()
+    assert w.leases[-1].other
+    go(w)
+    assert w.refused() == 'busy'
+
+
+def test_the_area_is_for_the_whole_robot(w):
+    gap = nav_core.reaction(settings(good())) + 0.4
+    assert w.nav.core.inside(gap + 0.19, 5.0, gap) and not w.nav.core.inside(gap + 0.17, 5.0, gap)
+
+
 def test_actions_that_only_a_person_starts(w):
     w.nav.watch['/dock_robot'].on_status([('dd' * 16, 2)])
     w.tick()
@@ -758,6 +771,10 @@ def test_disk_that_cannot_be_written(w, monkeypatch):
     go(w).run(1)
     assert not w.sent and 'files' in w.refused() and w.nav.budget.open is None
     assert w.nav.core.goal is None and w.nav.core.settled()
+    monkeypatch.undo()
+    w.run(1.5)
+    go(w, 'b').run(0.5)
+    assert len(w.sent) == 1, 'there is room again'
 
 
 def test_stop_works_with_a_full_disk(w, monkeypatch):
@@ -823,7 +840,7 @@ def test_position_is_saved_once_a_second(w):
     assert saved() > a and saved() - b <= 1.3
 
 
-@pytest.mark.parametrize('pose', [None, [2.0, 2.0], [2.3, 2.0, 0.0], [2.0, 2.0, 0.5], [NAN, 2.0, 0.0], 'here', [2.0, 2.0, True]])
+@pytest.mark.parametrize('pose', [None, [2.0, 2.0], [2.3, 2.0, 0.0], [2.0, 2.0, 0.5], [NAN, 2.0, 0.0], 'here', [2.0, 2.0, True], ['2', 2.0, 0.0]])
 def test_only_the_position_that_was_shown_is_confirmed(w, pose):
     w.nav.locator.lock('test')
     assert w.nav.confirm(pose) and w.nav.files.position['lock'] == 'test'
@@ -906,9 +923,9 @@ def test_link_to_the_limiter(tmp_path):
     assert nav.gone == 1 and link.connection is None
     link.read(5.0, nav)
     c, _ = s.accept()
-    c.send(json.dumps({'at': 1, 'took': True, 'metres': 0.0, 'radians': 0.0}).encode())
+    c.send(json.dumps({'at': 1, 'took': True, 'metres': 9.0, 'radians': 0.0}).encode())
     link.read(6.0, nav)
-    assert abs(nav.place.sent - 0.4) < 1e-9, 'a new limiter counts from 0'
+    assert abs(nav.place.sent - 0.4) < 1e-9, 'a new limiter has its own count'
     c.send(b'{"at": "x"}')
     link.read(7.0, nav)
     assert nav.gone == 2

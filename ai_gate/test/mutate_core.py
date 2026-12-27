@@ -1,7 +1,7 @@
 """Do the tests notice when one protection of ../nav_core.py is missing? Switches off one at a time; writes no files, needs no ROS.
 
 The first part is the list of the design (review/agent-gate-architecture/motion/mutate.py), as far as it is about the core; its other 48 are
-about the limiter, see mutate_limiter.py. The class Ros and main() are not in here: test/nav_checks.py runs them with the real Nav2.
+about the limiter, see mutate_limiter.py. Names as arguments: only these. The class Ros and main() are not in here: test/nav_checks.py runs them with the real Nav2.
 """
 import os, pathlib, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
@@ -152,7 +152,7 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('settings: place near the edge', 'want(inside(area, at[0], at[1], gap)', 'want(inside(area, at[0], at[1], 0)'),
     ('settings: margin with the radius', "gap = reaction(limits) + limits.error + r['radius']", 'gap = reaction(limits) + limits.error'),
     ('area with the radius', 'inside(area, x, y, gap + radius)', 'inside(area, x, y, gap)'),
-    ('rights: cancel for people only', "for x in (a['goal'], *a['parts'])])", "for x in (a['goal'], *a['parts'], *a['others'])])"),
+    ('rights: goals of others', "for x in (a['goal'], *a['parts']))])", "for x in (a['goal'], *a['parts'], *a['others']))])"),
     ('files: computer started again', "if m['boot'] != boot_id:", 'if False:'),
     ('files: broken list of goals', '        except FileNotFoundError:\n            m = {', '        except (OSError, ValueError):\n            m = {'),
     ('files: broken position', 'except (OSError, ValueError, LookupError, TypeError):\n            self.position', 'except OSError:\n            self.position'),
@@ -162,7 +162,8 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('files: again', '        self.errors.pop(name, None)\n', ''),
     ('files: lock at once', 'if now - self.saved >= 1 or self.files.saved != self.files.marks():', 'if now - self.saved >= 1:'),
     ('files: position', '            self.files.save_position(self.place.odometry)\n', ''),
-    ('files: old ids', '        if len(self.core.disk) != known:\n            self.files.save_goals(now, self.wall(), self.budget)\n', ''),
+    ('files: old ids', 'if len(self.core.disk) != known or', 'if'),
+    ('files: room again', 'now - self.saved >= 1 and self.files.errors', 'False'),
     ('log: two files', 'path.stat().st_size > 5_000_000', 'False'),
     ('log: one line a second', 'if now - last < 1:', 'if False:'),
     ('newest publisher counts', 'self.now = self.last = sorted(new)[-1]', 'self.now = self.last = self.now or sorted(new)[-1]'),
@@ -204,7 +205,7 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('cancel: not too often', 'if now - self.asked.get(goal_id, -math.inf) >= ASK_S:', 'if True:'),
     ('cancel: again', 'if now - self.asked.get(goal_id, -math.inf) >= ASK_S:', 'if goal_id not in self.asked:'),
     ('cancel: its own action', 'next((a for a, w in self.watch.items() if goal_id in w.ids()), self.goal)', 'self.goal'),
-    ('restart from outside', '                self.out.restart()\n', ''),
+    ('restart from outside', '                self.out.restart()\n', '                pass\n'),
     ('restart only if it is allowed', "            if self.c['restart']:\n", '            if True:\n'),
     ('confirm: the pose that was shown', 'and math.dist(pose[:2], self.fix.pose[:2]) <= 0.2', ''),
     ('confirm: heading', '\n                and abs(math.remainder(pose[2] - self.fix.pose[2], math.tau)) <= 0.2', ''),
@@ -223,7 +224,7 @@ source, sys.path[:0] = sys.stdin.read(), [{0!r}, {0!r} + '/..', {0!r} + '/motion
 core = sys.modules['nav_core'] = types.ModuleType('nav_core')
 exec(compile(source, 'nav_core.py', 'exec'), core.__dict__)
 import on_product, pytest
-sys.exit(pytest.main(['-x', '-q', '--tb=line', '-p', 'no:cacheprovider', {0!r} + '/motion/test_spec.py', {0!r} + '/test_nav_core.py']))'''.format(str(HERE))
+sys.exit(pytest.main(['-x', '-q', '--tb=line', '-p', 'no:cacheprovider', {0!r} + '/test_nav_core.py', {0!r} + '/motion/test_spec.py']))'''.format(str(HERE))
 
 
 def tests(source):
@@ -236,7 +237,10 @@ def one(mutant):
     if SOURCE.count(old) != 1:
         return name, 'BROKEN', f'the text occurs {SOURCE.count(old)} times'
     try:
+        compile(SOURCE.replace(old, new), name, 'exec')
         code, said = tests(SOURCE.replace(old, new))
+    except SyntaxError as e:
+        return name, 'BROKEN', str(e)
     except subprocess.TimeoutExpired:
         return name, 'noticed', 'does not end'
     return name, {0: 'SURVIVED', 1: 'noticed'}.get(code, 'BROKEN'), said
@@ -247,7 +251,7 @@ if __name__ == '__main__':
     if code:
         sys.exit(f'the unchanged nav_core.py fails: {said}')
     with ThreadPoolExecutor(os.cpu_count()) as pool:
-        results = list(pool.map(one, MUTANTS))
+        results = list(pool.map(one, [m for m in MUTANTS if not sys.argv[1:] or m[0] in sys.argv[1:]]))
     for name, state, said in results:
         print(f'{state:9} {name:42} {said[:110]}')
     noticed = sum(state == 'noticed' for _, state, _ in results)

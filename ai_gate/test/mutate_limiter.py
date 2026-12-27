@@ -107,7 +107,10 @@ def one(mutant):
     if SOURCE.count(old) != 1:
         return name, 'BROKEN', f'the text occurs {SOURCE.count(old)} times'
     try:
+        compile(SOURCE.replace(old, new), name, 'exec')
         code, said = tests(SOURCE.replace(old, new))
+    except SyntaxError as e:
+        return name, 'BROKEN', str(e)
     except subprocess.TimeoutExpired:
         return name, 'noticed', 'does not end'
     return name, {0: 'SURVIVED', 1: 'noticed'}.get(code, 'BROKEN'), said

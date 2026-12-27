@@ -79,7 +79,7 @@ jobs:
       fail-fast: false
       matrix:
         section: [without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, quiet, junk]
-        round: [1, 2, 3]
+        round: [1]
     steps:
       - uses: actions/checkout@v4
 
@@ -102,7 +102,7 @@ jobs:
         run: |
           sudo cp -r ai_gate /opt/ai_gate_src
           dpkg -l | grep -E 'ros-jazzy-(navigation2|nav2-bt-navigator|fastrtps|rosbridge-server|rmw-fastrtps-cpp|sros2) ' | awk '{print $2, $3}'
-          sudo python3 -u /opt/ai_gate_src/test/nav_checks.py ${{ matrix.section }} /tmp/result.json
+          sudo ROUNDS=3 MINUTES=2 JUNK_SECONDS=20 python3 -u /opt/ai_gate_src/test/nav_checks.py ${{ matrix.section }} /tmp/result.json
 
       - name: Logs
         if: failure()

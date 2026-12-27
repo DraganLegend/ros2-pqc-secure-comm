@@ -838,7 +838,7 @@ class Navigator:
         if why != self.why:
             self.why, self.changed = why, True
             self.files.log(self.wall(), lease=why or 'ok')
-        if len(self.core.disk) != known:
+        if len(self.core.disk) != known or now - self.saved >= 1 and self.files.errors:  # perhaps there is room again
             self.files.save_goals(now, self.wall(), self.budget)
         if now - self.saved >= 1 or self.files.saved != self.files.marks():
             self.files.save_position(self.place.odometry)

@@ -106,11 +106,33 @@ sudo CLIENT_PYTHON=/path/to/venv/bin/python python3 ai_gate/test/bypass.py webso
 sudo CLIENT_PYTHON=/path/to/venv/bin/python python3 ai_gate/test/limiter_checks.py faults result.json   # 或 person、setup、core、load（10 分鐘）
 ```
 
-限制器的規則另有不需要 ROS 的測試：`test/test_limiter.py`，以及 `test/motion/on_product.py`（設計規格的測試與真 Nav2 錄製，改接 `limiter.py`）。
+限制器的規則另有不需要 ROS 的測試：`test/test_limiter.py`，以及 `test/motion/on_product.py`（設計規格的測試與真 Nav2 錄製，改接 `limiter.py` 與 `nav_core.py`）。
 `test/mutate_limiter.py` 逐一拿掉一項保護，確認測試會發現。
 
 CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機上，照上面的方式安裝後執行三輪。
 測試的安裝步驟先把 GitHub 映像裡任何人都能寫入的 `/opt` 等目錄改回 755；不改的話，檢查會拒絕啟動。
+
+## 導航核心：AI 只能說地名（還沒合進安裝程式）
+
+`nav_core.py` 讓 AI 叫機器人去設定檔裡的地點，開車的是機器人自己的 Nav2。AI 只能在 `/agent/request` 送三種 JSON：
+
+```json
+{"do": "navigate", "id": "trip-1", "to": "printer"}
+{"do": "stop"}
+{"do": "status"}
+```
+
+- **位置、速度、允許區和額度都來自 `core.json`**，AI 給不了座標。多一個欄位或不認得的地名就拒絕。
+- 核心每 0.1 秒檢查一次：位置是否在允許區內而且可信、輪子有沒有真的動、時間與距離、真人有沒有接手、Nav2 是否全部啟用。
+  任何一項不對，它就不再授權，限制器送零，並取消 AI 的目標。核心自己當掉或卡住時，限制器也會送零。
+- 真人用 RViz 下的導航照常，AI 取消不了。**直接發 `/cmd_vel` 的腳本在這個模式不會動**，因為分不出它是誰的。
+- 第一次啟動、電腦重新開機、定位跳到別處或換了地圖後，要由人確認位置，AI 才能再用。
+- Nav2 當掉而且 45 秒內不恢復時，由 systemd 從外面重新啟動一個指定的單位，10 分鐘最多 3 次。
+
+測試：`test/test_nav_core.py` 和 `test/mutate_core.py` 不需要 ROS；`test/nav_checks.py` 用真的 Nav2、SROS2 `Enforce` 與有慣性的模擬底盤，
+只能在測試機執行：`sudo python3 ai_gate/test/nav_checks.py person result.json`（其他段落見檔案最後）。`without` 段是對照：同樣的故障，沒有核心時會怎樣。
+
+限制：只量過 AMCL 一種定位；很慢的漂移（每公尺數公分）抓不到；門檻是在模擬中量的，實機要重量。實機與 ARM **未執行**。
 
 ## 已知限制
 
@@ -122,7 +144,7 @@ CI（`.github/workflows/ai_gate.yml`）每次都在全新的 Ubuntu 24.04 主機
   其他節點（interlock、入口、底盤驅動、導航）沒有這種檢查，沒反應時要由人重新啟動。
 - **來源（AI、interlock、導航）停止後，底盤最久 0.60 秒才收到零**，平常約 0.3 秒。這是收到零的時間，車子靜止還要加上煞車：速度 ÷ 減速度。
 - 限制器不分辨機器人自己的節點誰是誰：能用機器人金鑰的程式都可以當作遙控器或導航。它防的是 AI 與設定錯誤，不是被入侵的機器人節點。
-- 給之後的導航核心用的授權 socket 已寫好並用假核心測過，但還沒有核心，安裝時也不會啟用。
+- 導航核心（下一節）還沒合進安裝程式。照上面安裝時，AI 只有限速的速度指令。
 - 只管速度指令。導航目標、手臂、service、action 一律不開放給 AI；人工核准也沒有。
 - 不限制方向、位置和總距離。AI 可以用低速撞到東西，避障要由機器人自己負責。
 - 入口開著時，如果有人在 `robot.bash` 之外重新啟動底盤，要到下次檢查才會發現。重啟機器人節點後請再執行 `sudo ai-gate start`。
