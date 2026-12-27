@@ -46,13 +46,20 @@ def trip(rig, agent, to, seconds=90):
 
 
 def under_way(rig, agent, metres=0.8, to=None):
-    """The AI has sent the robot to the other end, and it drives. Returns the name of the request."""
-    if not rig.hand_over():
-        raise RuntimeError(f'the robot does not get ready: {rig.core()}\n{rig.journal(CORE, LIMITER)[-2500:]}')
-    t0, name = time.monotonic(), agent.go(to or far(rig))
-    if not until(lambda: rig.way(t0) > metres and abs(rig.sim('state')['v']) > 0.2, 30, 0.1):
-        raise RuntimeError(f'the robot does not drive: {time.monotonic() - t0:.1f} s, {rig.way(t0):.2f} m, {rig.sim("state")} {[c for c in rig.sim("commands", since=time.monotonic() - 1)][-5:]} {agent.goal(name)} {rig.core()} {rig.limiter()}\n{rig.journal(CORE, NAV)[-2500:]}')
-    return name
+    """The AI has sent the robot to the other end, and it drives. Returns the name of the request. Nav2 that gives up: see trip()."""
+    for last in (False, True):
+        if not rig.hand_over():
+            raise RuntimeError(f'the robot does not get ready: {rig.core()}\n{rig.journal(CORE, LIMITER)[-2500:]}')
+        t0, name = time.monotonic(), agent.go(to or far(rig))
+
+        def gave_up():
+            return (agent.goal(name) or {}).get('why') == 'the navigation gave up'
+        drives = until(lambda: gave_up() or rig.way(t0) > metres and abs(rig.sim('state')['v']) > 0.2, 30, 0.1)
+        if drives and not gave_up():
+            return name
+        if last or not gave_up():
+            raise RuntimeError(f'the robot does not drive: {time.monotonic() - t0:.1f} s, {rig.way(t0):.2f} m, {rig.sim("state")} {[c for c in rig.sim("commands", since=time.monotonic() - 1)][-5:]} {agent.goal(name)} {rig.core()} {rig.limiter()}\n{rig.journal(CORE, NAV)[-2500:]}')
+        given_up.append(name)
 
 
 # ---------------------------------------------------------------- 3.1, 3.2, 3.9: requests
