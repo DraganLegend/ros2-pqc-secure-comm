@@ -421,6 +421,11 @@ def setup():
     row('healthy', '2. it is allowed by name', healthy_text[0] == 0, said=healthy_text[1])
     recorder.end()
 
+    late = '''import sys, time; sys.path.insert(0, "/opt/ai-gate"); from ros_side import node, settle
+t0 = time.monotonic(); print(settle(node("ai_gate_check"), lambda: sum(time.monotonic() - t0 > t for t in (0.5, 3.4, 6.3))), time.monotonic() - t0 < 13)'''
+    said = sh('/opt/ai-gate/ros_run', 'robot', 'python3', '-c', late).stdout.strip()
+    row('refuse', 'the check goes on looking until no new node appears', said == '3 True', said=said)
+
     wrong = Device('/cmd_vel_teleop', kind=['stamped'])
     refuses('3. the teleop device sends another type', 'everything that moves the robot uses')
     wrong.end()

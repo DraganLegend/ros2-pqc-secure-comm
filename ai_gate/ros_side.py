@@ -24,6 +24,17 @@ def spin(n, seconds, until=lambda: False):
     return until()
 
 
+def settle(n, look):
+    """Returns look() once it has not changed for 5 s, or after 30 s. Nodes find each other in steps up to 3 s apart: the first look misses some."""
+    seen, since, end = look(), time.monotonic(), time.monotonic() + 30
+    while time.monotonic() < min(since + 5, end):
+        spin(n, 0.1)
+        now = look()
+        if now != seen:
+            seen, since = now, time.monotonic()
+    return seen
+
+
 def endpoints(infos):
     return sorted((i.node_namespace.rstrip('/') + '/' + i.node_name, i.topic_type) for i in infos)
 
@@ -32,9 +43,8 @@ def graph(wait_for, seconds, *topics):
     """Who publishes and who subscribes. Waits at most SECONDS until every topic has one of WAIT_FOR (subscribers or publishers)."""
     n = node('ai_gate_check')
     spin(n, float(seconds), lambda: all(getattr(n, 'count_' + wait_for)(t) for t in topics))
-    spin(n, 1.5)
-    return {t: {'subscribers': endpoints(n.get_subscriptions_info_by_topic(t)),
-                'publishers': endpoints(n.get_publishers_info_by_topic(t))} for t in topics}
+    return settle(n, lambda: {t: {'subscribers': endpoints(n.get_subscriptions_info_by_topic(t)),
+                                  'publishers': endpoints(n.get_publishers_info_by_topic(t))} for t in topics})
 
 
 def canary(seconds):
@@ -49,8 +59,7 @@ def stranger(seconds, *topics):
     """Which of these topics can a node without keys see? The canary shows that it can see anything at all."""
     n = node('ai_gate_stranger')
     canary_seen = spin(n, float(seconds), lambda: n.count_subscribers(CANARY) > 0)
-    spin(n, 3)
-    return {'canary': canary_seen, 'visible': [t for t in topics if n.count_subscribers(t) or n.count_publishers(t)]}
+    return {'canary': canary_seen, 'visible': settle(n, lambda: [t for t in topics if n.count_subscribers(t) or n.count_publishers(t)])}
 
 
 def listen(seconds, name, topic, type_):
