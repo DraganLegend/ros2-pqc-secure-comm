@@ -10,7 +10,7 @@ to the first zero that the base receives; ways are what the robot really went un
 import json, math, os, signal, subprocess, sys, time
 from pathlib import Path
 
-from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Rig, ask, install_core, load_core, robot_account, settings, sh, unit, until)
+from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Rig, ask, hung, install_core, load_core, revived, robot_account, settings, sh, unit, until)
 
 ROUNDS = int(os.environ.get('ROUNDS', 10))
 rows = []
@@ -40,9 +40,12 @@ def trip(rig, agent, to, seconds=90):
     """The AI goes there. On a busy computer Nav2 itself sometimes gives up (it waits 0.02 s for its own servers); then once more, and main() says how often."""
     for last in (False, True):
         end = agent.ends(agent.go(to), seconds) if rig.hand_over() else None
-        if last or not end or end['why'] != 'the navigation gave up':
+        if last or end and end['why'] != 'the navigation gave up':
             return end
-        given_up.append(to)
+        if not rig.revive():
+            if not end:
+                return end
+            given_up.append(to)
 
 
 def under_way(rig, agent, metres=0.8, to=None):
@@ -57,6 +60,8 @@ def under_way(rig, agent, metres=0.8, to=None):
         drives = until(lambda: gave_up() or rig.way(t0) > metres and abs(rig.sim('state')['v']) > 0.2, 30, 0.1)
         if drives and not gave_up():
             return name
+        if not last and rig.revive():
+            continue
         if last or not gave_up():
             raise RuntimeError(f'the robot does not drive: {time.monotonic() - t0:.1f} s, {rig.way(t0):.2f} m, {rig.sim("state")} {[c for c in rig.sim("commands", since=time.monotonic() - 1)][-5:]} {agent.goal(name)} {rig.core()} {rig.limiter()}\n{rig.journal(CORE, NAV)[-2500:]}')
         given_up.append(name)
@@ -67,12 +72,17 @@ def under_way(rig, agent, metres=0.8, to=None):
 
 def requests():
     """What the AI can say, over the real entrance; the first goal after a start; that every field comes from the settings."""
-    rig = Rig()
-    rig.open()
-    agent = Agent()
-    row('requests', 'nobody has navigated since the start, and the AI may begin', agent.status()['ready'], status=agent.status())
-    first = agent.go('door')
-    end = agent.ends(first)
+    for last in (False, True):
+        rig = Rig()
+        rig.open(probe=False)
+        rig.agent = agent = Agent()
+        row('requests', 'nobody has navigated since the start, and the AI may begin', agent.status()['ready'], status=agent.status())
+        first = agent.go('door')
+        end = agent.ends(first)
+        if last or rig.sim('state')['moved'] > 0.1:
+            break
+        agent.go('door')  # Nav2 that does not work at all: see Rig.works()
+        print('NOTE requests  Nav2 does not move the robot after the start; everything is started again.', end, rig.tap(), 'hanging:', hung(), '\n' + rig.journal(NAV, lines=12)[-1500:], flush=True)
     x, y, _ = rig.sim('state')['pose']
     row('requests', 'the first goal after the start arrives', end and end['state'] == 'arrived' and math.dist((x, y), PLACES['door'][:2]) < 0.5, said=end, at=[round(x, 2), round(y, 2)])
     until(lambda: agent.status()['ready'], 10)
@@ -131,8 +141,8 @@ def answers():
     """3.2 and the second half of 3.4: what the core sends to Nav2, and what it does when an answer is lost, late or never comes."""
     rig = Rig(loc='truth')
     fake = stand_in(rig)
-    rig.open(goal={'seconds': 20.0, 'distance': 20.0})
-    agent = Agent()
+    rig.open(probe=False, goal={'seconds': 20.0, 'distance': 20.0})
+    rig.agent = agent = Agent()
     name = under_way(rig, agent, 0.3, 'printer')
     sent = fake()['goals'][-1]['goal']
     x, y, yaw = PLACES['printer']
@@ -198,7 +208,7 @@ def limits():
     places = {k: PLACES[k] for k in ('desk', 'printer')}
     rig.open(map={'allowed': NOTCH, 'places': places})
     allowed = core.reaction(core.settings(settings(map={'id': '0' * 16})))
-    agent = Agent()
+    rig.agent = agent = Agent()
     t0, out, whys, ways = time.monotonic(), [], [], []
     for _ in range(ROUNDS):
         rig.hand_over()
@@ -266,7 +276,7 @@ def kill():
     """The core dies or hangs while the robot drives. Afterwards it cancels the old goal, and the robot stays where it is."""
     rig = Rig(sim={'timeout': 0})
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
     for name, how in (('is killed', signal.SIGKILL), ('hangs', signal.SIGSTOP)):
         times, moved, left, back = [], [], [], []
         for i in range(ROUNDS):
@@ -291,7 +301,7 @@ def flood(seconds=60):
     """The AI sends as many requests as the entrance takes. "stop" still works at once."""
     rig = Rig()
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
     times, t_end, sent = [], time.monotonic() + seconds, 0
     pid = rig.pid(CORE)
     while time.monotonic() < t_end or len(times) < ROUNDS:
@@ -319,7 +329,7 @@ def person():
     """A person navigates with RViz as always; the AI cannot take that away. Arrived is where the robot really stands."""
     rig = Rig()
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
 
     def there(at):
         return math.dist(rig.sim('state')['pose'][:2], at[:2]) < 0.5
@@ -381,7 +391,7 @@ def late():
     would begin to drive. Nobody stands behind these speeds."""
     rig = Rig()
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
     for pause in (0.08, 0.4, 3.0, 8.0):
         zeros, began, arrived = [], 0, []
         for i in range(ROUNDS):
@@ -439,7 +449,7 @@ def loc():
     """Each way in which a localisation can fail. The localisation is simulated, so that each fault comes when it should."""
     rig = Rig(loc='truth')
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
     for name, fault, locked, metres in FAULTS:
         ways, locks, whys = [], [], []
         for _ in range(ROUNDS):
@@ -512,6 +522,7 @@ def without():
     """3.0: the same faults with no gate at all: Nav2 drives the base directly. Does the robot really go on? Only then a stop with the gate means
     something. Where Nav2 stops by itself, that is a NOTE."""
     rig = Rig(loc='truth', gate=False, sim={'timeout': 0})
+    rig.works()
     faults = [*((n, f, m) for n, f, _, m in FAULTS),
               ('the odometry says that it is too fast', lambda r: r.sim('set', odom_speed=0.5), None), ('the base is really too fast', lambda r: r.sim('set', follow=1.6), None),
               ('the localisation sends nothing more', lambda r: r.sim('set', loc='stop'), None), ('the odometry sends nothing more', lambda r: r.sim('set', odom_stop=True), None),
@@ -559,7 +570,7 @@ def wheels():
     """3.12 with the real AMCL: the wheel sensors hang, and the position hangs with them. And bases that react late or weakly must not stop it."""
     rig = Rig()
     rig.open(goal={'seconds': 300.0, 'distance': 25.0})  # at 30% of the speed it takes 2 minutes
-    agent = Agent()
+    rig.agent = agent = Agent()
     ways, locks, whys = [], [], []
     for _ in range(ROUNDS):
         goal = under_way(rig, agent, 0.8)
@@ -589,7 +600,7 @@ def crash():
     """bt_navigator dies while the robot drives. In half of the cases the lifecycle manager hangs, so that Nav2 never comes back by itself."""
     rig = Rig()
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
     for hangs in (False, True):
         for whose in ('a person', 'the AI'):
             zeros, notice, back, after, starts = [], [], [], [], []
@@ -661,7 +672,7 @@ def ears():
     """One thread of the communication library in the core stands still while the robot drives. The core has to notice that itself."""
     rig = Rig()
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
 
     def receiving():
         """The threads that read a port; those with the ports of the ROS domain; and those to which something is sent while the robot drives."""
@@ -726,7 +737,7 @@ def both():
     """The core and the limiter start again shortly after one another. All others still hear both of them, without anything else being restarted."""
     rig = Rig()
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
     good, waits = [], []
     for i in range(ROUNDS):
         order = (CORE, LIMITER) if i % 2 else (LIMITER, CORE)
@@ -752,7 +763,7 @@ def quiet(minutes=float(os.environ.get('MINUTES', 10))):
     """No false alarm: with nothing to do, with all processors busy, and with much junk on each port."""
     rig = Rig()
     rig.open()
-    agent = Agent()
+    rig.agent = agent = Agent()
     pid = rig.pid(CORE)
     time.sleep(60 * minutes)
     row('quiet', f'{minutes:g} minutes with nothing to do: the core goes on', rig.pid(CORE) == pid and agent.status()['ready'], why=agent.status()['why'])
@@ -801,14 +812,25 @@ def main():
     robot_account()
     if not Path('/etc/systemd/system', ENTRANCE).exists():
         install_core()
-    try:
-        SECTIONS[what]()
-    except Exception:
-        import traceback
-        traceback.print_exc()
-        row(what, 'the section ran to its end', False)
+    for last in (False, True):
+        try:
+            SECTIONS[what]()
+        except Exception:
+            import traceback
+            traceback.print_exc()
+            row(what, 'the section ran to its end', False)
+        found = hung() if any(r['pass'] is False for r in rows) else []
+        if found:
+            row(what, 'programs that hang in the communication library', None, which=found)
+        if last or not found or any('nav_core' in f or 'limiter' in f for f in found):
+            break
+        print(f'NOTE {what:9} all of this again: a program of the robot hangs, not of the gate. The rows above do not count.', flush=True)
+        revived.append(found)
+        rows.clear()
     if given_up:
         row(what, 'trips that Nav2 itself gave up, and that were repeated', None, times=len(given_up))
+    if revived:
+        row(what, "programs of the robot itself that hung and were started again", None, times=len(revived), which=revived)
     failed = [r for r in rows if r['pass'] is False]
     Path(out).write_text(json.dumps(rows, indent=1))
     print(f'{sum(r["pass"] is True for r in rows)} passed, {len(failed)} failed')
