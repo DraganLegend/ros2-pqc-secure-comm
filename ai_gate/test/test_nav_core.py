@@ -874,6 +874,18 @@ def test_a_lock_is_on_the_disk_at_once(w):
     assert json.loads((w.tmp / 'position.json').read_text())['position']['lock'] == 'test'
 
 
+def test_a_lock_does_not_wait_for_the_disk_but_a_goal_does(w, monkeypatch):
+    waited = []
+    monkeypatch.setattr(nav_core.os, 'fsync', waited.append)
+    w.nav.locator.lock('test')
+    w.files.save_position(None)
+    w.files.work(0)
+    assert json.loads((w.tmp / 'position.json').read_text())['position']['lock'] == 'test' and not waited
+    w.files.save_goals(w.now, 0, w.nav.budget)
+    w.files.work(0)
+    assert waited
+
+
 def test_position_is_saved_once_a_second(w):
     def saved():
         return json.loads((w.tmp / 'position.json').read_text())['position']['fix'][0]

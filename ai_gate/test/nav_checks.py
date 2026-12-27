@@ -472,8 +472,7 @@ def loc():
         rig.sim('jump', by=[0.0, 1.0, 0.0])
         until(lambda: rig.core().get('lock'), 8)
         restart(rig, signal.SIGKILL)
-        time.sleep(4)
-        kept.append(bool(rig.core().get('lock')))
+        kept.append(bool(rig.core().get('lock')))  # from the disk: it has not seen the position yet
         repair(rig)
         rig.hand_over()
         time.sleep(1.2)  # the position is saved once a second
@@ -658,22 +657,22 @@ def ears():
     agent = Agent()
 
     def receiving():
-        """The threads that read a port, and those of them to which something is sent while the robot drives."""
+        """The threads that read a port; those with the ports of the ROS domain; and those to which something is sent while the robot drives."""
         pid = rig.pid(CORE)
         names = [n for n in threads(pid) if n.startswith('dds.udp.')]
         before = [switches(pid, n) for n in names]
         time.sleep(3)
-        return names, [n for n, b in zip(names, before) if sum(switches(pid, n)) - sum(b) > 6]
+        return names, [n for n in sorted(names) if 7400 <= int(n[8:]) < 7650], [n for n, b in zip(names, before) if sum(switches(pid, n)) - sum(b) > 6]
     under_way(rig, agent, 0.3)
     names = threads(rig.pid(CORE))
-    udp, busy = receiving()
-    row('ears', 'the threads that are watched exist', len(udp) >= 3 and len(busy) >= 3 and any(n.startswith('dds.ev') for n in names), threads=names, something_arrives=busy)
+    udp, ports, busy = receiving()
+    row('ears', 'the threads that are watched exist', len(ports) == 3 and set(ports) <= set(busy) and any(n.startswith('dds.ev') for n in names), threads=names, something_arrives=busy)
     clock = next(n for n in names if n.startswith('dds.ev'))
-    for number, limit in (*((i, 8) for i in range(len(busy))), (None, 15)):
+    for number, limit in (*((i, 8) for i in range(len(ports))), (None, 15)):
         times, back = [], []
         for _ in range(ROUNDS):
             under_way(rig, agent, 0.4)
-            target = clock if number is None else receiving()[1][number]  # the ports change with each start
+            target = clock if number is None else receiving()[1][number]  # their numbers change with each start
             if not abs(rig.sim('state')['v']) > 0.2:  # it has arrived meanwhile
                 under_way(rig, agent, 0.4)
             pid, t0 = rig.pid(CORE), time.monotonic()
@@ -683,18 +682,18 @@ def ears():
             back.append(bool(rig.hand_over(60)))
             if tracer:
                 tracer.kill()
-        role = 'the thread with the clock' if number is None else f'receiving thread {number + 1} of {len(busy)}'
+        role = 'the thread with the clock' if number is None else f'receiving thread {number + 1} of {len(ports)}'
         row('ears', f'{role} hangs: zero at the base within {limit} s, and it is usable again by itself', all(t is not None and t <= limit for t in times) and all(back), seconds=times, thread=target)
-    for name in set(udp) - set(busy):  # it has nothing to do, so nobody sees that it hangs, and it should not matter
+    for name in set(udp) - set(ports):  # it has next to nothing to do, so perhaps nobody sees that it hangs, and it should not matter
         under_way(rig, agent, 0.4)
-        all_, now = receiving()
+        all_, now, _ = receiving()
         pid, (target, *_) = rig.pid(CORE), [n for n in all_ if n not in now] or [name]
         tracer = hang(pid, target)
         time.sleep(20)
         same = rig.pid(CORE) == pid
         ready = rig.hand_over(60)
         end = trip(rig, agent, far(rig))
-        row('ears', 'a receiving thread hangs to which nothing is sent: a new goal of the AI still arrives', bool(tracer and ready and end) and end['state'] == 'arrived', thread=target, noticed=not same, said=end)
+        row('ears', 'the other receiving thread hangs, to which next to nothing is sent: a new goal of the AI still arrives', bool(tracer and ready and end) and end['state'] == 'arrived', thread=target, noticed=not same, said=end)
         if tracer:
             tracer.kill()
     # The control: the same with a core that does not look at its threads.

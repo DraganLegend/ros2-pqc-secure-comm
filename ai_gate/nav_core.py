@@ -513,7 +513,8 @@ class Files:
     """What has to survive a crash of this process. `ids`: the goals that may still be active; if they are lost, a goal of the AI looks like one
     of a person, so an unreadable file is an error for a person to look at. `position`: if that is lost, a person confirms it again.
 
-    work() writes, in a thread of its own: a disk can need longer for that than a lease is valid."""
+    work() writes, in a thread of its own: a disk can need longer for that than a lease is valid. It does not wait until the position is
+    on the disk itself: that only matters if the computer loses its power, and after a start of the computer a person confirms it anyway."""
 
     def __init__(self, folder, now, wall, boot_id):
         self.folder, self.errors, self.boot = Path(folder), {}, boot_id
@@ -543,7 +544,7 @@ class Files:
         text = json.dumps(m)
         with self.more:
             self.number += 1
-            self.todo[name] = self.number, text, sure or name in self.todo and self.todo[name][2]
+            self.todo[name] = self.number, text, sure
             self.more.notify()
             return self.number
 
@@ -585,8 +586,7 @@ class Files:
     def save_position(self, odometry):
         """Once a second, and at once when a lock or a loss is new. `odometry`: who published it, see Amcl."""
         if 'fix' in self.position:
-            sure = self.saved != self.marks() or 'position.json' in self.errors
-            self.write('position.json', {'boot': self.boot, 'odometry': odometry, 'position': self.position}, sure)
+            self.write('position.json', {'boot': self.boot, 'odometry': odometry, 'position': self.position}, False)
             self.saved = self.marks()
 
     def log(self, wall, **what):
