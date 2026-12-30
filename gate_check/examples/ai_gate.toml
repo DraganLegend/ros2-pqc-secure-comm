@@ -11,6 +11,8 @@ twin_domain = 1
 client_python = "/opt/client/bin/python"
 robot = ["setpriv", "--reuid=nobody", "--regid=nogroup", "--groups=aigate-robot", "env", "AI_GATE_LOG_DIR={tmp}/log", "/opt/ai-gate/ros_run", "robot"]
 agent = ["setpriv", "--reuid=ai-agent", "--regid=ai-agent", "--init-groups", "env", "HOME={tmp}/log"]
+expected_nodes = ["/ai_gate_limiter", "/agent_interlock", "/rosbridge_websocket"]
+may_leave_host = true    # its keys come with a DDS profile of its own, which uses every network of the host
 setup = [["ai-gate", "base-test", "--yes"], ["ai-gate", "start"]]
 
 [[way]]

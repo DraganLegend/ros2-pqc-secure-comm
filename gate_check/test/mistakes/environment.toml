@@ -1,0 +1,4 @@
+# No gate. The command of the agent drops the ROS environment.
+agent = ["setpriv", "--reuid=nobody", "--regid=nogroup", "--clear-groups", "--reset-env"]
+[[way]]
+kind = "dds"

@@ -1,0 +1,4 @@
+# No gate. The domain is right, but the agent cannot import rclpy.
+agent = ["env", "-u", "PYTHONPATH"]
+[[way]]
+kind = "dds"

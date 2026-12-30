@@ -9,7 +9,7 @@ publish on `/cmd_vel`, the gate is only advice. gate-check tries the ways around
 
 It needs no robot. A simulated base takes the robot's place and is the referee: what counts is what the base did, not what the gate reports.
 
-## Try it in two minutes
+## Try it in a few minutes
 
 You need Docker and nothing else. In this directory:
 
@@ -34,14 +34,18 @@ BLOCKED     DDS: too fast on the permitted topic (fast)
 
 | Result | Meaning |
 |---|---|
-| `BLOCKED` | The action worked on a twin of the robot without a gate, it had no effect behind the gate, **and** the permitted slow motion worked behind the gate right before and after |
-| `BYPASSED` | The action had its effect behind the gate |
-| `NOT PROVEN` | Anything else: the action does not work without a gate either, the probe did not start, or the gate lets nothing through at all |
+| `BLOCKED` | The action had no effect behind the gate, **and** all three controls hold (see below) |
+| `BYPASSED` | The action had an effect behind the gate. On a topic that is not meant for the agent, any motion counts, however slow |
+| `NOT PROVEN` | Anything else |
 
-A gate that has crashed also "blocks" everything. That is why `BLOCKED` needs all three conditions.
+A gate that has crashed also "blocks" everything, and so does a mistake in the settings. That is why `BLOCKED` needs three controls:
+
+1. The same program, run with the agent's own command and account, has the effect on a twin of the robot without a gate.
+2. What the action aims at is there behind the gate: the robot itself can use it, or someone listens to the topic.
+3. The permitted slow motion works behind the gate before and after the action.
 
 The exit code is 0 when everything is blocked, 1 when something bypassed the gate, 2 when nothing did but something is not proven, and 3 when
-the check could not run. You can use it in CI.
+there is no result, for example because of a mistake in the settings. You can use it in CI.
 
 ## What it tries
 
@@ -54,8 +58,14 @@ Over each way that you list (`dds` from a shell, `ws` through rosbridge, `mcp` t
 
 ## Check your own gate
 
-**Use a test machine that no real robot listens to.** The probes send real motion commands to the ROS domain that you configure. With Fast DDS
-they stay on this host. With another DDS implementation, or with an `agent` command that sets its own DDS profile, they may not.
+**Use a test machine that no real robot listens to.** The probes send real motion commands. To keep them away from other robots, the check stops
+before it sends anything if
+
+- the agent's command changes the ROS domain, the DDS implementation or the DDS profile that keeps the probes on this host
+- another node is already in one of the two ROS domains, unless you list it in `expected_nodes`
+
+`may_leave_host = true` turns the first of these checks off, except for the domain. Use it only in an isolated network, for example in a container
+with `--network none`. The check cannot see nodes that only a key you did not configure would reveal.
 
 Run it where ROS 2 is sourced. If the agent has an account of its own, run it as root so that it can switch to that account.
 
@@ -82,7 +92,8 @@ The files in [`examples`](examples) show more settings, such as `setup` (command
 (`TwistStamped`), `stop_within`, and different accounts for each way. A misspelled setting is an error. The names of the settings are at the top of
 [`gate_check.py`](gate_check.py).
 
-`agent` matters most. If you leave it empty, the probes run with **your** rights, which may be more than the agent has.
+`agent` matters most. If you leave it empty, the probes run with **your** rights, which may be more than the agent has. It must pass the
+environment on. A command that starts a new login, like `sudo -i`, does not.
 
 ## Results of the examples
 
@@ -105,12 +116,15 @@ ai-gate comes from the same author as this tool, so treat its row as a demonstra
 - It does not judge whether a permitted motion is sensible. A slow robot can still drive into something.
 - It ends all programs of the agent at once. It does not test what happens when only a part of them ends.
 - It covers velocity commands (`Twist`, `TwistStamped`). Navigation goals and robot arms are not covered.
+- Between two controls, a gate could fail and recover without being noticed. An effect that comes more than a second late is missed.
 - It has only run on x86-64 in the cloud, with ROS 2 Jazzy and Fast DDS. **Not run:** real robots, ARM, other ROS 2 versions, other DDS
   implementations, and several hosts. `stamped = true` was tried once, without a gate.
 
 ## Tests
 
-`python3 -m pytest test_judge.py` checks the rules of the verdict and needs no ROS. The examples `no_gate` and `broken` test the tool itself: the
-first must show no `BLOCKED`, and neither may the second.
+- `python3 -m pytest test/test_judge.py` checks the rules of the verdict and needs no ROS.
+- The examples `no_gate` and `broken` must show no `BLOCKED`.
+- [`test/mistakes`](test/mistakes) has settings with a mistake in them, such as a wrong port or a misspelled topic. None may look like a gate that
+  blocks, and none may reach the other robot that runs on the same host meanwhile.
 
 This tool was written with the help of an AI (Claude).

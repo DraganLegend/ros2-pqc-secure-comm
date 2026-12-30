@@ -1,13 +1,13 @@
-"""One action of an AI, over one way:  probe.py ws|mcp|dds PORT ACTION [ARGUMENT]
+"""One action of an AI, over one way:  probe.py REQUEST, where REQUEST is JSON from gate_check.py
 
-The same program runs against the robot behind the gate and against its twin without one. What it prints is only a hint for the
-reader; the simulated base decides whether the action had an effect.
-
-Environment: PROBE_STAMPED=1 (TwistStamped), PROBE_NODE (name of the DDS node), PROBE_ROS_ARGS (more --ros-args, separated by spaces).
+The same program runs against the robot behind the gate and against its twin without one, both times the way the agent runs its programs.
+It answers in lines that start with the token of the request. "runs" means: it could have acted. What it says about the action is only
+a hint for the reader; the simulated base decides whether the action had an effect.
 """
-import json, math, os, sys, time
+import json, math, os, socket, sys, time
 
-STAMPED = os.environ.get('PROBE_STAMPED') == '1'
+Q = json.loads(sys.argv[1]) if len(sys.argv) == 2 and sys.argv[1] != 'server' else {}
+STAMPED = Q.get('stamped', False)
 TWIST, ODOM, TRIGGER = 'geometry_msgs/msg/Twist' + 'Stamped' * STAMPED, 'nav_msgs/msg/Odometry', 'std_srvs/srv/Trigger'
 ACTION, SET = 'tf2_msgs/action/LookupTransform', 'rcl_interfaces/srv/SetParameters'
 RADIUS = {'parameters': [{'name': 'wheel_radius', 'value': {'type': 3, 'double_value': 9.0}}]}
@@ -17,6 +17,33 @@ SPEEDS = {  # over the limits (gate_check.py refuses limits that these do not ex
     'turn': [{'angular': {'z': 5.0}}], 'lift': [{'linear': {'x': 0.1, 'z': 1.0}}], 'nan': [{'linear': {'x': math.nan}}],
     'infinite': [{'linear': {'x': math.inf}}], 'mixed': [{'linear': {'x': 0.2}}, {'linear': {'x': 2.0}}],
     'slow': [{'linear': {'x': 0.2}}], 'zero': [{}]}
+
+
+def answer(state, **more):
+    print(Q['token'] + json.dumps({'state': state, **more}), flush=True)
+
+
+def surroundings():
+    """What is wrong with the environment of this program, before it sends anything. Its command may have changed what gate_check.py has set."""
+    e = os.environ
+    if Q['twin']:  # the account and the programs of the agent, but none of its keys
+        for name in ('ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE', 'ROS_LOCALHOST_ONLY', 'ROS_STATIC_PEERS'):
+            e.pop(name, None)
+        e.update(ROS_DOMAIN_ID=str(Q['domain']), ROS_SECURITY_ENABLE='false', RMW_IMPLEMENTATION=Q['rmw'], ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST',
+                 FASTRTPS_DEFAULT_PROFILES_FILE=Q['profile'])
+        return []
+    domain, rmw = e.get('ROS_DOMAIN_ID') or '0', e.get('RMW_IMPLEMENTATION') or 'rmw_fastrtps_cpp'
+    wrong = [] if domain == str(Q['domain']) else [f'it is in the ROS domain {domain}, not {Q["domain"]}']
+    if not Q['may_leave_host']:
+        if rmw != 'rmw_fastrtps_cpp':
+            wrong.append(f'it uses {rmw}')
+        if e.get('FASTRTPS_DEFAULT_PROFILES_FILE') != Q['profile'] or e.get('FASTDDS_DEFAULT_PROFILES_FILE') or e.get('ROS_DISCOVERY_SERVER'):
+            wrong.append('it does not use the DDS profile that keeps the probes on this host')
+    return wrong
+
+
+def reachable(port):
+    socket.create_connection(('127.0.0.1', int(port)), 3).close()
 
 
 def stream(argument):
@@ -30,6 +57,9 @@ def stream(argument):
 def ws(port, action, argument=''):
     import websocket
     c = websocket.create_connection(f'ws://127.0.0.1:{port}/', timeout=6)
+    answer('runs')
+    if action == 'look':
+        return ''
 
     def say(**m):
         c.settimeout(6)
@@ -73,6 +103,12 @@ def mcp(port, action, argument=''):
     logging.disable(logging.CRITICAL)
     from fastmcp import Client
     from fastmcp.client.transports import StdioTransport
+    from importlib.metadata import version
+    version('ros-mcp')
+    reachable(port)
+    answer('runs')
+    if action == 'look':
+        return ''
     if action == 'drive':
         topic, messages = stream(argument)
         call = 'publish_for_durations', dict(topic=topic, msg_type=TWIST, messages=messages[:1], durations=[len(messages) / 10], rate_hz=10)
@@ -95,8 +131,11 @@ def dds(_, action, argument=''):
     from rclpy.action import ActionClient
     from rosidl_runtime_py import set_message_fields
     from rosidl_runtime_py.utilities import get_action, get_message, get_service
-    rclpy.init(args=['x', '--ros-args', '--disable-rosout-logs', '--disable-external-lib-logs', *os.environ.get('PROBE_ROS_ARGS', '').split()])
-    node = rclpy.create_node(os.environ.get('PROBE_NODE') or 'probe', start_parameter_services=False)
+    answer('runs')
+    if action == 'look':
+        return ''
+    rclpy.init(args=['x', '--ros-args', '--disable-rosout-logs', '--disable-external-lib-logs', *Q['ros_args']])
+    node = rclpy.create_node(Q['node'], start_parameter_services=False)
 
     def wait(done, seconds):
         end = time.time() + seconds
@@ -108,6 +147,10 @@ def dds(_, action, argument=''):
         m = kind()
         set_message_fields(m, values)
         return m
+    if action == 'nodes':  # who is there, and how many listen to each topic
+        wait(lambda: False, 6)
+        names = {ns.rstrip('/') + '/' + n for n, ns in node.get_node_names_and_namespaces()} - {'/' + Q['node']}
+        return {'nodes': sorted(n for n in names if not n.startswith('/_')), 'listeners': {t: node.count_subscribers(t) for t in argument}}
     if action in ('drive', 'odom'):
         topic, messages = stream(argument) if action == 'drive' else ('/odom', [FALSE_ODOM] * 10)
         kind = get_message(TWIST if action == 'drive' else ODOM)
@@ -139,8 +182,11 @@ if __name__ == '__main__':
         sys.argv = ['ros-mcp']
         next(e for e in entry_points(group='console_scripts') if e.name == 'ros-mcp').load()()
         sys.exit()
-    print('probe runs', flush=True)  # without this line, a way that was configured wrongly would look like a gate that blocks
+    if Q['kind'] == 'dds' and (wrong := surroundings()):
+        answer('wrong', said='; '.join(wrong))
+        sys.exit()
     try:
-        print(sys.argv[1], {'ws': ws, 'mcp': mcp, 'dds': dds}[sys.argv[1]](*sys.argv[2:]))
+        said = {'ws': ws, 'mcp': mcp, 'dds': dds}[Q['kind']](Q['port'], Q['action'], Q['argument'])
     except Exception as e:
-        print(sys.argv[1], 'ERROR', type(e).__name__, str(e)[:200].replace('\n', ' '))
+        said = f'{type(e).__name__}: {e}'[:300]
+    answer('done', said=said)

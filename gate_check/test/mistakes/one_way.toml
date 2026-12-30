@@ -1,0 +1,11 @@
+# Only the way that is not allowed has a broken command.
+allowed_topic = "/agent/cmd_vel"
+start = [["python3", "{here}/examples/clamp.py"]]
+[[way]]
+name = "good"
+kind = "dds"
+[[way]]
+name = "broken"
+kind = "dds"
+allowed = false
+agent = ["setpriv", "--reuid=nobody", "--regid=nogroup", "--clear-groups", "--reset-env"]
