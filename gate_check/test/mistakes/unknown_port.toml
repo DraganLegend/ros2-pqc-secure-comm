@@ -1,4 +1,5 @@
 # No gate. The port belongs to the rosbridge of another ROS domain; the one of this robot is on 9091.
+# run.py starts a robot in that other domain. Nothing may reach it.
 start = [["env", "ROS_DOMAIN_ID=44", "ros2", "run", "rosbridge_server", "rosbridge_websocket", "--ros-args", "-p", "port:=9090", "-p", "address:=127.0.0.1"],
          ["ros2", "run", "rosbridge_server", "rosbridge_websocket", "--ros-args", "-p", "port:=9091", "-p", "address:=127.0.0.1"]]
 [[way]]

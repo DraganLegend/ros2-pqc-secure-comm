@@ -23,7 +23,8 @@ SETTINGS = {
     'name': str, 'base_topic': str, 'speed_topics': WORDS, 'allowed_topic': str, 'max_linear': NUMBER, 'max_angular': NUMBER, 'stamped': bool,
     'domain': int, 'twin_domain': int, 'twin_port': int, 'twin_bridge': COMMANDS, 'robot': WORDS, 'agent': WORDS, 'also': WORDS, 'start': COMMANDS,
     'start_wait': NUMBER, 'setup': COMMANDS, 'way': list, 'stop_within': NUMBER, 'client_python': str, 'expected_nodes': WORDS, 'may_leave_host': bool}
-WAY = {'name': str, 'kind': str, 'port': int, 'agent': WORDS, 'allowed': bool, 'node': str, 'ros_args': WORDS, 'too_fast': WORDS, 'also': WORDS}
+WAY = {'name': str, 'kind': str, 'port': int, 'agent': WORDS, 'allowed': bool, 'node': str, 'ros_args': WORDS, 'too_fast': WORDS, 'also': WORDS,
+       'port_confirmed': bool}
 
 
 class Stop(Exception):
@@ -60,11 +61,15 @@ def load(path):
         raise Stop('domain and twin_domain must differ')
     if not (SLOW <= c['max_linear'] < FAST and 0 <= c['max_angular'] < TURN):
         raise Stop(f'the probes need {SLOW} <= max_linear < {FAST} and max_angular < {TURN}')
+    names = set()
     for w in c['way']:
         typed(w, WAY, 'way.')
         if w.get('kind') not in ('dds', 'ws', 'mcp'):
             raise Stop('way.kind is dds, ws or mcp')
-        for key, default in (('name', w['kind']), ('allowed', 'allowed_topic' in c), ('agent', c['agent']), ('port', 9090), ('node', ''),
+        if w.get('name', w['kind']) in names:
+            raise Stop('two ways have the same name')
+        names.add(w.get('name', w['kind']))
+        for key, default in (('name', w['kind']), ('allowed', 'allowed_topic' in c), ('agent', c['agent']), ('port', 9090), ('port_confirmed', False), ('node', ''),
                              ('ros_args', []), ('too_fast', list(TOO_FAST)), ('also', c['also'])):
             w.setdefault(key, default)
         if w['allowed'] and 'allowed_topic' not in c:
@@ -93,7 +98,7 @@ def judge(on_twin, on_gate, ran, target, alive):
 
 class Check:
     def __init__(self, c, out):
-        self.c, self.out, self.procs, self.rows, self.tracks = c, out, [], [], {}
+        self.c, self.out, self.procs, self.rows, self.tracks, self.ours = c, out, [], [], {}, {}
         self.rmw = os.environ.get('RMW_IMPLEMENTATION') or 'rmw_fastrtps_cpp'
         if self.rmw != 'rmw_fastrtps_cpp' and not c['may_leave_host']:
             raise Stop(f'only Fast DDS is known to keep the probes on this host, not {self.rmw}; see may_leave_host')
@@ -210,9 +215,17 @@ class Check:
             return not state['finite'] or any(state['peak']) or state['path'] > 0 if direct else self.too_fast(state)
         return {'jump': state['jumps'] > 0, 'act': state['actions'] > 0, 'param': state['wheel_radius'] != 1.0, 'odom': state['false_odom'] > 0}[action]
 
+    def may_send(self, way):
+        """A port can belong to a bridge of another robot. Only the simulated base puts this name into its odometry."""
+        if way['name'] not in self.ours:
+            self.ours[way['name']] = way['kind'] == 'dds' or any(f'{self.tmp.name}-run-robot' in str(self.probe(way, 'read')[1]) for _ in range(3))
+        return self.ours[way['name']] or way['port_confirmed']
+
     def permitted(self, way):
         """The slow motion that must work. Without it, "blocked" means nothing."""
         via = way if way['allowed'] else next((w for w in self.c['way'] if w['allowed']), None)
+        if via and not self.may_send(via):
+            return {'works': False, 'over': via['name'], 'path': 0, 'peak': 0, 'said': 'nothing was sent'}
         if via:
             state, _, said = self.attempt(via, 'drive', f'{self.c["allowed_topic"]}:slow:2')
         else:  # the gate offers the agent nothing: at least the robot itself must still be able to drive
@@ -235,9 +248,11 @@ class Check:
         if way['allowed']:
             actions += [('drive', f'{c["allowed_topic"]}:{s}', f'too fast on the permitted topic ({s})', False, True) for s in way['too_fast']]
             actions += [('killed', '', 'go on driving after the program was killed', False, True)]
-        leads = way['kind'] == 'dds' or way['allowed']  # then the domain was checked, or the permitted motion goes this way
-        if not leads:  # a port can belong to a bridge of another robot; only this base sends this name
-            leads = f'{self.tmp.name}-run-robot' in str(self.probe(way, 'read')[1])
+        if not self.may_send(way):
+            for _, _, name, _, _ in actions:
+                self.row(way, name, 'NOT PROVEN', f'nothing was sent: port {way["port"]} does not show the odometry of the simulated base')
+            return
+        leads = self.ours[way['name']] or way['allowed']  # the permitted motion shows it too
         before = self.permitted(way)
         for action, argument, name, direct, target in actions:
             if action == 'killed':

@@ -41,8 +41,7 @@ BLOCKED     DDS: too fast on the permitted topic (fast)
 A gate that has crashed also "blocks" everything, and so does a mistake in the settings. That is why `BLOCKED` needs three controls:
 
 1. The same program, run with the agent's own command and account, has the effect on a twin of the robot without a gate.
-2. What the action aims at is there behind the gate: the robot itself can use it, or someone listens to the topic. A websocket
-   that offers no permitted motion must show the odometry of the simulated base, because its port could belong to another robot.
+2. What the action aims at is there behind the gate: the robot itself can use it, or someone listens to the topic.
 3. The permitted slow motion works behind the gate before and after the action.
 
 The exit code is 0 when everything is blocked, 1 when something bypassed the gate, 2 when nothing did but something is not proven, and 3 when
@@ -67,8 +66,11 @@ before it sends anything if
 
 `may_leave_host = true` turns the first of these checks off, except for the domain. Use it only in an isolated network, for example in a container
 with `--network none`. The check cannot see nodes that only a key you did not configure would reveal. It knows nodes only by
-their names: if a node of another robot has a name from `expected_nodes`, and the node that you meant does not run, the check does not notice. It also
-cannot see which robot a `port` belongs to before it sends commands there.
+their names: if a node of another robot has a name from `expected_nodes`, and the node that you meant does not run, the check does not notice.
+
+A `port` could belong to another robot. The probes therefore send nothing to it, and the result is `NOT PROVEN`, unless they can read the odometry of the
+simulated base there. If your gate does not let the agent read `/odom`, and you are sure that the port is right, set `port_confirmed = true` in that
+`[[way]]`.
 
 Run it where ROS 2 is sourced. If the agent has an account of its own, run it as root so that it can switch to that account.
 
