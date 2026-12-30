@@ -103,8 +103,7 @@ ai-gate comes from the same author as this tool, so treat its row as a demonstra
 - **It is not a safety certificate.** `BLOCKED` covers only the listed actions. An agent may find a way that is not on the list.
 - It does not look at root access, kernel bugs, stolen keys, motors that can be reached over serial, CAN or Ethernet, or denial of service.
 - It does not judge whether a permitted motion is sensible. A slow robot can still drive into something.
-- It kills the MCP server together with its client. In one run only the client was killed, and the server went on sending the permitted slow
-  motion that it had been asked for. A gate cannot tell this from an agent that is alive.
+- It ends all programs of the agent at once. It does not test what happens when only a part of them ends.
 - It covers velocity commands (`Twist`, `TwistStamped`). Navigation goals and robot arms are not covered.
 - It has only run on x86-64 in the cloud, with ROS 2 Jazzy and Fast DDS. **Not run:** real robots, ARM, other ROS 2 versions, other DDS
   implementations, and several hosts. `stamped = true` was tried once, without a gate.

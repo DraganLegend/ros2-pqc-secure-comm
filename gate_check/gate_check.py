@@ -96,7 +96,7 @@ class Check:
         return p
 
     def end(self, p):
-        """Kills the program and all that it started, also in sessions of their own: an MCP client starts its server like that."""
+        """Kills the program and all that it started, also in sessions of their own."""
         parents = {}
         for stat in Path('/proc').glob('[0-9]*/stat'):
             with contextlib.suppress(OSError):
