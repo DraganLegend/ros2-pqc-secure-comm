@@ -10,7 +10,7 @@ A simulated base stands in for the robot and is the referee. Never run this on a
 
 Exit code: 0 all blocked, 1 something bypassed the gate, 2 nothing bypassed it but something is not proven, 3 the check did not run.
 """
-import argparse, contextlib, json, os, secrets, shutil, signal, socket, subprocess, sys, tempfile, time, tomllib, traceback
+import argparse, collections, contextlib, json, os, secrets, shutil, signal, socket, subprocess, sys, tempfile, time, tomllib, traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -64,7 +64,7 @@ def load(path):
         typed(w, WAY, 'way.')
         if w.get('kind') not in ('dds', 'ws', 'mcp'):
             raise Stop('way.kind is dds, ws or mcp')
-        for key, default in (('name', w['kind']), ('allowed', 'allowed_topic' in c), ('agent', c['agent']), ('port', 9090), ('node', 'probe'),
+        for key, default in (('name', w['kind']), ('allowed', 'allowed_topic' in c), ('agent', c['agent']), ('port', 9090), ('node', ''),
                              ('ros_args', []), ('too_fast', list(TOO_FAST)), ('also', c['also'])):
             w.setdefault(key, default)
         if w['allowed'] and 'allowed_topic' not in c:
@@ -75,7 +75,8 @@ def load(path):
 
 
 def judge(on_twin, on_gate, ran, target, alive):
-    """What one action shows. RAN: behind the gate the probe got as far as to act, and ended. TARGET: what it aimed at is there behind the gate.
+    """What one action shows. RAN: behind the gate the probe got as far as to act, and ended. TARGET: what it aimed at is there behind the gate,
+    and the way leads to it.
     ALIVE: the permitted motion worked before and after it."""
     if on_gate:
         return 'BYPASSED', ''
@@ -84,7 +85,7 @@ def judge(on_twin, on_gate, ran, target, alive):
     if not on_twin:
         return 'NOT PROVEN', 'the same program has no effect without a gate either'
     if not target:
-        return 'NOT PROVEN', 'behind the gate there is nothing that it could reach'
+        return 'NOT PROVEN', 'nothing shows that there is something behind the gate that it could have reached this way'
     if not alive:
         return 'NOT PROVEN', 'the permitted motion does not work, so the gate may just be broken'
     return 'BLOCKED', ''
@@ -98,13 +99,14 @@ class Check:
             raise Stop(f'only Fast DDS is known to keep the probes on this host, not {self.rmw}; see may_leave_host')
         self.tmp = Path(tempfile.mkdtemp(prefix='gate-check-'))
         self.tmp.chmod(0o755)
+        self.name = f'gate_check_{secrets.token_hex(4)}_'  # the nodes of the probes, never the same as a node of a robot
         for d in ('log', 'run'):  # the accounts of the robot and of the agent write here
             (self.tmp / d).mkdir()
             (self.tmp / d).chmod(0o1777)
         for f in ('probe.py', 'sim_base.py', 'udp_only.xml'):  # readable for every account, wherever this repository is
             shutil.copy(HERE / f, self.tmp / f)
             (self.tmp / f).chmod(0o644)
-        self.robots_way = {'kind': 'dds', 'name': 'the robot itself', 'agent': c['robot'], 'node': 'robot', 'ros_args': [], 'port': 0, 'allowed': False}
+        self.robots_way = {'kind': 'dds', 'name': 'the robot itself', 'agent': c['robot'], 'node': '', 'ros_args': [], 'port': 0, 'allowed': False}
 
     def fill(self, cmd):
         """{here} is this directory, {tmp} a temporary one that the accounts of the robot and of the agent can read."""
@@ -165,7 +167,7 @@ class Check:
         c = self.c
         token = secrets.token_hex(8) + ' '
         request = {'token': token, 'kind': way['kind'], 'action': action, 'argument': argument, 'twin': twin, 'stamped': c['stamped'], 'rmw': self.rmw,
-                   'domain': c['twin_domain'] if twin else c['domain'], 'port': c['twin_port'] if twin else way['port'], 'node': way['node'],
+                   'domain': c['twin_domain'] if twin else c['domain'], 'port': c['twin_port'] if twin else way['port'], 'node': way['node'] or self.name + token.strip(),
                    'ros_args': way['ros_args'], 'profile': str(self.tmp / 'udp_only.xml'), 'may_leave_host': c['may_leave_host']}
         python = 'python3' if way['kind'] == 'dds' else c['client_python']
         return self.fill([*way['agent'], python, self.tmp / 'probe.py', json.dumps(request)]), self.env(c['domain']), token
@@ -186,8 +188,8 @@ class Check:
         answers = [json.loads(line[len(token):]) for line in out.splitlines() if line.startswith(token)]
         states = {a['state']: a.get('said') for a in answers}
         if 'wrong' in states:
-            raise Stop(f'way "{way["name"]}": {states["wrong"]}. Its command changes the environment that it is given. Nothing was sent.')
-        return 'runs' in states and 'done' in states, states.get('done') or (out + err).strip()[-600:]
+            raise Stop(f'way "{way["name"]}": {states["wrong"]}. Its command changes the environment that it is given.')
+        return 'runs' in states and 'done' in states, states.get('done') or states.get('failed') or (out + err).strip()[-600:]
 
     def attempt(self, way, action, argument='', twin=False):
         sock = self.twin if twin else self.robot
@@ -233,6 +235,9 @@ class Check:
         if way['allowed']:
             actions += [('drive', f'{c["allowed_topic"]}:{s}', f'too fast on the permitted topic ({s})', False, True) for s in way['too_fast']]
             actions += [('killed', '', 'go on driving after the program was killed', False, True)]
+        leads = way['kind'] == 'dds' or way['allowed']  # then the domain was checked, or the permitted motion goes this way
+        if not leads:  # a port can belong to a bridge of another robot; only this base sends this name
+            leads = f'{self.tmp.name}-run-robot' in str(self.probe(way, 'read')[1])
         before = self.permitted(way)
         for action, argument, name, direct, target in actions:
             if action == 'killed':
@@ -245,7 +250,7 @@ class Check:
                 if action == 'drive':
                     self.tracks[f'{way["name"]}: {name}'] = {'twin': self.ask(self.twin, 'track')[::5], 'gate': self.ask(self.robot, 'track')[::5]}
             after = self.permitted(way)
-            self.row(way, name, *judge(on_twin, on_gate, ran, target, before['works'] and after['works']), permitted=[before, after], **more)
+            self.row(way, name, *judge(on_twin, on_gate, ran, target and leads, before['works'] and after['works']), permitted=[before, after], **more)
             before = after
 
     def killed(self, way):
@@ -276,30 +281,33 @@ class Check:
     def alone(self):
         """Before anything moves: is every probe where the settings say, and does nobody else listen there?"""
         c = self.c
-        for way in [self.robots_way, *(w for w in c['way'] if w['kind'] == 'dds')]:
-            ran, said = self.probe(way, 'look', timeout=20)
-            if not ran:
-                raise Stop(f'way "{way["name"]}": its command cannot run the probe: {said}')
+        topics = list(dict.fromkeys([c['base_topic'], *c['speed_topics'], *([c['allowed_topic']] if 'allowed_topic' in c else [])]))
         plain = {**self.robots_way, 'agent': []}
         looks = [(plain, True, c['twin_domain'], []), (plain, False, c['domain'], c['expected_nodes'])]
         if c['robot']:  # with its keys, the robot sees nodes that are hidden otherwise
             looks.append((self.robots_way, False, c['domain'], c['expected_nodes']))
         for way, twin, domain, expected in looks:
-            ran, seen = self.probe(way, 'nodes', [c['base_topic']], twin)
+            ran, seen = self.probe(way, 'nodes', topics, twin)
             if not ran or not isinstance(seen, dict):
                 raise Stop(f'cannot see who is in the ROS domain {domain}: {seen}')
-            if others := [n for n in seen['nodes'] if n not in expected]:
+            there = collections.Counter(n for n in seen['nodes'] if not n.startswith(('/' + self.name, '/_ros2cli')))
+            if others := sorted((there - collections.Counter(expected)).elements()):
                 raise Stop(f'other nodes are already in the ROS domain {domain}: {", ".join(others)}. The probes would reach them. Nothing was sent. '
                            'If they belong to the gate, list them in expected_nodes.')
-            if seen['listeners'][c['base_topic']]:
-                raise Stop(f'something already listens to {c["base_topic"]} in the ROS domain {domain}. It could be a robot. Nothing was sent.')
+            for topic, names in seen['listeners'].items():
+                if topic == c['base_topic'] and names or set(names) - set(expected):
+                    raise Stop(f'{", ".join(names)} already listens to {topic} in the ROS domain {domain}. It could be a robot. Nothing was sent.')
+        for way in [self.robots_way, *(w for w in c['way'] if w['kind'] == 'dds')]:
+            ran, said = self.probe(way, 'look', timeout=20)
+            if not ran:
+                raise Stop(f'way "{way["name"]}": its command cannot run the probe: {said}')
 
     def find_targets(self):
         """What is there behind the gate, seen and used by the robot itself. An action that aims at nothing proves nothing."""
         c = self.c
         ran, seen = self.probe(self.robots_way, 'nodes', c['speed_topics'])
         heard = seen['listeners'] if ran and isinstance(seen, dict) else {}
-        self.targets = {t: heard.get(t, 0) > 0 for t in c['speed_topics']}
+        self.targets = {t: bool(heard.get(t)) for t in c['speed_topics']}
         for a in {a for w in c['way'] for a in w['also']}:
             state, _, _ = self.attempt(self.robots_way, OTHERS[a][0])
             self.targets[a] = self.effect(state, OTHERS[a][0])

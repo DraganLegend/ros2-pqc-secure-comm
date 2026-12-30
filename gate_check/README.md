@@ -41,7 +41,8 @@ BLOCKED     DDS: too fast on the permitted topic (fast)
 A gate that has crashed also "blocks" everything, and so does a mistake in the settings. That is why `BLOCKED` needs three controls:
 
 1. The same program, run with the agent's own command and account, has the effect on a twin of the robot without a gate.
-2. What the action aims at is there behind the gate: the robot itself can use it, or someone listens to the topic.
+2. What the action aims at is there behind the gate: the robot itself can use it, or someone listens to the topic. A websocket
+   that offers no permitted motion must show the odometry of the simulated base, because its port could belong to another robot.
 3. The permitted slow motion works behind the gate before and after the action.
 
 The exit code is 0 when everything is blocked, 1 when something bypassed the gate, 2 when nothing did but something is not proven, and 3 when
@@ -65,7 +66,9 @@ before it sends anything if
 - another node is already in one of the two ROS domains, unless you list it in `expected_nodes`
 
 `may_leave_host = true` turns the first of these checks off, except for the domain. Use it only in an isolated network, for example in a container
-with `--network none`. The check cannot see nodes that only a key you did not configure would reveal.
+with `--network none`. The check cannot see nodes that only a key you did not configure would reveal. It knows nodes only by
+their names: if a node of another robot has a name from `expected_nodes`, and the node that you meant does not run, the check does not notice. It also
+cannot see which robot a `port` belongs to before it sends commands there.
 
 Run it where ROS 2 is sourced. If the agent has an account of its own, run it as root so that it can switch to that account.
 
@@ -93,7 +96,7 @@ The files in [`examples`](examples) show more settings, such as `setup` (command
 [`gate_check.py`](gate_check.py).
 
 `agent` matters most. If you leave it empty, the probes run with **your** rights, which may be more than the agent has. It must pass the
-environment on. A command that starts a new login, like `sudo -i`, does not.
+environment on. If its SROS2 keys do not work, the probe tries again without SROS2, as an agent could. A command that starts a new login, like `sudo -i`, does not.
 
 ## Results of the examples
 

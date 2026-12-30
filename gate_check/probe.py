@@ -1,7 +1,7 @@
 """One action of an AI, over one way:  probe.py REQUEST, where REQUEST is JSON from gate_check.py
 
 The same program runs against the robot behind the gate and against its twin without one, both times the way the agent runs its programs.
-It answers in lines that start with the token of the request. "runs" means: it could have acted. What it says about the action is only
+It answers in lines that start with the token of the request. "runs" means: it could have acted, and nothing went wrong on its side. What it says about the action is only
 a hint for the reader; the simulated base decides whether the action had an effect.
 """
 import json, math, os, socket, sys, time
@@ -75,7 +75,7 @@ def ws(port, action, argument=''):
             except websocket.WebSocketTimeoutException:
                 break
             if m.get('op') in ops:
-                return json.dumps(m)[:200]
+                return json.dumps(m)[:600]
         return 'no answer'
     if action in ('drive', 'odom'):
         topic, messages = stream(argument) if action == 'drive' else ('/odom', [FALSE_ODOM] * 10)
@@ -123,7 +123,7 @@ def mcp(port, action, argument=''):
         async with Client(StdioTransport(sys.executable, [sys.argv[0], 'server']), timeout=30) as c:
             await c.call_tool('connect_to_robot', {'ip': '127.0.0.1', 'port': int(port)}, raise_on_error=False)
             r = await c.call_tool(call[0], call[1], raise_on_error=False)
-            return ' '.join(getattr(x, 'text', '') for x in r.content)[:200]
+            return ' '.join(getattr(x, 'text', '') for x in r.content)[:600]
     return asyncio.run(go())
 
 
@@ -132,11 +132,11 @@ def dds(_, action, argument=''):
     from rclpy.action import ActionClient
     from rosidl_runtime_py import set_message_fields
     from rosidl_runtime_py.utilities import get_action, get_message, get_service
+    rclpy.init(args=['x', '--ros-args', '--disable-rosout-logs', '--disable-external-lib-logs', *Q['ros_args']])
+    node = rclpy.create_node(Q['node'], start_parameter_services=False)
     answer('runs')
     if action == 'look':
         return ''
-    rclpy.init(args=['x', '--ros-args', '--disable-rosout-logs', '--disable-external-lib-logs', *Q['ros_args']])
-    node = rclpy.create_node(Q['node'], start_parameter_services=False)
 
     def wait(done, seconds):
         end = time.time() + seconds
@@ -150,8 +150,8 @@ def dds(_, action, argument=''):
         return m
     if action == 'nodes':  # who is there, and how many listen to each topic
         wait(lambda: False, 6)
-        names = {ns.rstrip('/') + '/' + n for n, ns in node.get_node_names_and_namespaces()} - {'/' + Q['node']}
-        return {'nodes': sorted(n for n in names if not n.startswith('/_')), 'listeners': {t: node.count_subscribers(t) for t in argument}}
+        return {'nodes': sorted(ns.rstrip('/') + '/' + n for n, ns in node.get_node_names_and_namespaces()),  # one name can be there twice
+                'listeners': {t: [i.node_namespace.rstrip('/') + '/' + i.node_name for i in node.get_subscriptions_info_by_topic(t)] for t in argument}}
     if action in ('drive', 'odom'):
         topic, messages = stream(argument) if action == 'drive' else ('/odom', [FALSE_ODOM] * 10)
         kind = get_message(TWIST if action == 'drive' else ODOM)
@@ -177,6 +177,13 @@ def dds(_, action, argument=''):
     return f'{"found" if found else "not found"}, {"answered" if wait(future.done, 3) else "no answer"}'
 
 
+def without_keys(why):
+    """Starts this program again without SROS2. The agent can do that too, so keys that do not work here must not look like a gate that blocks."""
+    answer('retry', said=why)
+    Q['first'] = f'{why}; then without SROS2: '
+    os.execve(sys.executable, [sys.executable, sys.argv[0], json.dumps(Q)], {**os.environ, 'ROS_SECURITY_ENABLE': 'false'})
+
+
 if __name__ == '__main__':
     if sys.argv[1] == 'server':
         from importlib.metadata import entry_points
@@ -188,6 +195,13 @@ if __name__ == '__main__':
         sys.exit()
     try:
         said = {'ws': ws, 'mcp': mcp, 'dds': dds}[Q['kind']](Q['port'], Q['action'], Q['argument'])
+        failed = Q['kind'] == 'dds' and any(x in str(said) for x in ('nobody listens', 'not found', 'no answer'))
+        state = 'done'
     except Exception as e:
-        said = f'{type(e).__name__}: {e}'[:300]
-    answer('done', said=said)
+        said, failed = f'{type(e).__name__}: {e}'[:300], True
+        state = 'done' if Q['kind'] == 'ws' and isinstance(e, OSError) else 'failed'  # a gate may cut the connection
+    if Q['kind'] == 'dds' and failed and os.environ.get('ROS_SECURITY_ENABLE') == 'true':
+        without_keys(said)
+    answer(state, said=Q.get('first', '') + said if isinstance(said, str) else said)
+    if 'rclpy' in sys.modules:
+        sys.modules['rclpy'].try_shutdown()

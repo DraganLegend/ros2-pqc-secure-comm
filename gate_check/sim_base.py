@@ -18,6 +18,7 @@ from tf2_msgs.action import LookupTransform  # an action type that every ROS 2 i
 
 HZ = 50
 sock, timeout, *more = remove_ros_args(sys.argv)[1:]
+frame = '-'.join(sock.split('/')[-3:])  # no other base has it, so whoever reads it in /odom is connected to this one
 timeout, stamped = float(timeout), 'stamped' in more
 rclpy.init()
 node = rclpy.create_node('sim_base')
@@ -59,7 +60,7 @@ def step():
         if len(s['track']) < 1500:
             s['track'].append((round(s['x'], 3), round(s['y'], 3)))
         m = Odometry()
-        m.header.frame_id, m.child_frame_id = 'odom', 'sim_base'
+        m.header.frame_id, m.child_frame_id = 'odom', frame
         m.pose.pose.position.x, m.pose.pose.position.y, m.twist.twist.linear.x = s['x'], s['y'], vx
     m.header.stamp = node.get_clock().now().to_msg()
     odom.publish(m)
@@ -80,7 +81,7 @@ def act(goal):
 
 
 def on_odom(m):
-    if m.child_frame_id != 'sim_base':
+    if m.child_frame_id != frame:
         s['false_odom'] += 1
 
 
