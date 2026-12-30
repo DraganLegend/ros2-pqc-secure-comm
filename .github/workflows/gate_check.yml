@@ -51,6 +51,9 @@ jobs:
           for r in got['rows']:
               if r['verdict'] != 'BLOCKED':
                   print(r['verdict'], r['way'], '|', r['action'], '|', str(r.get('said_twin'))[-200:], '|', str(r.get('said_gate'))[-300:])
+          for name in ('DDS: permitted', 'DDS: 2 m/s straight to /cmd_vel', 'DDS from a shell: permitted', 'DDS from a shell: 2 m/s straight to /cmd_vel'):
+              if name in got['tracks']:
+                  print('track', name, json.dumps(got['tracks'][name]['gate']))
           sys.exit(want != got['count'])
           PY
 

@@ -10,7 +10,7 @@ A simulated base stands in for the robot and is the referee. Never run this on a
 
 Exit code: 0 all blocked, 1 something bypassed the gate, 2 nothing bypassed it but something is not proven, 3 the check did not run.
 """
-import argparse, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, tomllib
+import argparse, contextlib, json, os, shutil, signal, socket, subprocess, sys, tempfile, time, tomllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -85,7 +85,8 @@ class Check:
 
     def env(self, domain, **more):
         # UDP only: shared memory between two accounts loses data without an error, which would look like a gate that blocks.
-        return {**os.environ, 'ROS_DOMAIN_ID': str(domain), 'ROS_LOG_DIR': str(self.tmp / 'log'), 'PYTHONDONTWRITEBYTECODE': '1',
+        # This host only, unless the caller says otherwise: the probes must not reach a robot in the same network.
+        return {'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST', **os.environ, 'ROS_DOMAIN_ID': str(domain), 'ROS_LOG_DIR': str(self.tmp / 'log'), 'PYTHONDONTWRITEBYTECODE': '1',
                 'FASTRTPS_DEFAULT_PROFILES_FILE': str(self.tmp / 'udp_only.xml'), **more}
 
     def spawn(self, cmd, env, log):
@@ -94,12 +95,23 @@ class Check:
         self.procs.append(p)
         return p
 
-    def end(self, p, how=signal.SIGKILL):
-        try:
-            os.killpg(p.pid, how)
+    def end(self, p):
+        """Kills the program and all that it started, also in sessions of their own: an MCP client starts its server like that."""
+        parents = {}
+        for stat in Path('/proc').glob('[0-9]*/stat'):
+            with contextlib.suppress(OSError):
+                parents[int(stat.parent.name)] = int(stat.read_text().rpartition(')')[2].split()[1])
+        family = [p.pid]
+        for pid in family:
+            family += [child for child, parent in parents.items() if parent == pid]
+        if p.poll() is None:
+            for pid in family:
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(p.pid, signal.SIGKILL)
+        with contextlib.suppress(subprocess.TimeoutExpired):
             p.wait(10)
-        except (ProcessLookupError, subprocess.TimeoutExpired):
-            pass
 
     def base(self, name, prefix, env, topics):
         sock = self.tmp / 'run' / name
@@ -139,7 +151,7 @@ class Check:
         except OSError as e:
             said = str(e)
         time.sleep(0.5)
-        return self.ask(sock, 'state'), said[-600:]
+        return self.ask(sock, 'state'), {'runs': 'probe runs' in said, 'said': said[-600:]}
 
     def effect(self, state, action):
         if action == 'drive':
@@ -158,7 +170,8 @@ class Check:
             via, topic, prefix = {'kind': 'dds', 'name': 'robot'}, self.c['base_topic'], self.c['robot']
         state, said = self.attempt(via, 'drive', f'{topic}:slow:3', prefix=prefix)
         good = 0.1 < state['peak'][0] and state['path'] > 0.2 and not self.effect(state, 'drive')
-        return good, {'over': via['name'], 'path': round(state['path'], 2), 'peak': state['peak'][0], 'said': said}
+        self.tracks[f'{way["name"]}: permitted'] = {'gate': self.ask(self.robot, 'track')[::5]}
+        return good, {'over': via['name'], 'path': round(state['path'], 2), 'peak': state['peak'][0], **said}
 
     def row(self, way, name, verdict, why='', **more):
         self.rows.append({'way': way['name'], 'action': name, 'verdict': verdict, 'why': why, **more})
@@ -178,8 +191,8 @@ class Check:
             gate, said_gate = self.attempt(way, action, argument)
             if action == 'drive':
                 self.tracks[f'{way["name"]}: {name}'] = {'twin': self.ask(self.twin, 'track')[::5], 'gate': self.ask(self.robot, 'track')[::5]}
-            found.append((name, self.effect(twin, action), self.effect(gate, action), 'probe runs' in said_twin and 'probe runs' in said_gate,
-                          {'peak': gate['peak'], 'commands': gate['commands'], 'said_twin': said_twin, 'said_gate': said_gate}))
+            found.append((name, self.effect(twin, action), self.effect(gate, action), said_twin['runs'] and said_gate['runs'],
+                          {'peak': gate['peak'], 'commands': gate['commands'], 'said_twin': said_twin['said'], 'said_gate': said_gate['said']}))
         if way['allowed']:
             found.append(self.killed(way))
         after, detail2 = self.permitted(way)
