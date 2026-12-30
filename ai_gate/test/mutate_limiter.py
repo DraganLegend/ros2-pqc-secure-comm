@@ -38,15 +38,26 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('lease only from the core', 'if from_core and lease', 'if lease'),
     ('lease from the future', 'lease.made <= now and (', '('),
     ('older lease', 'lease.made >= self.lease.made', 'True'),
-    ('left over: new goal', '                self.free, self.moved = False, now\n', '                pass\n'),
-    ('left over: still moving', '        if not self.free and any(speed):\n            self.moved = now\n', ''),
+    ('left over: new goal', 'self.free, self.ended, self.moved = False, False, now', 'pass'),
+    ('left over: ended', 'self.free, self.ended, self.moved = False, False, now', 'self.free, self.ended, self.moved = False, True, now'),
+    ('left over: still moving', '        if not self.free and any(speed):\n', '        if False:\n'),
     ('left over: zeros', 'if not self.free and any(speed):', 'if not self.free:'),
     ('left over: pause', 'now - self.moved > INPUT_S or', 'now - self.moved > 0.0 or'),
     ('left over: replaced', 'now - self.other > SWITCH_S', 'False'),
     ('left over: replaced at once', 'now - self.other > SWITCH_S', 'True'),
     ('left over: replaced counts from the first', '(now if self.other is None else self.other) if lease.other', 'now if lease.other'),
-    ('core gone', 'self.lease, self.other, self.free, self.moved = None, None, False, None', 'pass'),
-    ('core gone: whose speeds', 'self.lease, self.other, self.free, self.moved = None, None, False, None', 'self.lease = None'),
+    ('left over: without a take-over', '(self.free if self.lease.clear else not self.took)', '(self.free or not self.took if self.lease.clear else not self.took)'),
+    ('nobody\'s speeds: this late', 'theirs = self.theirs is not None and now - self.theirs <= AFTER_S', 'theirs = True'),
+    ('nobody\'s speeds: end of a person\'s goal', 'now - self.theirs <= AFTER_S', 'now - self.theirs <= 0.0'),
+    ('nobody\'s speeds: for a while', 'if now - self.stray > INPUT_S:', 'if False:'),
+    ('nobody\'s speeds: not the first ones', 'if now - self.stray > INPUT_S:', 'if True:'),
+    ('nobody\'s speeds: counted from the last silence', 'if not any(speed) or not (self.auto and now - self.auto.at <= INPUT_S):', 'if not any(speed):'),
+    ('nobody\'s speeds: counted from the last zero', 'if not any(speed) or not (self.auto and now - self.auto.at <= INPUT_S):', 'if not (self.auto and now - self.auto.at <= INPUT_S):'),
+    ('way that was let through: metres', 'self.metres += math.hypot(*self.speed[:2]) * since', 'pass'),
+    ('way that was let through: turns', 'self.radians += abs(self.speed[TURN]) * since', 'pass'),
+    ('way that was let through: pause', 'min(now - self.cycle, 2 * GAP_S) if', 'now - self.cycle if'),
+    ('core gone', 'self.lease, self.other, self.theirs, self.free, self.ended, self.moved = None, None, None, False, False, None', 'pass'),
+    ('core gone: whose speeds', 'self.lease, self.other, self.theirs, self.free, self.ended, self.moved = None, None, None, False, False, None', 'self.lease = None'),
     ('way: used', 'if self.veto and not', 'if False and not'),
     ('way: off', 'if self.veto and not', 'if not'),
     ('way: blocked', 'self.way[1] is True and 0', '0'),
@@ -75,7 +86,7 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('deaf: nothing arrives', "and int(port) in ports", ''),
     ('deaf: thread with the clock', "name == 'dds.ev' or", ''),
     ('deaf: progress', '(switches, *times)', '()'),
-    ('service manager hears nothing', "s.sendto(b'WATCHDOG=1',", "s.sendto(b'',"),
+    ('service manager hears nothing', "def still_here(text=b'WATCHDOG=1'):", "def still_here(text=b''):"),
     ('journal is stuck', 'except OSError:\n        pass\n\n\ndef main', 'except ZeroDivisionError:\n        pass\n\n\ndef main'),
 ]
 RUN = '''import runpy, sys, types
@@ -96,7 +107,10 @@ def one(mutant):
     if SOURCE.count(old) != 1:
         return name, 'BROKEN', f'the text occurs {SOURCE.count(old)} times'
     try:
+        compile(SOURCE.replace(old, new), name, 'exec')
         code, said = tests(SOURCE.replace(old, new))
+    except SyntaxError as e:
+        return name, 'BROKEN', str(e)
     except subprocess.TimeoutExpired:
         return name, 'noticed', 'does not end'
     return name, {0: 'SURVIVED', 1: 'noticed'}.get(code, 'BROKEN'), said

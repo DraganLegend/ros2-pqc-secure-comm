@@ -8,19 +8,25 @@ on:
 
 jobs:
   rules:
-    # The rules of the limiter need no ROS.
+    # The rules of the limiter and of the core need no ROS.
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get install -y -q python3-pytest
-      - run: python3 -B -m pytest -q -p no:cacheprovider ai_gate/test/test_limiter.py
+      - run: python3 -B -m pytest -q -p no:cacheprovider ai_gate/test/test_limiter.py ai_gate/test/test_nav_core.py
       - name: The tests of the design, on the product
         run: python3 -B ai_gate/test/motion/on_product.py pytest
       - name: Recordings of the real Nav2
-        run: python3 -B ai_gate/test/motion/on_product.py replay && python3 -B ai_gate/test/motion/on_product.py replay --limiter
+        run: python3 -B ai_gate/test/motion/on_product.py replay
+      - name: The same with the limiter alone gives what the design has measured (20 of 200 crashes need the core)
+        run: |
+          python3 -B ai_gate/test/motion/replay.py --limiter > /tmp/design.txt || true
+          python3 -B ai_gate/test/motion/on_product.py replay --limiter > /tmp/product.txt || true
+          cat /tmp/product.txt
+          test -s /tmp/design.txt && diff /tmp/design.txt /tmp/product.txt
       - name: Do the tests notice missing protections?
-        run: python3 -B ai_gate/test/mutate_limiter.py
+        run: python3 -B ai_gate/test/mutate_limiter.py && python3 -B ai_gate/test/mutate_core.py
 
   bypass:
     # A fresh machine each time: ROS 2 from its apt repository, then the one-command installation as a user would do it.
@@ -64,3 +70,40 @@ jobs:
       - name: Logs
         if: failure()
         run: sudo journalctl -u 'ai-gate-*' --no-pager -o cat | tail -150
+
+  navigate:
+    # The core with the real Nav2, SROS2 "Enforce" and a simulated base. 10 times on each of 3 fresh machines = 30.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        section: [without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, both, quiet, junk]
+        round: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ROS 2 Jazzy
+        run: |
+          v=$(curl -fsSL -H 'Authorization: Bearer ${{ github.token }}' https://api.github.com/repos/ros-infrastructure/ros-apt-source/releases/latest | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])')
+          curl -fsSL -o /tmp/ros2-apt-source.deb "https://github.com/ros-infrastructure/ros-apt-source/releases/download/$v/ros2-apt-source_$v.noble_all.deb"
+          sudo dpkg -i /tmp/ros2-apt-source.deb
+          sudo apt-get update -q
+          sudo apt-get install -y -q ros-jazzy-ros-base ros-jazzy-navigation2 ros-jazzy-nav2-bringup python3-websocket
+
+      - name: Undo a setting of GitHub's machine image
+        # These are writable for everyone there, so the AI account could replace ROS itself. The gate refuses such a machine.
+        run: sudo chmod 755 /opt /usr/local /usr/local/bin /usr/local/sbin
+
+      - name: Install the gate with one command
+        run: sudo ai_gate/install.sh
+
+      - name: Navigation (${{ matrix.section }})
+        run: |
+          sudo cp -r ai_gate /opt/ai_gate_src
+          dpkg -l | grep -E 'ros-jazzy-(navigation2|nav2-bt-navigator|fastrtps|rosbridge-server|rmw-fastrtps-cpp|sros2) ' | awk '{print $2, $3}'
+          sudo python3 -u /opt/ai_gate_src/test/nav_checks.py ${{ matrix.section }} /tmp/result.json
+
+      - name: Logs
+        if: failure()
+        run: sudo tail -n 150 /var/lib/ai-gate-core/log.jsonl; sudo journalctl -u 'ai-gate-*' -u 'nav-*' -u 'robot-*' --no-pager -o cat | tail -200

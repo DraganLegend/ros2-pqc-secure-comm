@@ -115,14 +115,16 @@ def to_toml(c):
         f'\n[{s}]  # {notes[s]}\n' + ''.join(f'{k} = {json.dumps(v)}\n' for k, v in c[s].items()) for s in DEFAULT)
 
 
-def policies(c):
-    """SROS2: one identity per role, with no more than the role needs."""
+def policies(c, core=None):
+    """SROS2: one identity per role, with no more than the role needs. `core`: for the mode "navigate", what nav_core.rights() says; the AI then
+    sends requests and no speeds. "apply" does not use that yet."""
     agent_in, cmd, base, way = agent_topic(c), c['robot']['cmd_vel'], c['robot']['base_cmd_vel'], c['limiter']['way_is_free']
 
-    def policy(enclave, node, publish, subscribe):
+    def policy(enclave, node, publish, subscribe, call=()):
         def topics(kind, names):
             return f'<topics {kind}="ALLOW">' + ''.join(f'<topic>{t}</topic>' for t in names) + '</topics>' if names else ''
         own = '<services reply="ALLOW"><service>~/*</service></services>'
+        own += '<services request="ALLOW">' + ''.join(f'<service>{t}</service>' for t in call) + '</services>' if call else ''
         return (f'<policy version="0.2.0"><enclaves><enclave path="/{enclave}"><profiles><profile ns="/" node="{node}">'
                 f'{topics("publish", publish)}{topics("subscribe", subscribe)}{own}</profile></profiles></enclave></enclaves></policy>\n')
     everything = ('<policy version="0.2.0"><enclaves><enclave path="/robot"><profiles><profile ns="/" node="robot">'
@@ -131,9 +133,11 @@ def policies(c):
                   '<services reply="ALLOW" request="ALLOW"><service>*</service></services>'
                   '<actions call="ALLOW" execute="ALLOW"><action>*</action></actions></profile></profiles></enclave></enclaves></policy>\n')
     # The entrance shares no topic with the robot except the ones listed in the settings: its housekeeping goes to /agent/*.
+    into, out = (['/agent/request'], ['/agent/status']) if core else ([agent_in], [])
     return {'agent': policy('agent', 'rosbridge_websocket',
-                            [agent_in, '/agent/parameter_events', '/agent/client_count', '/agent/connected_clients'],
-                            [*c['ai']['read'], '/agent/parameter_events']),
+                            [*into, '/agent/parameter_events', '/agent/client_count', '/agent/connected_clients'],
+                            [*c['ai']['read'], *out, '/agent/parameter_events']),
+            **({'core': policy('core', 'ai_gate_core', *core)} if core else {}),
             'lock': policy('lock', 'agent_interlock', [INTERLOCK_OUT, '/parameter_events', '/rosout'], [agent_in, '/parameter_events']),
             'limiter': policy('limiter', 'ai_gate_limiter', [base, '/parameter_events'], [cmd, c['teleop']['cmd_vel'], INTERLOCK_OUT, *filter(None, [way])]),
             'robot': everything}

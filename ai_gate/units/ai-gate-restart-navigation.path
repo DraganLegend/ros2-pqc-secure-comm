@@ -1,0 +1,9 @@
+# The core cannot restart anything. It writes this file, and root does the rest.
+[Unit]
+Description=ai-gate: the core asks for a restart of the navigation
+
+[Path]
+PathChanged=/run/ai-gate-core/restart-navigation
+
+[Install]
+WantedBy=multi-user.target

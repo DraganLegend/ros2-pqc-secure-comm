@@ -18,15 +18,20 @@ LEASE_S = 0.50       # life of a lease
 INPUT_S = 0.30       # life of a speed, a teleop message and a "way is free"; also the pause that separates two goals
 LINK_S = 2.0         # the entrance may be gone this long
 SETTLE_S = 5.0       # an unanswered goal can still start for this long; a new navigation server has this long to report its goals
-PART_S = 2.0         # after the agent's last goal, its parts may still begin for this long: until then nobody else's navigation
-SWITCH_S = 5.0       # after this long with somebody else's goal, the speeds are no longer left over from the agent's; 4.3 measured
+PART_S = 2.0         # this long after the agent's last goal and its last part: until then nobody else's navigation
+CANCEL_S = 0.5       # a part that is left over is cancelled only after this long: a person's new goal may have taken it over
+KEEP_S = 600.0       # ids of goals that are over are forgotten after this long
+SWITCH_S = 5.0       # after this long with somebody else's goal and none of the agent's, the speeds are no longer left over from the agent's
+READY_S = 5.0        # "all of the navigation stack is up" counts for this long; the core asks every second
+RESTART_S = 45.0     # blocked for this long: restart the navigation stack from outside. It came back by itself after 24 s at the latest
+AFTER_S = 0.5        # speeds of somebody else's goal may still come for this long after its end; 0.36 measured
 
 
 class Lease(NamedTuple):
     made: float          # when the core made it, not when it arrived: a lease that waited in a buffer is an old lease
     valid: bool          # False = stop now
     clear: bool          # no goal of the agent is active, and none can still become active
-    other: bool = False  # and somebody else's goal is active
+    other: bool = False  # somebody else's goal is active: the only thing that makes speeds that are not the agent's pass
 
 
 class Limits(NamedTuple):
@@ -64,20 +69,29 @@ class Fix(NamedTuple):
     odom: tuple      # x, y, yaw from wheels and IMU
     travelled: float  # how far the wheels have rolled, turning on the spot included
     blind: float     # of that, since the source last corrected the position with its sensor. AMCL repeats its last correction
+    sent: float = 0.0  # how far the speeds that the limiter let through would have rolled them, counted in the same way
 
 
 class Trust(NamedTuple):
     """Design values; a robot needs its own."""
-    jump: float = 0.10     # m: the position may disagree with wheels and IMU by this much, plus `drift` of the way
+    jump: float = 0.10     # m: the position may disagree with wheels and IMU by this much, plus `drift` of the way; per source, see TRUST
     turn: float = 0.15     # rad: the same for the heading
     drift: float = 0.05    # error of wheels and IMU per metre
     window: float = 2.0    # m: compared with every trusted position this far back, otherwise a frozen one is never noticed
     blind: float = 1.0     # m: movement budget without a correction; until then the position is wheels and IMU, whatever it looks like
-    steady: float = 2.0    # s: a position that came back must agree with wheels and IMU for this long
+    steady: float = 2.0    # s: a position that came back must agree with wheels and IMU for this long,
+    fixes: int = 5         # and this many times
     lost_m: float = 1.0    # the robot may move this far while lost, by wheels and IMU; after more only a person can say where it is
     lost_s: float = 30.0
     times: int = 3         # this many losses within `within` seconds need a person
     within: float = 600.0
+    push: float = 0.10     # m: after speeds for this way have gone to the base,
+    react: float = 0.5     # and this long for it to react,
+    moved: float = 0.2     # the wheels must have reported at least this part of the way
+
+
+# Per source, measured with the real Nav2 (DESIGN.md 7.4). A source that is not in here has not been measured and is not allowed.
+TRUST = {'amcl': Trust(jump=0.20, turn=0.20), 'slam_toolbox': Trust(jump=0.10)}
 
 
 class Locator:
@@ -88,30 +102,44 @@ class Locator:
     def __init__(self, limits, map_id, disk, trust=Trust()):
         self.error, self.map, self.disk, self.trust = limits.error, map_id, disk, trust
         self.known, self.back, self.since = [], [], None  # trusted fixes; fixes since the position came back; lost since
+        self.past = []  # the fixes of the last minute, for `stuck`
         if 'fix' not in disk:
             self.lock('nobody has confirmed the position yet')
 
     def lock(self, why):
         self.disk.setdefault('lock', why)
 
-    def agrees(self, old, new, metres, turn=None):
-        """Is `new` where `old` plus wheels and IMU puts it?"""
-        way = new.travelled - old.travelled
+    def off(self, old, new):
+        """`new` minus where `old` plus wheels and IMU puts it: x, y, yaw."""
         c, s = (f(old.pose[2] - old.odom[2]) for f in (math.cos, math.sin))
         dx, dy = new.odom[0] - old.odom[0], new.odom[1] - old.odom[1]
-        off = math.hypot(old.pose[0] + c * dx - s * dy - new.pose[0], old.pose[1] + s * dx + c * dy - new.pose[1])
-        yaw = math.remainder(new.pose[2] - old.pose[2] - new.odom[2] + old.odom[2], math.tau)
-        slack = self.trust.drift * way
-        return way >= 0 and off <= metres + slack and (abs(yaw) <= self.trust.turn + slack)
+        return (new.pose[0] - old.pose[0] - c * dx + s * dy, new.pose[1] - old.pose[1] - s * dx - c * dy,
+                math.remainder(new.pose[2] - old.pose[2] - new.odom[2] + old.odom[2], math.tau))
 
-    def bad(self, fix):
-        if fix is None or not finite(fix.at, *fix.pose, *fix.odom, fix.travelled, fix.blind):
+    def agrees(self, old, new, metres):
+        x, y, yaw = self.off(old, new)
+        way = new.travelled - old.travelled
+        slack = self.trust.drift * way
+        return way >= 0 and math.hypot(x, y) <= metres + slack and abs(yaw) <= self.trust.turn + slack
+
+    def bad(self, fix, person=False):
+        if fix is None or not finite(fix.at, *fix.pose, *fix.odom, fix.travelled, fix.blind, fix.sent):
             return 'no position'
         if fix.ok is not True:
             return 'localisation does not say that it is tracking'
-        if fix.blind > self.trust.blind:
+        # A person who has compared the position is a correction as well: AMCL makes none while the robot stands.
+        if not person and min(fix.blind, fix.travelled - self.disk.get('person', -math.inf)) > self.trust.blind:
             return 'too far without a correction of the position'
         return None
+
+    def stuck(self, fix):
+        """The base got speeds, and the wheels say that nothing moves. Then either the robot stands against something, or the wheel
+        sensors hang and it does move: the position hangs with them, all agree, and Nav2 goes on for ever."""
+        t = self.trust
+        self.past = [f for f in self.past if fix.at - f.at <= 60.0] + [fix]
+        early = [f for f in self.past if fix.at - f.at >= t.react]
+        before = [f for f in early if early[-1].sent - f.sent >= t.push]
+        return bool(before) and fix.travelled - before[-1].travelled < t.moved * (early[-1].sent - before[-1].sent)
 
     def trusted(self, fix):
         if not self.known or fix.travelled - self.known[-1].travelled >= 0.05:  # one per 5 cm is enough
@@ -123,6 +151,8 @@ class Locator:
         bad = self.bad(fix)
         if not bad and fix.map != self.map:
             self.lock('the map is not the one in the policy')
+        if not bad and self.stuck(fix):
+            self.lock('the wheels do not report the movement that was let through')
         if 'lock' in self.disk:
             self.known = []
             return self.disk['lock']
@@ -143,9 +173,14 @@ class Locator:
         if bad or not all(self.agrees(f, fix, t.jump) for f in self.back):
             self.back = []
         if not bad:
-            self.back.append(fix)
-            if now - self.back[0].at >= t.steady:
-                if self.agrees(last, fix, self.error):  # a wrong loop closure is steady as well, but somewhere else
+            if not self.back or fix.at > self.back[-1].at:  # not the same one again
+                self.back.append(fix)
+            if fix.at - self.back[0].at >= t.steady and len(self.back) >= t.fixes:
+                # A wrong loop closure is steady as well, but somewhere else. All jumps since a person has looked count together:
+                # the margin at the edge of the area contains `error` once, not once for every jump.
+                jumps = [a + b for a, b in zip(self.disk.get('jumps', (0.0, 0.0, 0.0)), self.off(last, fix))]
+                if self.agrees(last, fix, self.error) and math.hypot(*jumps[:2]) <= self.error and abs(jumps[2]) <= t.turn:
+                    self.disk['jumps'] = jumps
                     self.trusted(fix)
                     return self.disk.get('lock')
                 self.lock('position came back somewhere else')
@@ -153,10 +188,11 @@ class Locator:
 
     def confirm(self, fix):
         """A person at the robot has compared the position on the screen with the real one."""
-        if self.bad(fix) or fix.map != self.map:
+        if self.bad(fix, person=True) or fix.map != self.map:
             return False
         self.disk.clear()
-        self.known = []
+        self.disk['person'] = fix.travelled
+        self.known, self.past = [], []
         self.trusted(fix)
         return True
 
@@ -176,17 +212,24 @@ ACCEPTED, REJECTED, UNKNOWN, ENDED = range(4)  # return codes of action_msgs/srv
 class Core:
     """`disk` is a list that survives a crash; every id is in it before the goal is sent.
 
-    What `seen` holds: server = identity of the navigation server that is there now (the GID of its status publisher), None = none.
-    active = ids that this server lists as active, None = it has not sent any status; Nav2 sends none before its first goal.
+    What `seen` holds: server = GID of the publisher of the navigate_to_pose status that appeared last, None = none. A crashed one stays
+    visible for 20 s, so there can be two: a new one counts at once, and everything that the old one said is dropped.
+    ready = when the core asked the question to which the lifecycle manager answered that all of its nodes are active; None = no such answer.
+    active = ids that this server lists as active, None = it has not sent any status; Nav2 sends none before its first goal. With
+    several actions: None while one of them has sent nothing, and SETTLE_S after the start what the others have said. The
+    active goals of other actions that only a person starts (navigate_through_poses, follow_waypoints, dock_robot) count as well.
     ended = ids that it lists as ended. parts = the active ids of the actions underneath that move the robot (follow_path, spin,
-    backup, ...), None = no status yet. Those go on, or even begin, after the goal above them has ended. lost = what Locator says. The other names speak for themselves."""
+    backup, ...), None = no status yet. Those go on, or even begin, after the goal above them has ended. They come from other processes,
+    each with its own GID: a new `server` changes nothing about them, they are gone only when their own publisher is gone. lost = what Locator says. The other names speak for themselves."""
 
     def __init__(self, limits, inside, disk):
         self.limits, self.inside, self.disk, self.goal = limits, inside, disk, None
         self.sent, self.first = {}, None        # when each goal was sent, and when this process looked for the first time
         self.server, self.since = None, None    # the navigation server, and since when it is there
         self.accepted, self.over = set(), set()
-        self.parts, self.known, self.latest = set(), set(), None  # parts of our goals; all parts seen; when we last had a goal
+        self.parts, self.known = {}, set()      # parts of our goals, first seen when; all parts seen
+        self.well = None                        # when navigation could last be used, see restart()
+        self.latest, self.drove = None, -math.inf  # when we last had a goal; when a part of ours was last active
 
     def look(self, now, seen):
         self.first = now if self.first is None else self.first
@@ -199,11 +242,29 @@ class Core:
             self.latest = now
         # A new part is ours if it can come from our goal: that one is the last that Nav2 had, and it was there SETTLE_S ago or less.
         if not active - set(self.disk) and now - self.latest <= SETTLE_S:
-            self.parts |= parts - self.known
+            self.parts.update(dict.fromkeys(parts - self.known, now))
         self.known |= parts
+        self.drove = now if parts & set(self.parts) else self.drove
+        self.disk[:] = [i for i in self.disk if i not in self.over or now - self.sent.get(i, self.first) <= KEEP_S]
+
+    def up(self, now, seen):
+        """All of the navigation stack is there, since the last change of its server. While it starts, it sends speeds for no goal."""
+        return seen['server'] is not None and seen['ready'] is not None and seen['ready'] >= self.since and now - seen['ready'] <= READY_S
+
+    def restart(self, now, seen):
+        """True = somebody outside has to kill and start all of the navigation stack: it does not come back, or it neither ends a goal
+        of ours nor answers. Its own lifecycle manager can wait for ever. Call it after tick()."""
+        others = (self.active(now, seen) or set()) - set(self.disk)
+        if self.well is None or self.up(now, seen) and (self.goal or others or self.settled()):
+            self.well = now
+        if now - self.well <= RESTART_S:
+            return False
+        self.well = now  # the next one has as much time
+        return True
 
     def active(self, now, seen):
-        """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S has never had a goal."""
+        """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S counts as one without a goal: an
+        assumption, wrong if this process cannot hear it. Then the robot stands, also for a person, until the core has subscribed again."""
         if seen['server'] is None or None in (seen['active'], seen['parts']) and now - self.since <= SETTLE_S:
             return None
         return seen['active'] or set()
@@ -239,10 +300,14 @@ class Core:
         active = self.active(now, seen)
         if active is None:
             return 'the navigation stack has not said which goals are active'
+        if not self.up(now, seen):
+            return 'the navigation stack is not up'
         if active & set(self.disk) - ({goal.id} if goal else set()):
             return 'a goal of ours that nobody stands behind'
         if not goal:
             return None  # somebody else's goal, or none: not the agent's motion
+        if goal.id not in self.accepted and not now - goal.started <= SETTLE_S:
+            return 'no answer to the goal'
         if seen['server'] != goal.server:
             return 'the navigation stack was restarted'
         if seen['took'] is not False:
@@ -274,10 +339,14 @@ class Core:
             self.goal = None  # it stays on disk, so it is refused until the navigation stack says that it has ended
         active = self.active(now, seen) or set()
         stray = (active | set(self.disk) - self.over) & set(self.disk) - ({self.goal.id} if self.goal else set())
-        if not self.goal:
-            stray |= (seen['parts'] or set()) & self.parts  # the goal has ended, the robot may still drive
-        clear = not why and not self.goal and not stray and now - self.latest > PART_S
-        return Lease(now, clear or bool(self.goal) and not stray, clear, clear and bool(active)), stray, why
+        left = (seen['parts'] or set()) & set(self.parts)  # without a goal: it has ended, the robot may still drive
+        other = bool(active - set(self.disk))
+        clear = not why and not self.goal and not stray and now - max(self.latest, self.drove) > PART_S
+        # Nav2 goes on with the same part for up to a second when a new goal replaces the old one. If we cancelled it then, the
+        # person's goal would end as "succeeded" on the spot. The limiter holds the robot in any case.
+        if not other:
+            stray |= {p for p in left if now - max(self.latest, self.parts[p]) > CANCEL_S}
+        return Lease(now, clear or bool(self.goal) and not stray, clear, other), stray, why
 
 
 # ---- the last process before the base
@@ -285,39 +354,50 @@ class Core:
 class Limiter:
     """`took`: a person took the robot away from the agent, with the teleop device or with `ai-gate block`; only a person gives it
     back. True at the start, because this process cannot know whether one had it when it went down.
-    `free`: the speeds of the robot's own navigation are not the agent's any more."""
+    `ended`: the speeds that the agent's last goal left behind have ended. `free`: the speeds that come now are somebody else's."""
 
     def __init__(self, v, w, navigate=True, idle_zeros=False, veto=False):
         self.v, self.w, self.navigate, self.idle_zeros, self.veto = v, w, navigate, idle_zeros, veto
         self.took, self.lease, self.auto, self.agent, self.person, self.cycle = True, None, None, None, None, None
-        self.free, self.moved, self.other, self.way = False, None, None, None
+        self.free, self.ended, self.moved, self.stray = False, False, None, None
+        self.other, self.theirs, self.way = None, None, None
 
     def on_lease(self, now, lease, from_core):
         """`from_core`: the peer of the Unix socket has the user id of the core."""
         if from_core and lease.made <= now and (not self.lease or lease.made >= self.lease.made):
             if not lease.clear:
-                self.free, self.moved = False, now
-            self.other = (now if self.other is None else self.other) if lease.other else None
+                self.free, self.ended, self.moved = False, False, now
+            self.other = (now if self.other is None else self.other) if lease.other else None  # since when
+            self.theirs = now if lease.other else self.theirs  # the last time
             self.lease = lease
 
     def on_core_gone(self):
         """The socket was closed. The next core has to say everything again."""
-        self.lease, self.other, self.free, self.moved = None, None, False, None
+        self.lease, self.other, self.theirs, self.free, self.ended, self.moved = None, None, None, False, False, None
 
     def on_autonomy(self, now, v, w):
         """The robot's own navigation. Whose goal it follows, only the core knows."""
         self.release(now)
+        if not (v or w) or not (self.auto and now - self.auto[0] <= INPUT_S):
+            self.stray = None
         if not self.free and (v or w):
-            self.moved = now
+            self.stray = now if self.stray is None else self.stray
+            if now - self.stray > INPUT_S:  # not just the first speeds of a goal of a person that the core has not reported yet
+                self.ended = False
+            if not self.ended:
+                self.moved = now
         self.auto = (now, v, w)
 
     def release(self, now):
-        """After a goal of the agent Nav2 still sends speeds: velocity_smoother slows down, and when bt_navigator has crashed the
-        controller goes on for seconds. So the end of the goal is not enough: its speeds must have ended as well (INPUT_S of
-        zeros or silence), or somebody else's goal must have been active for SWITCH_S."""
+        """A speed counts as somebody else's only while the core sees somebody else's goal. Speeds that nobody stands behind are
+        zeros, however late they come: after a goal of the agent follow_path can begin whenever the host has time again.
+        And after a goal of the agent Nav2 still sends speeds, because velocity_smoother slows down. So its speeds must have ended
+        first (INPUT_S of zeros or silence), or somebody else's goal must have been active for SWITCH_S."""
         self.moved = now if self.moved is None else self.moved
+        theirs = self.theirs is not None and now - self.theirs <= AFTER_S
         if self.fresh(now) and self.lease.clear:
-            self.free = self.free or now - self.moved > INPUT_S or self.other is not None and now - self.other > SWITCH_S
+            self.ended = self.ended or now - self.moved > INPUT_S or self.other is not None and now - self.other > SWITCH_S
+            self.free = self.ended and theirs
 
     def on_agent(self, now, v, w):
         """Mode "velocity": what mcm-agent-interlock lets through."""

@@ -88,13 +88,30 @@ def test_a_pause_does_not_change_who_has_control():
 def test_after_a_pause_nobody_knows_whose_goal_it_is():
     lim = Limiter((0.3, 0.0, 0.8), navigate=True)
     for i in range(1, 20):
-        lim.on_lease(i * PERIOD, Lease(i * PERIOD, True, True), True)
+        lim.on_lease(i * PERIOD, Lease(i * PERIOD, True, True, True), True)
         lim.output(i * PERIOD)
     assert lim.free
     lim.output(5.0)  # it may have missed a goal of the AI
-    lim.on_lease(5.05, Lease(5.05, True, True), True)
+    lim.on_lease(5.05, Lease(5.05, True, True, True), True)
     lim.on_autonomy(5.05, FAST)
     assert lim.output(5.05)[0] == ZERO
+
+
+def test_way_that_was_let_through():
+    """The core compares it with what the wheels report."""
+    lim = Limiter((0.3, 0.4, 0.8))
+    lim.hand_back(0.0)
+    for i in range(41):  # 1 s of the AI, over its limits, then zeros
+        if i < 20:
+            lim.on_agent(i * PERIOD, (-0.6, 0.8, 0.0, 0.0, 0.0, 0.8))
+        elif i == 20:
+            lim.on_agent(i * PERIOD, ZERO)
+        lim.output(i * PERIOD)
+    assert lim.metres == pytest.approx(0.5) and lim.radians == pytest.approx(0.4)
+    lim.on_teleop(41 * PERIOD, (0.0, 0.0, 0.0, 0.0, 0.0, -1.0))
+    lim.output(41 * PERIOD)
+    lim.output(99.0)  # this process was stopped: the base has not gone on for all that time
+    assert lim.metres == pytest.approx(0.5) and lim.radians == pytest.approx(0.4 + 2 * GAP_S)
 
 
 def test_no_hand_back_while_the_device_sends():
@@ -246,7 +263,11 @@ def test_core_talks_and_leaves(core):
     c.read(6.0)
     assert lim.lease == Lease(5.0, True, False, True)
     c.write()
-    assert json.loads(s.recv(300))['took'] is True
+    lim.metres, lim.radians = 1.23456, 1e6
+    s.recv(300)
+    c.write()
+    said = json.loads(s.recv(300))
+    assert said.pop('at') <= time.monotonic_ns() and said == {'took': True, 'metres': 1.2346, 'radians': 1e6}
     s.close()
     c.read(6.1)
     assert lim.lease is None and c.connection is None
