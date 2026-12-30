@@ -11,7 +11,7 @@ It needs no robot. A simulated base takes the robot's place and is the referee: 
 
 ## Try it in two minutes
 
-You need Docker and nothing else:
+You need Docker and nothing else. In this directory:
 
 ```bash
 docker run --rm -v "$PWD":/src:ro ros:jazzy-ros-base bash -c \
