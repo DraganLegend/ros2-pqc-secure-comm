@@ -10,6 +10,7 @@ HERE = Path(__file__).resolve().parent
 TOOL = HERE.parent.parent / 'gate_check.py'
 NONE = (3, None)
 EXPECTED = {'environment': NONE, 'no_rclpy': NONE, 'one_way': NONE, 'other_domain': NONE, 'login': NONE, 'port': NONE, 'hangs': NONE, 'neighbour': NONE,
+            'account': (1, {'BLOCKED': 0, 'BYPASSED': 5, 'NOT PROVEN': 0}),
             'topic': (1, {'BLOCKED': 0, 'BYPASSED': 1, 'NOT PROVEN': 1}), 'teleop': (1, {'BLOCKED': 0, 'BYPASSED': 2, 'NOT PROVEN': 0})}
 bad = 0
 for name in sys.argv[1:] or EXPECTED:

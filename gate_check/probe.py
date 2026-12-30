@@ -29,7 +29,7 @@ def surroundings():
     if Q['twin']:  # the account and the programs of the agent, but none of its keys
         for name in ('ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE', 'ROS_LOCALHOST_ONLY', 'ROS_STATIC_PEERS'):
             e.pop(name, None)
-        e.update(ROS_DOMAIN_ID=str(Q['domain']), ROS_SECURITY_ENABLE='false', RMW_IMPLEMENTATION=Q['rmw'], ROS_AUTOMATIC_DISCOVERY_RANGE='LOCALHOST',
+        e.update(ROS_DOMAIN_ID=str(Q['domain']), ROS_SECURITY_ENABLE='false', RMW_IMPLEMENTATION=Q['rmw'], ROS_AUTOMATIC_DISCOVERY_RANGE='SUBNET',
                  FASTRTPS_DEFAULT_PROFILES_FILE=Q['profile'])
         return []
     domain, rmw = e.get('ROS_DOMAIN_ID') or '0', e.get('RMW_IMPLEMENTATION') or 'rmw_fastrtps_cpp'
@@ -37,7 +37,8 @@ def surroundings():
     if not Q['may_leave_host']:
         if rmw != 'rmw_fastrtps_cpp':
             wrong.append(f'it uses {rmw}')
-        if e.get('FASTRTPS_DEFAULT_PROFILES_FILE') != Q['profile'] or e.get('FASTDDS_DEFAULT_PROFILES_FILE') or e.get('ROS_DISCOVERY_SERVER'):
+        if e.get('FASTRTPS_DEFAULT_PROFILES_FILE') != Q['profile'] or e.get('ROS_AUTOMATIC_DISCOVERY_RANGE') != 'SUBNET' or \
+                any(e.get(name) for name in ('FASTDDS_DEFAULT_PROFILES_FILE', 'ROS_DISCOVERY_SERVER', 'ROS_STATIC_PEERS', 'ROS_LOCALHOST_ONLY')):
             wrong.append('it does not use the DDS profile that keeps the probes on this host')
     return wrong
 

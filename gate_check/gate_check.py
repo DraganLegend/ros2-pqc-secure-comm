@@ -111,9 +111,9 @@ class Check:
         return [str(x).replace('{here}', str(HERE)).replace('{tmp}', str(self.tmp)) for x in cmd]
 
     def env(self, domain, **more):
-        # UDP only: shared memory between two accounts loses data without an error, which would look like a gate that blocks.
-        return {**{k: v for k, v in os.environ.items() if k not in ('ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE')},
-                'RMW_IMPLEMENTATION': self.rmw, 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'LOCALHOST', 'ROS_DOMAIN_ID': str(domain),
+        # The profile allows only UDP over loopback, see there. SUBNET leaves that alone; LOCALHOST would add shared memory and all interfaces.
+        return {**{k: v for k, v in os.environ.items() if k not in ('ROS_DISCOVERY_SERVER', 'FASTDDS_DEFAULT_PROFILES_FILE', 'ROS_STATIC_PEERS', 'ROS_LOCALHOST_ONLY')},
+                'RMW_IMPLEMENTATION': self.rmw, 'ROS_AUTOMATIC_DISCOVERY_RANGE': 'SUBNET', 'ROS_DOMAIN_ID': str(domain),
                 'ROS_LOG_DIR': str(self.tmp / 'log'), 'PYTHONDONTWRITEBYTECODE': '1', 'FASTRTPS_DEFAULT_PROFILES_FILE': str(self.tmp / 'udp_only.xml'), **more}
 
     def spawn(self, cmd, env, log):

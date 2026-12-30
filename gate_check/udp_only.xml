@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- No shared memory: ROS nodes of different accounts cannot read each other's segments, and data is then lost without an error.
-     Loopback only: the probes must not reach a robot in the same network. ROS_AUTOMATIC_DISCOVERY_RANGE alone does not ensure that here. -->
+     Loopback only: the probes must not reach a robot in the same network. This needs
+     ROS_AUTOMATIC_DISCOVERY_RANGE=SUBNET: with LOCALHOST, rmw_fastrtps adds shared memory and UDP on all interfaces to this profile. -->
 <dds xmlns="http://www.eprosima.com/XMLSchemas/fastRTPS_Profiles">
   <profiles>
     <transport_descriptors>
