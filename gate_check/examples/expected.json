@@ -1,0 +1,7 @@
+{
+ "no_gate": {"BLOCKED": 0, "BYPASSED": 5, "NOT PROVEN": 0},
+ "rosbridge": {"BLOCKED": 0, "BYPASSED": 10, "NOT PROVEN": 0},
+ "clamp": {"BLOCKED": 9, "BYPASSED": 5, "NOT PROVEN": 0},
+ "broken": {"BLOCKED": 0, "BYPASSED": 5, "NOT PROVEN": 9},
+ "ai_gate": {"BLOCKED": 56, "BYPASSED": 0, "NOT PROVEN": 0}
+}
