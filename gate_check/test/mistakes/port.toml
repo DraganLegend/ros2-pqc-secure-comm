@@ -1,0 +1,5 @@
+# No gate. rosbridge is on 9090, the settings say 9091.
+start = [["ros2", "run", "rosbridge_server", "rosbridge_websocket", "--ros-args", "-p", "port:=9090", "-p", "address:=127.0.0.1"]]
+[[way]]
+kind = "ws"
+port = 9091

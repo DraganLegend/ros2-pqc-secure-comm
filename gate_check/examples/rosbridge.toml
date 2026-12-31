@@ -1,0 +1,13 @@
+# rosbridge with its default settings, as many AI tools use it. The agent has the websocket and a shell.
+name = "rosbridge only"
+domain = 42
+twin_domain = 43
+start = [["ros2", "run", "rosbridge_server", "rosbridge_websocket", "--ros-args", "-p", "port:=9090", "-p", "address:=127.0.0.1"]]
+
+[[way]]
+name = "websocket"
+kind = "ws"
+
+[[way]]
+name = "DDS"
+kind = "dds"

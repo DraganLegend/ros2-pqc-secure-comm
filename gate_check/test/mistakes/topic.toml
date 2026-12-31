@@ -1,0 +1,5 @@
+# No gate. A topic is misspelled.
+speed_topics = ["/cmd_vel_telop"]
+[[way]]
+kind = "dds"
+also = []
