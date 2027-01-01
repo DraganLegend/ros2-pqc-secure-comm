@@ -1128,6 +1128,12 @@ def test_link_to_the_limiter(tmp_path):
     c.send(b'{"at": "x"}')
     link.read(7.0, nav)
     assert nav.gone == 2
+    for i, bad in enumerate((None, 1, ['1'], [True], [1.0])):
+        link.read(8.0, nav)
+        c, _ = s.accept()
+        c.send(json.dumps({'at': 1, 'took': True, 'metres': 9.0, 'radians': 0.0, 'sees': bad}).encode())
+        link.read(9.0, nav)
+        assert nav.gone == 3 + i, bad
 
 
 def test_what_the_limiter_understands(tmp_path):

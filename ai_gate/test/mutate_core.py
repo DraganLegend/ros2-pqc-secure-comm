@@ -10,6 +10,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 SOURCE = (HERE.parent / 'nav_core.py').read_text()
 MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('limiter gone: what it saw', '        self.limiter_sees = []\n', ''),
+    ('what the limiter sees: types', 'if type(sees) is not list or not all(type(n) is int for n in sees):', 'if False:'),
     ('what the core sees', "'sees': self.sees}", "'sees': []}"),
     ('driver timeout in the distance', '+ GAP_S + limits.driver', '+ GAP_S'),
     ('braking distance', ' + limits.v ** 2 / (2 * limits.brake)', ''),

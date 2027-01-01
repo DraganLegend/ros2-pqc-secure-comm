@@ -981,7 +981,9 @@ class Link:
             try:
                 data = self.connection.recv(1000)
                 m = json.loads(data)
-                made, took, way, sees = m['at'] / 1e9, m['took'], m['metres'] + self.radius * m['radians'], list(m['sees'])
+                made, took, way, sees = m['at'] / 1e9, m['took'], m['metres'] + self.radius * m['radians'], m['sees']
+                if type(sees) is not list or not all(type(n) is int for n in sees):
+                    raise ValueError
             except BlockingIOError:
                 return
             except (OSError, ValueError, LookupError, TypeError):

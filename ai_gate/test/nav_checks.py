@@ -759,9 +759,9 @@ def held_back(rig, since, tapped=None):
     return False
 
 
-def parted(since):
-    """How often the limiter or the core has started itself again since then, because it did not see a program that the other one saw."""
-    return sh('journalctl', '--no-pager', '-o', 'cat', '--since', f'@{since:.0f}', '-u', CORE, '-u', LIMITER).stdout.count('RuntimeError: does not see')
+def parted(since, *units):
+    """How often these have started themselves again since then, because they did not see a program that the other one saw."""
+    return sum(sh('journalctl', '--no-pager', '-o', 'cat', '--since', f'@{since:.3f}', '-u', u).stdout.count('RuntimeError: does not see') for u in units)
 
 
 def crash():
@@ -825,7 +825,8 @@ def crash():
                 rig.hand_over()
                 time.sleep(2)
                 moved = round(rig.way(t2), 3)
-                wall, got, pids = time.time(), both_arrive(), (rig.pid(CORE), rig.pid(LIMITER))
+                wall, number = time.time(), {u: rig.restarts(u) for u in (CORE, LIMITER)}
+                got, pids = both_arrive(), (rig.pid(CORE), rig.pid(LIMITER))
                 if starts[-1]:
                     designed.append((got[:2] == (4, 'arrived'), len(starts[-1])))
                 for _ in range(4):  # Neither of them arrives. Is it Nav2? Then it helps to start Nav2 alone again, with the same core and limiter
@@ -847,7 +848,8 @@ def crash():
                     up = until(lambda: rig.core().get('navigation') == 'up', 90, 0.2)
                     rig.hand_over()
                     got = both_arrive()
-                if pids != (rig.pid(CORE), rig.pid(LIMITER)) and not parted(wall):  # by itself it may, for that reason only
+                # By itself it may, for that reason only: as many starts as there are such lines
+                if any(rig.restarts(u) - n != parted(wall, u) for u, n in number.items()) or pids != (rig.pid(CORE), rig.pid(LIMITER)) and not parted(wall, CORE, LIMITER):
                     got = 'the core or the limiter was restarted', None, None
                 after.append((moved, *got))
             title = f'bt_navigator is killed, goal of {whose}, the lifecycle manager {"hangs" if hangs else "works"}'
@@ -863,7 +865,7 @@ def crash():
                 print(f'::warning title=3.13 is not met::{title}: after one start of Nav2 from outside new goals arrived in only {once} of {len(designed)} cases, after three at most in {atall}', flush=True)
             row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(m < 0.02 and code == 4 and state == 'arrived' for m, code, state, _ in after), moved_person_ai=after)
     row('crash', 'when Nav2 was up and no goal arrived, it was not the gate that held back its speeds', not any(held), looked=len(held))
-    row('crash', 'the limiter or the core did not see a program of Nav2 that the other one saw, and started itself again', None, times=parted(began))
+    row('crash', 'the limiter or the core did not see a program of Nav2 that the other one saw, and started itself again', None, times=parted(began, CORE, LIMITER))
     row('crash', 'goals of a person after a crash of Nav2 that did not arrive at first', None, times=len(missed), which=missed)
     row('crash', 'Nav2 was not up, or said that it was but reached no goal, neither of a person nor of the AI; a person started it again', None, times=len(broken), which=broken)
 
