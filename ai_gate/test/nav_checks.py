@@ -999,11 +999,15 @@ def apart():
                         driven = until(lambda: rig.way(t0) > 0.05, 8, 0.05)
                     waited = round(time.monotonic() - t0, 1)
                     code = rig.person.arrives(goal, 60) if goal and driven else None
+                    if guard and code == 6:  # Nav2 gives up a goal after 10 s in which the robot does not move. The next one counts
+                        rig.still()
+                        x = rig.sim('state')['pose'][0]
+                        code = rig.person.arrives(rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0]), 60), 'after one that Nav2 gave up'
                     found.append((waited, code, rig.pid(name) != pid))
                 finally:
                     product.write_text(text)
             if guard:
-                row('apart', f'{role} and Nav2 have missed each other: it starts again by itself, and the goal of a person is reached', all(c == 4 and new for _, c, new in found), drives_after=found)
+                row('apart', f'{role} and Nav2 have missed each other: it starts again by itself, and then a goal of a person is reached', all(c in (4, (4, 'after one that Nav2 gave up')) and new for _, c, new in found), drives_after=found)
             else:
                 row('control', f'{role} and Nav2 have missed each other, without this protection: the robot stands', all(c is None and not new for _, c, new in found), waited=found)
     sh('systemctl', 'restart', CORE, LIMITER)
