@@ -23,6 +23,12 @@ def row(section, name, good, /, **more):
     return good
 
 
+def lost():
+    """UDP packets that the kernel has thrown away since the start of the computer, because the program did not read its socket fast enough."""
+    names, counts = (line.split() for line in Path('/proc/net/snmp').read_text().splitlines() if line.startswith('Udp:'))
+    return int(counts[names.index('RcvbufErrors')])
+
+
 def all_below(values, limit):
     return bool(values) and all(v is not None and 0 <= v <= limit for v in values)
 
@@ -1024,6 +1030,7 @@ def junk(seconds=float(os.environ.get('JUNK_SECONDS', 60))):
 def main():
     what, out = sys.argv[1:3]
     robot_account()
+    before = lost()
     if not Path('/etc/systemd/system', ENTRANCE).exists():
         install_core()
     for last in (False, True):
@@ -1049,6 +1056,8 @@ def main():
         row(what, 'trips that Nav2 itself gave up, and that were repeated', None, times=len(given_up))
     if revived:
         row(what, "programs of the robot itself that hung and were started again", None, times=len(revived), which=revived)
+    row(what, 'packets between the nodes that the kernel threw away, because a socket was full', None, times=lost() - before,
+        largest_buffer=int(Path('/proc/sys/net/core/rmem_max').read_text()))
     log = Path('/var/lib/ai-gate-core/log.jsonl')
     if again := [line for line in log.read_text().splitlines() if 'subscribed_again' in line] if log.exists() else []:
         row(what, 'the core saw parts of goals but no goal, and subscribed again', None, times=len(again), last=again[-3:])
