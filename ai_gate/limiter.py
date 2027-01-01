@@ -23,7 +23,8 @@ SWITCH_S = 5.0    # after so long with somebody else's goal, the speeds are no l
 AFTER_S = 0.5     # so long after the end of somebody else's goal its speeds still count, because the robot slows down
 APART_S = 10.0    # so long may one of limiter and core see fewer of the robot's programs than the other. Normally they find each other within 5 s
 NEW_S = 30.0      # not in the first seconds of a process: a program that has crashed stays visible for 20 s, but only to those who knew it
-STILL_S = 1.0     # nobody restarts itself before the robot has stood still for so long
+STILL_S = 1.0     # nobody restarts itself before the robot has stood still for so long ...
+WORKS_S = 30.0    # ... or for so long, if it has moved in the meantime: then what is missing was not needed, and the next goal comes soon
 X, Y, TURN = 0, 1, 5  # linear.x, linear.y, angular.z in a speed of six numbers
 ZERO = (0.0,) * 6
 
@@ -375,7 +376,8 @@ class Apart:
             self.since = None
             return False
         self.since = now if self.since is None else self.since
-        return now - self.since > APART_S and now - self.started > NEW_S and now - self.moved > STILL_S
+        still = WORKS_S if self.moved > self.since else STILL_S
+        return now - self.since > APART_S and now - self.started > NEW_S and now - self.moved > still
 
 
 def senders(node, names):

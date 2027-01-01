@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import limiter  # noqa: E402
-from limiter import APART_S, CLOCK_S, DEAF_S, NEW_S, STILL_S, Apart, Ears, GAP_S, at_work, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
+from limiter import APART_S, CLOCK_S, DEAF_S, NEW_S, WORKS_S, Apart, Ears, GAP_S, at_work, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
 
 SLOW, FAST = (0.2, 0.0, 0.0, 0.0, 0.0, 0.1), (2.0, 0.5, 0.4, 0.3, 0.2, 5.0)
 
@@ -336,7 +336,7 @@ def test_text_for_the_journal_never_blocks():
 # ---- programs that never hear each other
 
 
-def apart(mine, other, seconds=60, way=lambda t: 0.0, started=-100.0):
+def apart(mine, other, seconds=100, way=lambda t: 0.0, started=-100.0):
     """Asked once a second from the time 0: when it says for the first time that this process misses somebody. mine, other: counts, or a function of the time."""
     a = Apart(started)
     for t in range(seconds):
@@ -368,7 +368,18 @@ def test_not_in_a_new_process():
 
 def test_not_while_the_robot_drives():
     assert apart([1], [2], way=lambda t: 0.1 * t) is None
-    assert apart([1], [2], way=lambda t: 0.1 * min(t, 40)) == 40 + STILL_S + 1
+    assert apart([1], [2], way=lambda t: 0.1 * min(t, 40)) == 40 + WORKS_S + 1
+
+
+def test_soon_if_the_robot_has_not_moved_since():
+    """It drove until Nav2 was started again (at 20), and stands since then."""
+    assert apart([1], lambda t: [1 + (t >= 20)], way=lambda t: 0.1 * min(t, 20)) == 20 + APART_S + 1
+
+
+def test_the_last_way_was_just_now():
+    a = Apart(-100.0)
+    assert not a.missing(0.0, [1], [1], 0.0) and not a.missing(1.0, [1], [2], 0.0)
+    assert not a.missing(11.5, [1], [2], 0.1) and a.missing(1.0 + WORKS_S + 12, [1], [2], 0.1)
 
 
 # ---- a library that hangs
