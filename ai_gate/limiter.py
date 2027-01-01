@@ -21,6 +21,9 @@ DEAF_S = 3.0      # so long may a thread of the DDS library not move although a 
 CLOCK_S = 10.0    # ... and its thread with the clock in any case. After that the library counts as hanging
 SWITCH_S = 5.0    # after so long with somebody else's goal, the speeds are no longer left over from the goal of the AI
 AFTER_S = 0.5     # so long after the end of somebody else's goal its speeds still count, because the robot slows down
+APART_S = 10.0    # so long may one of limiter and core see fewer of the robot's programs than the other. Normally they find each other within 5 s
+NEW_S = 30.0      # not in the first seconds of a process: a program that has crashed stays visible for 20 s, but only to those who knew it
+STILL_S = 1.0     # nobody restarts itself before the robot has stood still for so long
 X, Y, TURN = 0, 1, 5  # linear.x, linear.y, angular.z in a speed of six numbers
 ZERO = (0.0,) * 6
 
@@ -31,6 +34,7 @@ class Lease(NamedTuple):
     valid: bool          # False = stop now
     clear: bool          # no goal of the AI is active, and none can still become active
     other: bool = False  # somebody else's goal is active: the only thing that lets speeds pass that are not the AI's
+    sees: tuple = ()     # how many senders the core sees for each of the limiter's inputs, see Apart
 
 
 class Input(NamedTuple):
@@ -284,15 +288,17 @@ class Core:
             m = json.loads(data) if len(data) <= 256 else None
         except (ValueError, RecursionError):
             return None
-        if type(m) is dict and set(m) == {'made', 'valid', 'clear', 'other'} and type(m['made']) is int \
-                and all(type(m[k]) is bool for k in ('valid', 'clear', 'other')) and 0 <= m['made'] < 2 ** 63:
-            return Lease(m['made'] / 1e9, m['valid'], m['clear'], m['other'])
+        if type(m) is dict and set(m) == {'made', 'valid', 'clear', 'other', 'sees'} and type(m['made']) is int \
+                and all(type(m[k]) is bool for k in ('valid', 'clear', 'other')) and 0 <= m['made'] < 2 ** 63 \
+                and type(m['sees']) is list and all(type(n) is int for n in m['sees']):
+            return Lease(m['made'] / 1e9, m['valid'], m['clear'], m['other'], tuple(m['sees']))
 
-    def write(self):
+    def write(self, sees=()):
+        """`sees`: how many senders the limiter sees for each input of the core, see Apart."""
         if self.connection:
             try:
                 self.connection.send(json.dumps({'at': time.monotonic_ns(), 'took': self.rules.took, 'metres': round(self.rules.metres, 4),
-                                                 'radians': round(self.rules.radians, 4)}).encode())
+                                                 'radians': round(self.rules.radians, 4), 'sees': sees}).encode())
             except BlockingIOError:
                 pass  # it does not read; it has to notice that itself
             except OSError:
@@ -350,6 +356,31 @@ class Ears:
             self.since[name] = old[name] if name in old and old[name][1] == done else (now, done)
             if now - self.since[name][0] > limit:
                 return name
+
+
+class Apart:
+    """With SROS2, two programs that do not finish their introduction within about 2 s never hear each other again, and neither of them is told.
+    That happens when the computer is busy, above all when all of Nav2 starts. If it happens between the limiter and the last node of Nav2, the
+    robot does not move for anybody's goal. So limiter and core tell each other how many senders they see for what the other one listens to.
+    Who sees fewer for long ends itself while the robot stands still; the new process introduces itself to everybody again."""
+
+    def __init__(self, started):
+        self.started, self.since, self.way, self.moved = started, None, None, started
+
+    def missing(self, now, mine, other, way):
+        """`mine`, `other`: what I see and what the other one sees, for the same names. `way`: grows while the base gets speeds."""
+        if way != self.way:
+            self.way, self.moved = way, now
+        if not other or len(other) != len(mine) or all(m >= o for m, o in zip(mine, other)):
+            self.since = None
+            return False
+        self.since = now if self.since is None else self.since
+        return now - self.since > APART_S and now - self.started > NEW_S and now - self.moved > STILL_S
+
+
+def senders(node, names):
+    """For each topic or service: how many programs this process sees that publish or offer it."""
+    return [node.count_publishers(n) + node.count_services(n) for n in names]
 
 
 # ---------------------------------------------------------------- program
@@ -435,6 +466,8 @@ def main(path):
     core = Core(c['core']['socket'], c['core']['uid'], c['core']['gid'], rules) if c['navigate'] else None
 
     ears, told = Ears(), 0.0
+    apart, mine, sees = Apart(time.monotonic()), [topics['navigation'], topics['teleop']], []
+    for_core = c['core']['hears'] if core else []
     ending = []
     signal.signal(signal.SIGTERM, lambda *_: ending.append(True))
     state, due = None, time.monotonic()
@@ -452,12 +485,17 @@ def main(path):
         if time.monotonic() - now <= GAP_S:  # otherwise stopped right here, and the speed is old
             send(speed, frame)
         if core:
-            core.write()
+            core.write(sees)
         if hangs := ears.deaf(now):
             raise RuntimeError(f'the thread {hangs} of the DDS library hangs')
         if now - told >= 1:
             still_here()
             told = now
+            if core:
+                sees = senders(node, for_core)
+                here, there = senders(node, mine), rules.lease.sees if rules.lease else ()
+                if apart.missing(now, here, there, rules.metres + rules.radians):
+                    raise RuntimeError(f'does not see all that the core sees: {here} and {there} senders for {mine}')
         if state != (state := (rules.took, rules.gaps, bool(core and core.connection))):
             say(f'AI {"blocked: " + rules.why if state[0] else "allowed"}; pauses of this process: {state[1]}, longest {rules.longest:.3f} s'
                 + (f'; core {"connected" if state[2] else "not connected"}' if core else ''))

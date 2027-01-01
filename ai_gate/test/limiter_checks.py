@@ -516,7 +516,7 @@ def core():
     d = Path('/run/core-test')
     d.mkdir()
     shutil.chown(d, 'aigate-limiter')
-    settings = {'navigate': True, 'stamped': False, 'idle_zeros': False, 'limits': [0.3, 0.0, 0.8], 'core': {'socket': f'{d}/limiter.sock', 'uid': uid, 'gid': gid},
+    settings = {'navigate': True, 'stamped': False, 'idle_zeros': False, 'limits': [0.3, 0.0, 0.8], 'core': {'socket': f'{d}/limiter.sock', 'uid': uid, 'gid': gid, 'hears': ['/test_status']},
                 'topics': {'base': '/base/cmd_vel', 'teleop': '/cmd_vel_teleop', 'navigation': '/cmd_vel', 'agent': '/ai_gate/cmd_vel', 'way': ''}}
     (d / 'settings.json').write_text(json.dumps(settings))
     server = socket.socket(socket.AF_UNIX)

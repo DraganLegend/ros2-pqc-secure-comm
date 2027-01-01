@@ -9,6 +9,8 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = pathlib.Path(__file__).resolve().parent
 SOURCE = (HERE.parent / 'nav_core.py').read_text()
 MUTANTS = [  # what is gone, text that occurs exactly once, replacement
+    ('limiter gone: what it saw', '        self.limiter_sees = []\n', ''),
+    ('what the core sees', "'sees': self.sees}", "'sees': []}"),
     ('driver timeout in the distance', '+ GAP_S + limits.driver', '+ GAP_S'),
     ('braking distance', ' + limits.v ** 2 / (2 * limits.brake)', ''),
     ('checks at the start', 'else self.wrong(now, seen, goal)  #', 'else None  #'),
@@ -242,7 +244,7 @@ MUTANTS = [  # what is gone, text that occurs exactly once, replacement
     ('confirm: map', 'if not self.locator.confirm(self.fix):', 'if self.locator.confirm(self.fix) and False:'),
     ('AI does not see the disk', "return {'ready': why is None, 'why': why, **self.told,", "return {'ready': why is None, 'why': why, 'errors': self.files.errors, **self.told,"),
     ('link: broken connection', '            except (OSError, ValueError, LookupError, TypeError):\n                return self.drop(nav)', '            except (OSError, ValueError, LookupError, TypeError):\n                return'),
-    ('link: gone', '        self.connection = self.way = None\n        nav.on_limiter_gone()', '        self.connection = self.way = None'),
+    ('link: gone', '        nav.on_limiter_gone()\n\n    def read', '\n    def read'),
     ('link: a new limiter counts from 0', 'self.connection = self.way = None', 'self.connection = None'),
     ('entrance: whose message', "struct.unpack('3i', data)[1] == self.uid", 'True'),
     ('map: content', "repr(head).encode() + bytes(m.data)", 'repr(head).encode()'),

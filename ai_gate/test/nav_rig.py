@@ -106,7 +106,8 @@ def install_core(source=HERE.parent):
             shutil.copy(f, UNITS / f.name)
     (ETC / 'navigation.env').write_text(f'UNIT={NAV}\n')
     limiter = json.loads((ETC / 'limiter.json').read_text())
-    limiter.update(navigate=True, core={'socket': '/run/ai-gate-limiter/core.sock', 'uid': pwd.getpwnam('aigate-core').pw_uid, 'gid': grp.getgrnam('aigate-core').gr_gid})
+    limiter.update(navigate=True, core={'socket': '/run/ai-gate-limiter/core.sock', 'uid': pwd.getpwnam('aigate-core').pw_uid, 'gid': grp.getgrnam('aigate-core').gr_gid,
+                                        'hears': core.hears(settings())})
     (ETC / 'limiter.json').write_text(json.dumps(limiter))
     entrance = json.loads((ETC / 'rosbridge.yaml').read_text())
     entrance['rosbridge_websocket']['ros__parameters'].update(topics_pub_glob="['/agent/request']", topics_sub_glob="['/agent/status']")
@@ -126,7 +127,7 @@ def load_core():
 
 def settings(**change):
     """core.json. `change`: sections, merged into these."""
-    c = {'limiter': '/run/ai-gate-limiter/core.sock', 'state': '/var/lib/ai-gate-core', 'run': '/run/ai-gate-core',
+    c = {'limiter': '/run/ai-gate-limiter/core.sock', 'hears': ['/cmd_vel', '/cmd_vel_teleop'], 'state': '/var/lib/ai-gate-core', 'run': '/run/ai-gate-core',
          'entrance': pwd.getpwnam('aigate-bridge').pw_uid, 'restart': True,
          'topics': {'request': '/agent/request', 'status': '/agent/status', 'odom': '/odom', 'tf': '/tf', 'scan': '/scan', 'corrected': '/amcl_pose', 'map': '/map', 'estop': ''},
          'actions': {'goal': '/navigate_to_pose', 'parts': ['/follow_path', '/spin', '/backup', '/drive_on_heading'],

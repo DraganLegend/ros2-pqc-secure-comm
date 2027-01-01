@@ -17,7 +17,7 @@ while True:
     ready = select.select([s, sys.stdin], [], [], max(0.0, due - time.monotonic()))[0]
     try:
         if s in ready:
-            answer = s.recv(300)
+            answer = s.recv(1000)
             if not answer:
                 raise ConnectionError
             if took != (took := json.loads(answer)['took']):
@@ -35,6 +35,6 @@ while True:
         if time.monotonic() >= due:
             due = time.monotonic() + 0.1
             if say:
-                s.send(json.dumps({'made': time.monotonic_ns() - int(say.get('late', 0) * 1e9), **{k: say[k] for k in ('valid', 'clear', 'other')}}).encode())
+                s.send(json.dumps({'made': time.monotonic_ns() - int(say.get('late', 0) * 1e9), **{k: say[k] for k in ('valid', 'clear', 'other')}, 'sees': say.get('sees', [])}).encode())
     except OSError:
         sys.exit(print('closed', flush=True))

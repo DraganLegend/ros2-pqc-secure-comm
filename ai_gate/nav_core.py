@@ -14,7 +14,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
 
-from limiter import AFTER_S, GAP_S, INPUT_S, LEASE_S, SWITCH_S, Control, Ears, Lease, say, still_here  # noqa: F401 (the tests read them here)
+from limiter import AFTER_S, GAP_S, INPUT_S, LEASE_S, SWITCH_S, Apart, Control, Ears, Lease, say, senders, still_here  # noqa: F401 (the tests read them here)
 from restart_navigation import due
 
 CORE_S = 0.10        # period of this process. Seconds, like all of these
@@ -462,7 +462,7 @@ def settings(c):
 
     def keys(d, where, names):
         want(type(d) is dict and set(d) == set(names.split()), f'{where}: must have exactly {names}')
-    keys(c, 'settings', 'limiter state run entrance restart topics actions ready frames robot localisation map goal budget')
+    keys(c, 'settings', 'limiter hears state run entrance restart topics actions ready frames robot localisation map goal budget')
     want(all(type(c[k]) is str and c[k].startswith('/') for k in ('limiter', 'state', 'run', 'ready')) and type(c['restart']) is bool, 'paths, ready or restart')
     want(type(c['entrance']) is int and c['entrance'] >= 0, 'entrance: must be the number of its account')
     keys(c['topics'], 'topics', 'request status odom tf scan corrected map estop')
@@ -473,6 +473,7 @@ def settings(c):
     keys(c['map'], 'map', 'id allowed places')
     keys(c['goal'], 'goal', 'seconds distance')
     names = [*(v for k, v in c['topics'].items() if v or k != 'estop'), c['ready'], c['actions']['goal'], *c['actions']['parts'], *c['actions']['others']]
+    want(type(c['hears']) is list and c['hears'] and all(type(n) is str and n.startswith('/') for n in c['hears']), 'hears: the topics with speeds that the limiter listens to')
     want(all(type(n) is str and re.fullmatch(r'(/[A-Za-z_][A-Za-z0-9_]*)+', n) for n in names) and len(set(names)) == len(names), 'names: absolute, and each only once')
     want(c['actions']['parts'] and c['actions']['others'], 'actions: parts and others must not be empty')
     r, where = c['robot'], c['localisation']
@@ -504,6 +505,11 @@ def rights(c):
     status = [x + '/_action/status' for x in (a['goal'], *a['parts'], *a['others'])]
     return ([t['status'], '/parameter_events'], [*(v for k, v in t.items() if v and k != 'status'), *status],
             [c['ready'], a['goal'] + '/_action/send_goal', *(x + '/_action/cancel_goal' for x in (a['goal'], *a['parts']))])
+
+
+def hears(c):
+    """What the core listens to, for the limiter: see Apart there. The service stands for the lifecycle manager of Nav2."""
+    return [*rights(c)[1], c['ready']]
 
 
 # ---------------------------------------------------------------- files
@@ -952,11 +958,13 @@ class Link:
 
     def __init__(self, path, turn_radius):
         self.path, self.radius, self.connection, self.way = path, turn_radius, None, None
+        self.sees, self.limiter_sees = [], []  # how many senders: I for the limiter's inputs, the limiter for mine
 
     def drop(self, nav):
         if self.connection:
             self.connection.close()
         self.connection = self.way = None
+        self.limiter_sees = []
         nav.on_limiter_gone()
 
     def read(self, now, nav):
@@ -973,19 +981,20 @@ class Link:
             try:
                 data = self.connection.recv(1000)
                 m = json.loads(data)
-                made, took, way = m['at'] / 1e9, m['took'], m['metres'] + self.radius * m['radians']
+                made, took, way, sees = m['at'] / 1e9, m['took'], m['metres'] + self.radius * m['radians'], list(m['sees'])
             except BlockingIOError:
                 return
             except (OSError, ValueError, LookupError, TypeError):
                 return self.drop(nav)
             nav.on_limiter(now, made, took)
             nav.place.sent += max(0.0, way - self.way) if self.way is not None else 0.0  # a new limiter counts from 0
-            self.way = way
+            self.way, self.limiter_sees = way, sees
 
     def lease(self, lease, nav):
         if self.connection:
             try:
-                self.connection.send(json.dumps({'made': int(lease.made * 1e9), 'valid': lease.valid, 'clear': lease.clear, 'other': lease.other}).encode())
+                self.connection.send(json.dumps({'made': int(lease.made * 1e9), 'valid': lease.valid, 'clear': lease.clear, 'other': lease.other,
+                                                 'sees': self.sees}).encode())
             except OSError:  # also when it does not read; then it is not worth more than none
                 self.drop(nav)
 
@@ -1232,6 +1241,7 @@ def main(path):
     if sum(n.startswith('dds.udp.') for n in names) < 3 or not any(n.startswith('dds.ev') for n in names):
         raise RuntimeError(f'this DDS library has other threads than the ones that Ears can watch: {names}')
     ears, told, said = Ears(), 0.0, 0.0
+    apart, mine = Apart(now), hears(c)
     still_here(b'WATCHDOG_USEC=5000000')  # the start may take longer than that, the rest may not
     threading.Thread(target=write_all, args=(files,), daemon=True).start()
     ending = []
@@ -1255,6 +1265,10 @@ def main(path):
         if now - told >= 1:
             still_here()
             told = now
+            here, link.sees = senders(ros.node, mine), senders(ros.node, c['hears'])
+            if apart.missing(now, here, link.limiter_sees, nav.place.sent):
+                fewer = {n: [a, b] for n, a, b in zip(mine, here, link.limiter_sees) if a < b}
+                raise RuntimeError(f'does not see all that the limiter sees: {fewer} senders')
         wait = due + CORE_S - time.monotonic()
         due += CORE_S - min(wait, 0)  # after a delay the rhythm starts again; no burst to catch up
         time.sleep(max(wait, 0))

@@ -377,13 +377,6 @@ def checks():
         p.write_text(text.replace(old, new))
         refuses(f'{p.name} was changed without "apply"', 'match gate.toml')
         p.write_text(text)
-    limit = Path('/proc/sys/net/core/rmem_max')
-    before, name = limit.read_text(), 'the network buffers are large enough'
-    limit.write_text('212992')
-    said = gate('check')[1]
-    row('refuse', 'the limit of the network buffers is too small: a warning', f'WARN  {name}' in said, said=said[-1500:])
-    limit.write_text(before)
-    row('healthy', 'the installation has raised the limit of the network buffers', f'ok    {name}' in gate('check')[1], limit=before.strip())
     healthy('all faults are repaired')
     end(base.p)
     refuses('the base is not running', 'a protected base listens')

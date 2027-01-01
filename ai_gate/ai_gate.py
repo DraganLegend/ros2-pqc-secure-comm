@@ -25,8 +25,6 @@ DEVICES = ('/dev/ttyUSB*', '/dev/ttyACM*', '/dev/ttyAMA*', '/dev/ttyTHS*', '/dev
            '/dev/bus/usb/*/*', '/run/docker.sock', '/run/containerd/containerd.sock')
 INTERLOCK_OUT = '/ai_gate/cmd_vel'  # from the interlock to the limiter
 AI_CAN = 280  # ARPHRD_CAN
-BUFFER = 4194304  # bytes that may wait for a program to read them; the same as in udp_only.xml, which says why
-BUFFER_LIMIT, BUFFER_FILE = Path('/proc/sys/net/core/rmem_max'), Path('/etc/sysctl.d/10-ai-gate.conf')  # 10: a file of the owner comes later and counts
 
 
 class Problem(Exception):
@@ -281,14 +279,6 @@ def ensure_accounts(c):
             print(f'created the account {name}')
 
 
-def raise_buffer_limit():
-    """Now and after each start of the computer. Never lowers it."""
-    if int(BUFFER_LIMIT.read_text()) < BUFFER:
-        put(BUFFER_FILE, f'# ai-gate: see /etc/ai-gate/udp_only.xml\nnet.core.rmem_max = {BUFFER}\n')
-        with contextlib.suppress(OSError):  # not allowed in some containers; "check" says it
-            BUFFER_LIMIT.write_text(f'{BUFFER}\n')
-
-
 def apply(args):
     c = load()
     ensure_accounts(c)
@@ -301,7 +291,6 @@ def apply(args):
     VAR.chmod(0o750)
     for path, text in files.items():
         put(path, text)
-    raise_buffer_limit()
     if not (KEYS / 'stamp').exists() or (KEYS / 'stamp').read_text().strip() != key_stamp(c):
         make_keys(c)
         print('New keys. Restart every node of the robot now, with: . /etc/ai-gate/robot.bash')
@@ -391,9 +380,6 @@ def check_static(r, c):
     if not (KEYS / 'stamp').exists() or (KEYS / 'stamp').read_text().strip() != key_stamp(c):
         stale.append(str(KEYS))
     r.add(not stale, 'the generated files match gate.toml (rights, limits, no shared memory)', f'{", ".join(stale)}: run sudo ai-gate apply')
-    r.add(int(BUFFER_LIMIT.read_text()) >= BUFFER, 'the network buffers are large enough for nodes that start together',
-          f'net.core.rmem_max is below {BUFFER}: now and then two nodes do not hear each other after a start, and the robot does not move. Run: sudo ai-gate apply. '
-          'In a container, set it on the host', warn=True)
     version = OPT / 'lib/agent_interlock/_version.py'
     r.add(version.exists() and INTERLOCK in version.read_text(), f'mcm-agent-interlock {INTERLOCK}', 'run install.sh again')
     loose = []

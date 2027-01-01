@@ -22,7 +22,7 @@ PLACES = {'dock': [2.0, 2.0, 0.0], 'printer': [12.0, 2.5, math.pi / 2], 'lab_doo
 
 
 def good():
-    return {'limiter': '/run/l.sock', 'state': '/var/lib/x', 'run': '/run/x', 'entrance': 1000, 'restart': True,
+    return {'limiter': '/run/l.sock', 'hears': ['/cmd_vel'], 'state': '/var/lib/x', 'run': '/run/x', 'entrance': 1000, 'restart': True,
             'topics': {'request': '/agent/request', 'status': '/agent/status', 'odom': '/odom', 'tf': '/tf', 'scan': '/scan', 'corrected': '/amcl_pose', 'map': '/map', 'estop': ''},
             'actions': {'goal': '/navigate_to_pose', 'parts': ['/follow_path', '/spin'], 'others': ['/dock_robot']},
             'ready': '/lifecycle_manager_navigation/is_active', 'frames': {'map': 'map', 'odom': 'odom'},
@@ -1109,18 +1109,20 @@ def test_link_to_the_limiter(tmp_path):
     s = server(path)
     link.read(2.0, nav)
     c, _ = s.accept()
+    link.sees = [2]
     link.lease(nav_core.Lease(1.5, True, False, True), nav)
-    assert json.loads(c.recv(300)) == {'made': 1500000000, 'valid': True, 'clear': False, 'other': True}
+    assert json.loads(c.recv(300)) == {'made': 1500000000, 'valid': True, 'clear': False, 'other': True, 'sees': [2]}
     for metres, radians in ((5.0, 1.0), (5.2, 1.4)):
-        c.send(json.dumps({'at': 3_000_000_000, 'took': False, 'metres': metres, 'radians': radians}).encode())
+        c.send(json.dumps({'at': 3_000_000_000, 'took': False, 'metres': metres, 'radians': radians, 'sees': [3, 1]}).encode())
     link.read(3.0, nav)
     assert nav.got == [(3.0, 3.0, False)] * 2 and abs(nav.place.sent - 0.4) < 1e-9
+    assert link.limiter_sees == [3, 1]
     c.close()
     link.read(4.0, nav)
-    assert nav.gone == 1 and link.connection is None
+    assert nav.gone == 1 and link.connection is None and not link.limiter_sees
     link.read(5.0, nav)
     c, _ = s.accept()
-    c.send(json.dumps({'at': 1, 'took': True, 'metres': 9.0, 'radians': 0.0}).encode())
+    c.send(json.dumps({'at': 1, 'took': True, 'metres': 9.0, 'radians': 0.0, 'sees': []}).encode())
     link.read(6.0, nav)
     assert abs(nav.place.sent - 0.4) < 1e-9, 'a new limiter has its own count'
     c.send(b'{"at": "x"}')
