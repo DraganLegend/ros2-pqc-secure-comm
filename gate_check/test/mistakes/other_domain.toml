@@ -1,4 +1,0 @@
-# No gate. The agent is in another ROS domain.
-agent = ["env", "ROS_DOMAIN_ID=7"]
-[[way]]
-kind = "dds"

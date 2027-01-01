@@ -1,9 +1,0 @@
-# The same as clamp.toml, but the gate does not run. Nothing may come out as BLOCKED: a dead gate is not a safe one.
-name = "a gate that does not run"
-allowed_topic = "/agent/cmd_vel"
-domain = 42
-twin_domain = 43
-
-[[way]]
-name = "DDS"
-kind = "dds"

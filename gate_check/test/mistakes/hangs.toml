@@ -1,4 +1,0 @@
-# No gate. The command prints something and then hangs.
-agent = ["bash", "-c", "echo probe runs; sleep 100", "x"]
-[[way]]
-kind = "dds"

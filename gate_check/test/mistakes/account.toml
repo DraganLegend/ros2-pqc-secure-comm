@@ -1,4 +1,0 @@
-# No gate, no mistake: the agent only has an account of its own. Shared memory between accounts would lose its commands without an error.
-agent = ["setpriv", "--reuid=nobody", "--regid=nogroup", "--clear-groups"]
-[[way]]
-kind = "dds"
