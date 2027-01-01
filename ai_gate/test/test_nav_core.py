@@ -382,6 +382,34 @@ def test_a_goal_of_another_action_explains_the_part(tmp_path):
     assert not w.again and w.leases[-1].other
 
 
+def first_hopeless(w, seconds=40):
+    t0 = w.now
+    for _ in range(seconds * 10):
+        w.tick()
+        if w.nav.hopeless(w.now):
+            return round(w.now - t0, 1)
+
+
+def test_only_a_new_process_helps(tmp_path):
+    w = World(tmp_path)
+    assert first_hopeless(w) is None
+    w.deaf, w.goals, w.parts = 999, {'aa' * 16: 2}, {'bb' * 16: 2}
+    took = first_hopeless(w)
+    assert len(w.again) == 3 and 9 < took < 10  # before the controller of Nav2 gives up
+
+
+def test_new_subscriptions_that_help_are_enough(tmp_path):
+    w = World(tmp_path)
+    w.deaf, w.goals, w.parts = 3, {'aa' * 16: 2}, {'bb' * 16: 2}
+    assert first_hopeless(w) is None and len(w.again) == 3
+
+
+def test_parts_that_a_crashed_navigation_leaves_behind_are_no_reason(tmp_path):
+    w = World(tmp_path)
+    w.up, w.parts = False, {'bb' * 16: 2}
+    assert first_hopeless(w) is None and len(w.again) > 3
+
+
 def test_new_subscriptions_become_rare(tmp_path):
     w = World(tmp_path)
     w.deaf, w.goals, w.parts = 999, {'aa' * 16: 2}, {'bb' * 16: 2}

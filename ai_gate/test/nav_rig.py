@@ -283,7 +283,7 @@ class Rig:
                 continue
             heard = self.limiter()['heard']['navigation'] if self.gate else 0
             self.person.ask('go', to=ahead)
-            time.sleep(1)
+            time.sleep(6)  # the limiter may need 5 s (SWITCH_S) until it knows that these speeds are for the goal of a person
             state = self.core() if self.gate else ''
             speeds = self.tap()
             heard = self.limiter()['heard']['navigation'] - heard if self.gate else None

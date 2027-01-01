@@ -1,11 +1,17 @@
 """A test tool: the core of the installation, but its first DEAF subscriptions to the status of /navigate_to_pose hear nothing of it.
-That happens now and then after a start, and nobody can bring it about. Here they listen to another action that nobody uses."""
+That happens now and then after a start, and nobody can bring it about. Here they listen to another action that nobody uses.
+ONCE: a file that the first process makes; the processes after it hear everything."""
 import os, sys
 
 sys.path.insert(0, '/opt/ai-gate')
 import nav_core
 
 left, listen = [int(os.environ['DEAF'])], nav_core.Ros.listen
+once = os.environ.get('ONCE')
+if once and os.path.exists(once):
+    left = [0]
+elif once:
+    open(once, 'w').close()
 
 
 def deaf(self, kind, topic, qos):

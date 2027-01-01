@@ -14,7 +14,7 @@ from fractions import Fraction
 from pathlib import Path
 from typing import NamedTuple
 
-from limiter import AFTER_S, GAP_S, INPUT_S, LEASE_S, SWITCH_S, Apart, Control, Ears, Lease, say, senders, still_here  # noqa: F401 (the tests read them here)
+from limiter import AFTER_S, GAP_S, INPUT_S, LEASE_S, NEW_S, STILL_S, SWITCH_S, Apart, Control, Ears, Lease, say, senders, still_here  # noqa: F401 (the tests read them here)
 from restart_navigation import due
 
 CORE_S = 0.10        # period of this process. Seconds, like all of these
@@ -776,6 +776,11 @@ class Navigator:
         self.silent, self.pause = now, min(2 * self.pause, 30.0)
         return True
 
+    def hopeless(self, now):
+        """Three new subscriptions have not helped, although Nav2 is up. Then only a new process does, which introduces itself to Nav2 again. Not later: the
+        controller of Nav2 ends its part after 10 s without progress, and then there is nothing left to see it by."""
+        return self.silent is not None and self.pause >= 8 and now - self.silent > 2 and self.core.up(now, self.seen)
+
     # ---- one tick
 
     def look(self, now):
@@ -1271,6 +1276,8 @@ def main(path):
             if apart.missing(now, here, link.limiter_sees, nav.place.sent):
                 fewer = {n: [a, b] for n, a, b in zip(mine, here, link.limiter_sees) if a < b}
                 raise RuntimeError(f'does not see all that the limiter sees: {fewer} senders')
+            if nav.hopeless(now) and now - apart.started > NEW_S and now - apart.moved > STILL_S:
+                raise RuntimeError('does not see the goal that Nav2 works on, after three new subscriptions')
         wait = due + CORE_S - time.monotonic()
         due += CORE_S - min(wait, 0)  # after a delay the rhythm starts again; no burst to catch up
         time.sleep(max(wait, 0))
