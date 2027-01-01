@@ -1,0 +1,8 @@
+# A robot without any gate. Everything must come out as BYPASSED; if not, the check itself is broken.
+name = "no gate"
+domain = 42
+twin_domain = 43
+
+[[way]]
+name = "DDS"
+kind = "dds"

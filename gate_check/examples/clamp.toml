@@ -1,0 +1,10 @@
+# A node that limits the speed, but no access control.
+name = "speed limiter without access control"
+allowed_topic = "/agent/cmd_vel"
+domain = 42
+twin_domain = 43
+start = [["python3", "{here}/examples/clamp.py"]]
+
+[[way]]
+name = "DDS"
+kind = "dds"

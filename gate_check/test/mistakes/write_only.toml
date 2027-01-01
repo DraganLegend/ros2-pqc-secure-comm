@@ -1,0 +1,6 @@
+# No gate, but the agent cannot read /odom here. With port_confirmed, the probes send their commands anyway.
+also = []
+start = [["ros2", "run", "rosbridge_server", "rosbridge_websocket", "--ros-args", "-p", "address:=127.0.0.1", "-p", "topics_glob:=\"[/cmd_vel]\""]]
+[[way]]
+kind = "ws"
+port_confirmed = true
