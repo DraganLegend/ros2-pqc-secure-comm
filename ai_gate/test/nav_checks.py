@@ -971,14 +971,22 @@ def apart():
     sends the robot somewhere. In which direction they must be lost depends on who begins, and that is always the same for two identities."""
     rig = Rig()
     rig.open()
+    alone = 0
+
+    def active(since):
+        """Has Nav2 itself said that all of it is there? Its own nodes can miss each other too; then nothing in the gate could help."""
+        return 'Managed nodes are active' in sh('journalctl', '--no-pager', '-o', 'cat', '--since', f'@{since:.3f}', '-u', NAV).stdout
     for role, name, file, left_out in (('the limiter', LIMITER, 'limiter.py', 'if apart.missing(now, here, there, rules.metres + rules.radians):'),
                                        ('the core', CORE, 'nav_core.py', 'if apart.missing(now, here, link.limiter_sees, nav.place.sent):')):
         product = OPT / file
         text = product.read_text()
         assert text.count(left_out) == 1
         for guard in (False, True):
-            found = []
-            for _ in range(max(2, ROUNDS // 5)):
+            found, number = [], max(2, ROUNDS // 5)
+            for _ in range(3 * number):
+                if len(found) == number:
+                    break
+                Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)  # here it is not about "three in ten minutes"
                 if not guard:
                     product.write_text(text.replace(left_out, 'if False:'))
                 try:
@@ -990,10 +998,17 @@ def apart():
                     rule = [where[0], '-p', 'udp', *where[1:], '-m', 'length', '--length', '1000:65535', '-j', 'DROP']
                     sh('iptables', '-I', *rule, check=True)
                     try:
-                        sh('systemctl', 'restart', NAV)
+                        sh('systemctl', 'stop', NAV)
+                        wall = time.time()
+                        sh('systemctl', 'start', NAV)
                         time.sleep(15)
                     finally:
                         sh('iptables', '-D', *rule, check=True)
+                    if not until(lambda: active(wall), 20, 1):
+                        alone, wall = alone + 1, time.time()
+                        sh('systemctl', 'restart', NAV)
+                        until(lambda: active(wall), 90, 1)
+                        continue
                     t0, goal, driven = time.monotonic(), None, None
                     while not driven and time.monotonic() - t0 < (60 if guard else 16):
                         x = rig.sim('state')['pose'][0]
@@ -1009,9 +1024,11 @@ def apart():
                 finally:
                     product.write_text(text)
             if guard:
-                row('apart', f'{role} and Nav2 have missed each other: it starts again by itself, and then a goal of a person is reached', all(c in (4, (4, 'after one that Nav2 gave up')) and new for _, c, new in found), drives_after=found)
+                row('apart', f'{role} and Nav2 have missed each other: it starts again by itself, and then a goal of a person is reached', len(found) == number and all(c in (4, (4, 'after one that Nav2 gave up')) and new for _, c, new in found), drives_after=found)
             else:
-                row('control', f'{role} and Nav2 have missed each other, without this protection: the robot stands', all(c is None and not new for _, c, new in found), waited=found)
+                row('control', f'{role} and Nav2 have missed each other, without this protection: the robot stands', len(found) == number and all(c is None and not new for _, c, new in found), waited=found)
+    if alone:
+        row('apart', 'Nav2 alone did not get ready, by its own log; not counted and repeated', None, times=alone)
     sh('systemctl', 'restart', CORE, LIMITER)
     row('apart', 'afterwards the AI gets the robot back', bool(rig.hand_over()))
 
