@@ -672,7 +672,11 @@ def without():
     for name, fault, metres in faults:
         ways = []
         for _ in range(min(3, ROUNDS)):
-            for _ in range(4):  # Nav2 needs a moment after the fault before
+            for attempt in range(8):  # Nav2 needs a moment after the fault before
+                if attempt == 4:  # There is no gate here. So say what Nav2 does, and start it again once, as works() does
+                    print('NOTE without   the robot does not drive, and Nav2 is started again', name, goal, rig.sim('state'), rig.tap(), '\n' + rig.journal(NAV, lines=25)[-3000:], flush=True)
+                    sh('systemctl', 'restart', NAV)
+                    rig.localise()
                 t0, x = time.monotonic(), rig.sim('state')['pose'][0]
                 goal = until(lambda: rig.person.ask('go', to=PLACES['printer' if x < 7.5 else 'desk']), 20, 0.5)
                 if until(lambda: rig.way(t0) > 0.8 and abs(rig.sim('state')['v']) > 0.2, 15, 0.1):

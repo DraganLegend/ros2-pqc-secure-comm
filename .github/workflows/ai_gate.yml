@@ -106,4 +106,4 @@ jobs:
 
       - name: Logs
         if: failure()
-        run: sudo tail -n 150 /var/lib/ai-gate-core/log.jsonl; sudo journalctl -u 'ai-gate-*' -u 'nav-*' -u 'robot-*' --no-pager -o cat | tail -200
+        run: sudo tail -n 150 /var/lib/ai-gate-core/log.jsonl || true; sudo journalctl -u 'ai-gate-*' -u 'nav-*' -u 'robot-*' --no-pager -o cat | tail -200
