@@ -22,4 +22,9 @@ def deaf(self, kind, topic, qos):
 
 
 nav_core.Ros.listen = deaf
-nav_core.main(sys.argv[1])
+try:
+    nav_core.main(sys.argv[1])
+except BaseException:  # as at the end of nav_core.py; otherwise Ubuntu's crash reporter prints the same text a second time
+    nav_core.say(nav_core.traceback.format_exc())
+    os._exit(1)
+os._exit(0)
