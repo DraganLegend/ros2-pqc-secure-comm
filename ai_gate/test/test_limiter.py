@@ -5,7 +5,7 @@ import pytest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 import limiter  # noqa: E402
-from limiter import CLOCK_S, DEAF_S, Ears, GAP_S, at_work, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
+from limiter import APART_S, CLOCK_S, DEAF_S, NEW_S, WORKS_S, Apart, Ears, GAP_S, at_work, INPUT_S, PERIOD, ZERO, Control, Core, Lease, Limiter  # noqa: E402
 
 SLOW, FAST = (0.2, 0.0, 0.0, 0.0, 0.0, 0.1), (2.0, 0.5, 0.4, 0.3, 0.2, 5.0)
 
@@ -233,17 +233,18 @@ def core(tmp_path):
     return c, connect, lim
 
 
-GOOD = {'made': 5_000_000_000, 'valid': True, 'clear': False, 'other': True}
+GOOD = {'made': 5_000_000_000, 'valid': True, 'clear': False, 'other': True, 'sees': [1, 0]}
 
 
 def test_word_of_the_core():
-    assert Core.parse(json.dumps(GOOD).encode()) == Lease(5.0, True, False, True)
+    assert Core.parse(json.dumps(GOOD).encode()) == Lease(5.0, True, False, True, (1, 0))
 
 
 @pytest.mark.parametrize('bad', [
     b'', b'x', b'[]', b'null', b'5', b'\xff\xfe', json.dumps(GOOD).encode() + b' ' * 200, json.dumps({**GOOD, 'x': 1}).encode(),
     *(json.dumps({k: v for k, v in GOOD.items() if k != gone}).encode() for gone in GOOD),
-    *(json.dumps({**GOOD, k: v}).encode() for k in GOOD for v in (None, 1.5, '1', [], -1)),
+    *(json.dumps({**GOOD, k: v}).encode() for k in GOOD for v in (None, 1.5, '1', [], -1) if (k, v) != ('sees', [])),
+    *(json.dumps({**GOOD, 'sees': v}).encode() for v in ({}, [1.0], [True], ['1'], [None], [[]])),
     *(json.dumps({**GOOD, k: 1}).encode() for k in ('valid', 'clear', 'other')),
     json.dumps({**GOOD, 'made': True}).encode(), json.dumps({**GOOD, 'made': 2 ** 70}).encode(), b'[' * 256,
 ], ids=lambda b: str(b[:60]))
@@ -261,13 +262,13 @@ def test_core_talks_and_leaves(core):
     s = connect()
     s.send(json.dumps(GOOD).encode())
     c.read(6.0)
-    assert lim.lease == Lease(5.0, True, False, True)
+    assert lim.lease == Lease(5.0, True, False, True, (1, 0))
     c.write()
     lim.metres, lim.radians = 1.23456, 1e6
     s.recv(300)
-    c.write()
+    c.write([2, 1])
     said = json.loads(s.recv(300))
-    assert said.pop('at') <= time.monotonic_ns() and said == {'took': True, 'metres': 1.2346, 'radians': 1e6}
+    assert said.pop('at') <= time.monotonic_ns() and said == {'took': True, 'metres': 1.2346, 'radians': 1e6, 'sees': [2, 1]}
     s.close()
     c.read(6.1)
     assert lim.lease is None and c.connection is None
@@ -330,6 +331,55 @@ def test_text_for_the_journal_never_blocks():
     finally:
         os.dup2(old, 1)
     os.close(r)
+
+
+# ---- programs that never hear each other
+
+
+def apart(mine, other, seconds=100, way=lambda t: 0.0, started=-100.0):
+    """Asked once a second from the time 0: when it says for the first time that this process misses somebody. mine, other: counts, or a function of the time."""
+    a = Apart(started)
+    for t in range(seconds):
+        if a.missing(float(t), *(x(t) if callable(x) else x for x in (mine, other)), way(t)):
+            return t
+
+
+def test_who_sees_fewer_for_long_ends_itself():
+    assert apart([1, 1], [2, 1]) == apart([2, 0], [1, 1]) == APART_S + 1
+
+
+def test_only_who_sees_fewer():
+    assert apart([2, 1], [1, 1]) is apart([2, 1], [2, 1]) is apart([0, 0], [0, 0]) is None
+
+
+def test_nobody_to_compare_with():
+    """No connection, or settings that do not fit."""
+    assert apart([0, 0], []) is apart([0, 0], [1]) is apart([0], [1, 1]) is None
+
+
+def test_finding_each_other_takes_a_while():
+    assert apart([1, 1], lambda t: [2, 1] if t % 10 else [1, 1]) is None
+    assert apart(lambda t: [int(t > APART_S - 1), 1], [1, 1]) is None
+
+
+def test_not_in_a_new_process():
+    assert apart([0], [1], started=0.0) == NEW_S + 1
+
+
+def test_not_while_the_robot_drives():
+    assert apart([1], [2], way=lambda t: 0.1 * t) is None
+    assert apart([1], [2], way=lambda t: 0.1 * min(t, 40)) == 40 + WORKS_S + 1
+
+
+def test_soon_if_the_robot_has_not_moved_since():
+    """It drove until Nav2 was started again (at 20), and stands since then."""
+    assert apart([1], lambda t: [1 + (t >= 20)], way=lambda t: 0.1 * min(t, 20)) == 20 + APART_S + 1
+
+
+def test_the_last_way_was_just_now():
+    a = Apart(-100.0)
+    assert not a.missing(0.0, [1], [1], 0.0) and not a.missing(1.0, [1], [2], 0.0)
+    assert not a.missing(11.5, [1], [2], 0.1) and a.missing(1.0 + WORKS_S + 12, [1], [2], 0.1)
 
 
 # ---- a library that hangs

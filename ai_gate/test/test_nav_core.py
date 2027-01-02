@@ -22,7 +22,7 @@ PLACES = {'dock': [2.0, 2.0, 0.0], 'printer': [12.0, 2.5, math.pi / 2], 'lab_doo
 
 
 def good():
-    return {'limiter': '/run/l.sock', 'state': '/var/lib/x', 'run': '/run/x', 'entrance': 1000, 'restart': True,
+    return {'limiter': '/run/l.sock', 'hears': ['/cmd_vel'], 'state': '/var/lib/x', 'run': '/run/x', 'entrance': 1000, 'restart': True,
             'topics': {'request': '/agent/request', 'status': '/agent/status', 'odom': '/odom', 'tf': '/tf', 'scan': '/scan', 'corrected': '/amcl_pose', 'map': '/map', 'estop': ''},
             'actions': {'goal': '/navigate_to_pose', 'parts': ['/follow_path', '/spin'], 'others': ['/dock_robot']},
             'ready': '/lifecycle_manager_navigation/is_active', 'frames': {'map': 'map', 'odom': 'odom'},
@@ -380,6 +380,34 @@ def test_a_goal_of_another_action_explains_the_part(tmp_path):
     w.parts = {'bb' * 16: 2}
     w.run(10)
     assert not w.again and w.leases[-1].other
+
+
+def first_hopeless(w, seconds=40):
+    t0 = w.now
+    for _ in range(seconds * 10):
+        w.tick()
+        if w.nav.hopeless(w.now):
+            return round(w.now - t0, 1)
+
+
+def test_only_a_new_process_helps(tmp_path):
+    w = World(tmp_path)
+    assert first_hopeless(w) is None
+    w.deaf, w.goals, w.parts = 999, {'aa' * 16: 2}, {'bb' * 16: 2}
+    took = first_hopeless(w)
+    assert len(w.again) == 3 and 9 < took < 10  # before the controller of Nav2 gives up
+
+
+def test_new_subscriptions_that_help_are_enough(tmp_path):
+    w = World(tmp_path)
+    w.deaf, w.goals, w.parts = 3, {'aa' * 16: 2}, {'bb' * 16: 2}
+    assert first_hopeless(w) is None and len(w.again) == 3
+
+
+def test_parts_that_a_crashed_navigation_leaves_behind_are_no_reason(tmp_path):
+    w = World(tmp_path)
+    w.up, w.parts = False, {'bb' * 16: 2}
+    assert first_hopeless(w) is None and len(w.again) > 3
 
 
 def test_new_subscriptions_become_rare(tmp_path):
@@ -861,6 +889,28 @@ def test_restart_of_the_navigation(tmp_path):
     assert w.restarts == 0 and 'a person has to restart it' in w.nav.details()['navigation']
 
 
+def waits(w, well=None):
+    """So long until a core that has started now, and never finds Nav2, lets it be restarted from outside."""
+    w.up = False
+    w.nav.core.go_on(w.now, well)
+    t0 = w.now
+    while not w.restarts and w.now - t0 < 100:
+        w.tick()
+    return w.now - t0
+
+
+def test_the_time_without_navigation_goes_on_in_the_next_process(tmp_path):
+    for name, before, left in ('a', 20, 25), ('b', 40, 10), ('c', 1000, 10), ('d', 0, 45):  # at least FIND_S, so that it can find Nav2
+        (tmp_path / name).mkdir()
+        w = World(tmp_path / name)
+        assert left - 0.5 < waits(w, w.now - before) < left + 1, name
+
+
+@pytest.mark.parametrize('well', [None, float('nan'), 'x', True, 1e12])
+def test_what_is_no_time_of_the_process_before_counts_as_nothing(tmp_path, well):
+    assert 44.5 < waits(World(tmp_path), well) < 46
+
+
 def test_it_says_when_a_person_has_to_restart_the_navigation(tmp_path):
     w = World(tmp_path)
     w.up = False
@@ -1109,23 +1159,31 @@ def test_link_to_the_limiter(tmp_path):
     s = server(path)
     link.read(2.0, nav)
     c, _ = s.accept()
+    link.sees = [2]
     link.lease(nav_core.Lease(1.5, True, False, True), nav)
-    assert json.loads(c.recv(300)) == {'made': 1500000000, 'valid': True, 'clear': False, 'other': True}
+    assert json.loads(c.recv(300)) == {'made': 1500000000, 'valid': True, 'clear': False, 'other': True, 'sees': [2]}
     for metres, radians in ((5.0, 1.0), (5.2, 1.4)):
-        c.send(json.dumps({'at': 3_000_000_000, 'took': False, 'metres': metres, 'radians': radians}).encode())
+        c.send(json.dumps({'at': 3_000_000_000, 'took': False, 'metres': metres, 'radians': radians, 'sees': [3, 1]}).encode())
     link.read(3.0, nav)
     assert nav.got == [(3.0, 3.0, False)] * 2 and abs(nav.place.sent - 0.4) < 1e-9
+    assert link.limiter_sees == [3, 1]
     c.close()
     link.read(4.0, nav)
-    assert nav.gone == 1 and link.connection is None
+    assert nav.gone == 1 and link.connection is None and not link.limiter_sees
     link.read(5.0, nav)
     c, _ = s.accept()
-    c.send(json.dumps({'at': 1, 'took': True, 'metres': 9.0, 'radians': 0.0}).encode())
+    c.send(json.dumps({'at': 1, 'took': True, 'metres': 9.0, 'radians': 0.0, 'sees': []}).encode())
     link.read(6.0, nav)
     assert abs(nav.place.sent - 0.4) < 1e-9, 'a new limiter has its own count'
     c.send(b'{"at": "x"}')
     link.read(7.0, nav)
     assert nav.gone == 2
+    for i, bad in enumerate((None, 1, ['1'], [True], [1.0])):
+        link.read(8.0, nav)
+        c, _ = s.accept()
+        c.send(json.dumps({'at': 1, 'took': True, 'metres': 9.0, 'radians': 0.0, 'sees': bad}).encode())
+        link.read(9.0, nav)
+        assert nav.gone == 3 + i, bad
 
 
 def test_what_the_limiter_understands(tmp_path):

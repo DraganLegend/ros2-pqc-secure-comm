@@ -10,7 +10,7 @@ to the first zero that the base receives; ways are what the robot really went un
 import collections, json, math, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
-from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Rig, ask, hung, install_core, load_core, revived, robot_account, settings, sh, unit, until)
+from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Person, Rig, ask, hung, install_core, load_core, revived, robot_account, settings, sh, unit, until)
 
 ROUNDS = int(os.environ.get('ROUNDS', 10))
 rows = []
@@ -21,6 +21,12 @@ def row(section, name, good, /, **more):
     rows.append({'section': section, 'name': name, 'pass': good if good is None else bool(good), **more})
     print({None: 'NOTE', True: 'PASS', False: 'FAIL'}[rows[-1]['pass']], f'{section:9} {name}  ' + ' '.join(f'{k}={v}' for k, v in more.items()), flush=True)
     return good
+
+
+def lost():
+    """UDP packets that the kernel has thrown away since the start of the computer, because the program did not read its socket fast enough."""
+    names, counts = (line.split() for line in Path('/proc/net/snmp').read_text().splitlines() if line.startswith('Udp:'))
+    return int(counts[names.index('RcvbufErrors')])
 
 
 def all_below(values, limit):
@@ -476,29 +482,41 @@ def person():
     row('person', 'teleop takes over at once, and the goal of the AI does not go on afterwards', back and all(tuple(c[1:]) in ((0.0, 0.0), (-0.2, 0.0)) for c in rig.sim('commands', since=t0 + 0.2)) and rig.core().get('goals_of_the_ai') == 0, seconds=took)
     rig.still()
 
-    def deaf(n):
+    def deaf(n, once=''):
         """The first n subscriptions of the core do not hear the goals of Nav2. How long does the robot stand when a person sends it somewhere?"""
         shutil.copy(Path(__file__).with_name('nav_deaf.py'), OPT / 'nav_deaf.py')
         drop = Path(f'/etc/systemd/system/{CORE}.d/deaf.conf')
         drop.parent.mkdir(exist_ok=True)
-        drop.write_text(f'[Service]\nEnvironment=DEAF={n}\nExecStart=\nExecStart={RUN} core python3 {OPT}/nav_deaf.py /etc/ai-gate/core.json\n')
+        drop.write_text(f'[Service]\nEnvironment=DEAF={n} ONCE={once}\nExecStart=\nExecStart={RUN} core python3 {OPT}/nav_deaf.py /etc/ai-gate/core.json\n')
         try:
             rig.configure()
             rig.hand_over()
+            pid = rig.pid(CORE)
+            if once:
+                time.sleep(31)
             x = rig.sim('state')['pose'][0]
             to, t0 = [x + 1.6 if x < 7.5 else x - 1.6, 4.5, 0.0], time.monotonic()
             goal = rig.person.ask('go', to=to)
             drives = until(lambda: rig.way(t0) > 0.05, 20, 0.05)
+            for _ in range(3 if once else 0):  # Nav2 may have given up the first one meanwhile
+                if not drives:
+                    goal = rig.person.ask('go', to=to)
+                    drives = until(lambda: rig.way(t0) > 0.05, 10, 0.05)
             waited = round(time.monotonic() - t0, 1)
             code = rig.person.arrives(goal, 60) if goal and drives else None
             rig.still()
             said = [line['subscribed_again']['/navigate_to_pose'] for line in map(json.loads, Path('/var/lib/ai-gate-core/log.jsonl').read_text().splitlines())
                     if 'subscribed_again' in line and line['time'] > time.time() - (time.monotonic() - t0)]
-            return code, waited, said
+            return code, waited, said if not once else rig.pid(CORE) != pid and parted(time.time() - (time.monotonic() - t0), CORE)
         finally:
             drop.unlink()
     code, waited, said = deaf(2)
     row('person', 'the core does not hear the goals at first: it subscribes again, and the goal of a person is reached', code == 4 and len(said) == 2, drives_after=waited, visible_and_connected=said)
+    once = Path('/var/lib/ai-gate-core/deaf-once')
+    once.unlink(missing_ok=True)
+    code, waited, starts = deaf(9999, once)
+    once.unlink(missing_ok=True)
+    row('person', 'new subscriptions do not help: the core starts itself again, and a goal of a person is reached', code == 4 and starts == 1, drives_after=waited, starts=starts)
     code, waited, said = deaf(9999)
     row('control', 'the core never hears the goals: the robot stands', code is None, visible_and_connected=said)
     rig.configure()
@@ -654,7 +672,11 @@ def without():
     for name, fault, metres in faults:
         ways = []
         for _ in range(min(3, ROUNDS)):
-            for _ in range(4):  # Nav2 needs a moment after the fault before
+            for attempt in range(8):  # Nav2 needs a moment after the fault before
+                if attempt == 4:  # There is no gate here. So say what Nav2 does, and start it again once, as works() does
+                    print('NOTE without   the robot does not drive, and Nav2 is started again', name, goal, rig.sim('state'), rig.tap(), '\n' + rig.journal(NAV, lines=25)[-3000:], flush=True)
+                    sh('systemctl', 'restart', NAV)
+                    rig.localise()
                 t0, x = time.monotonic(), rig.sim('state')['pose'][0]
                 goal = until(lambda: rig.person.ask('go', to=PLACES['printer' if x < 7.5 else 'desk']), 20, 0.5)
                 if until(lambda: rig.way(t0) > 0.8 and abs(rig.sim('state')['v']) > 0.2, 15, 0.1):
@@ -753,12 +775,17 @@ def held_back(rig, since, tapped=None):
     return False
 
 
+def parted(since, *units):
+    """How often these have started themselves again since then, because they did not see a program that the other one saw."""
+    return sum(sh('journalctl', '--no-pager', '-o', 'cat', '--since', f'@{since:.3f}', '-u', u).stdout.count('RuntimeError: does not see') for u in units)
+
+
 def crash():
     """bt_navigator dies while the robot drives. In half of the cases the lifecycle manager hangs, so that Nav2 never comes back by itself."""
     rig = Rig()
     rig.open()
     rig.agent = agent = Agent()
-    broken, held, missed = [], [], []
+    broken, held, missed, blind, began = [], [], [], [], time.time()
 
     def both_arrive():
         x = rig.sim('state')['pose'][0]
@@ -779,7 +806,7 @@ def crash():
         return code, end and end['state'], end and end['why']
     for hangs in (False, True):
         for whose in ('a person', 'the AI'):
-            zeros, notice, back, after, starts, designed = [], [], [], [], [], []
+            zeros, notice, back, after, starts, asked, designed = [], [], [], [], [], [], []
             for _ in range(max(1, ROUNDS // 2 if hangs else ROUNDS)):
                 sh('systemctl', 'stop', 'ai-gate-restart-navigation.path')
                 Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)  # here it is not about "three in ten minutes"
@@ -809,18 +836,29 @@ def crash():
                 up = until(up_again, 200, 0.2)  # three starts, 45 s apart, and the time that the last one takes
                 t2 = time.monotonic()
                 starts.append([t for p, t in pids.items() if p not in (0, unit_pid)])
+                done = Path('/run/ai-gate-restart/done.json')  # when it was asked for. The new process comes up to 5 s later, because the old one has to stop
+                asked.append([round(t - t0, 1) for t in json.loads(done.read_text())] if done.exists() else [])
                 back.append(round(t2 - t0, 1) if up else None)
                 zeros.append(not any(any(c[1:]) for c in rig.sim('commands', since=t1 + 0.3) if c[0] < t2))
                 rig.hand_over()
                 time.sleep(2)
                 moved = round(rig.way(t2), 3)
+                wall, number = time.time(), {u: rig.restarts(u) for u in (CORE, LIMITER)}
                 got, pids = both_arrive(), (rig.pid(CORE), rig.pid(LIMITER))
                 if starts[-1]:
                     designed.append((got[:2] == (4, 'arrived'), len(starts[-1])))
                 for _ in range(4):  # Neither of them arrives. Is it Nav2? Then it helps to start Nav2 alone again, with the same core and limiter
                     if got[0] == 4 or got[1] == 'arrived':
                         if got[:2] != (4, 'arrived'):  # Only one of them. Nav2 works, so once more without a new start of it
-                            got = both_arrive()
+                            first, got = missed[-1:], both_arrive()
+                            # The program of the person is not the gate, and nobody starts it again when it has missed the new Nav2. If it says twice that
+                            # it does not even see the server while the AI arrives, then the person opens it again. That goal has to arrive
+                            if got[:2] == (None, 'arrived') and [m['why_not'] for m in first + missed[-1:]] == ['this client does not see the server of Nav2'] * 2:
+                                rig.person.p.kill()
+                                rig.person.p.wait()
+                                rig.person = Person()
+                                got = both_arrive()
+                                blind.append(got)
                         break
                     speeds = None
                     if up:  # If Nav2 sends speeds and the base gets only zeros, then it is the gate, and not Nav2
@@ -836,15 +874,16 @@ def crash():
                     up = until(lambda: rig.core().get('navigation') == 'up', 90, 0.2)
                     rig.hand_over()
                     got = both_arrive()
-                if pids != (rig.pid(CORE), rig.pid(LIMITER)):
+                # By itself it may, for that reason only: as many starts as there are such lines
+                if any(rig.restarts(u) - n != parted(wall, u) for u, n in number.items()) or pids != (rig.pid(CORE), rig.pid(LIMITER)) and not parted(wall, CORE, LIMITER):
                     got = 'the core or the limiter was restarted', None, None
                 after.append((moved, *got))
             title = f'bt_navigator is killed, goal of {whose}, the lifecycle manager {"hangs" if hangs else "works"}'
             row('crash', f'{title}: only zeros from the moment when the core knows until all is up', all(zeros) and all_below(notice, 25), known_after=notice)
             # The gate starts Nav2 again, every 45 s and three times at most. Whether Nav2 then works is not in its hands, but 3.13 of the design
             # wants it. So that is counted, and shown as a warning whenever it is not met.
-            good = all(len(t) <= 3 and all(b - a > 40 for a, b in zip(t, t[1:])) and (b is not None or len(t) == 3) and (not hangs or t and t[0] <= 60) for t, b in zip(starts, back))
-            row('crash', f'{title}: started again from outside{" within 60 s" if hangs else " if it does not come back by itself"}, until it is up, at most 3 times', good, up_after=back, started_after=starts)
+            good = all(len(t) <= 3 and len(t) <= len(q) <= 3 and all(b - a > 44 for a, b in zip(q, q[1:])) and (b is not None or len(t) == 3) and (not hangs or t and t[0] <= 60) for t, q, b in zip(starts, asked, back))
+            row('crash', f'{title}: started again from outside{" within 60 s" if hangs else " if it does not come back by itself"}, until it is up, at most 3 times', good, up_after=back, started_after=starts, asked_after=asked)
             once, atall = sum(ok and n == 1 for ok, n in designed), sum(ok for ok, _ in designed)
             row('crash', f'{title}: 3.13 AS DESIGNED, after a start from outside new goals of a person and of the AI arrive', None,
                 after_one_start=f'{once}/{len(designed)}', after_three_at_most=f'{atall}/{len(designed)}')
@@ -852,6 +891,8 @@ def crash():
                 print(f'::warning title=3.13 is not met::{title}: after one start of Nav2 from outside new goals arrived in only {once} of {len(designed)} cases, after three at most in {atall}', flush=True)
             row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(m < 0.02 and code == 4 and state == 'arrived' for m, code, state, _ in after), moved_person_ai=after)
     row('crash', 'when Nav2 was up and no goal arrived, it was not the gate that held back its speeds', not any(held), looked=len(held))
+    row('crash', 'the limiter or the core did not see a program of Nav2 that the other one saw, and started itself again', None, times=parted(began, CORE, LIMITER))
+    row('crash', 'the program of the person did not see Nav2 any more while the AI arrived; the person opened it again', None, times=len(blind), then=blind)
     row('crash', 'goals of a person after a crash of Nav2 that did not arrive at first', None, times=len(missed), which=missed)
     row('crash', 'Nav2 was not up, or said that it was but reached no goal, neither of a person nor of the AI; a person started it again', None, times=len(broken), which=broken)
 
@@ -944,6 +985,122 @@ def ears():
         product.write_text(text)
 
 
+def ports(pid):
+    """The UDP ports at which only this process listens."""
+    inodes = {os.readlink(f)[8:-1] for f in Path(f'/proc/{pid}/fd').iterdir() if os.path.islink(f) and os.readlink(f).startswith('socket:')}
+    found = [(int(w[1].rpartition(':')[2], 16), w[9]) for w in map(str.split, Path('/proc/net/udp').read_text().splitlines()[1:])]
+    return sorted(str(p) for p, inode in found if inode in inodes and sum(p == q for q, _ in found) == 1)
+
+
+def apart():
+    """Nav2 starts again, and for the first 15 s the large packets in one direction between it and the limiter (or the core) are lost: so they find each
+    other, but do not finish their introduction, and do not make up for it afterwards. On a busy computer the same happens by chance. Then a person
+    sends the robot somewhere. In which direction they must be lost depends on who begins, and that is always the same for two identities."""
+    rig = Rig()
+    rig.open()
+    alone, inside, stood = 0, [], []
+
+    def active(since):
+        """Has Nav2 itself said that all of it is there? Its own nodes can miss each other too; then nothing in the gate could help."""
+        return 'Managed nodes are active' in sh('journalctl', '--no-pager', '-o', 'cat', '--since', f'@{since:.3f}', '-u', NAV).stdout
+    for role, name, file, left_out in (('the limiter', LIMITER, 'limiter.py', 'if apart.missing(now, here, there, rules.metres + rules.radians):'),
+                                       ('the core', CORE, 'nav_core.py', 'if apart.missing(now, here, link.limiter_sees, nav.place.sent):')):
+        product = OPT / file
+        text = product.read_text()
+        assert text.count(left_out) == 1
+        for guard in (False, True):
+            found, number = [], max(2, ROUNDS // 5)
+            for _ in range(3 * number):
+                if len(found) == number:
+                    break
+                Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)  # here it is not about "three in ten minutes"
+                if not guard:
+                    product.write_text(text.replace(left_out, 'if False:'))
+                try:
+                    sh('systemctl', 'restart', name, check=True)
+                    rig.hand_over()
+                    time.sleep(31)
+                    pid = rig.pid(name)
+                    where = ['OUTPUT', '-m', 'owner', '--uid-owner', 'aigate-limiter'] if name == LIMITER else ['INPUT', '-m', 'multiport', '--dports', ','.join(ports(pid))]
+                    rule = [where[0], '-p', 'udp', *where[1:], '-m', 'length', '--length', '1000:65535', '-j', 'DROP']
+                    sh('iptables', '-I', *rule, check=True)
+                    try:
+                        sh('systemctl', 'stop', NAV)
+                        wall = time.time()
+                        sh('systemctl', 'start', NAV)
+                        time.sleep(15)
+                    finally:
+                        sh('iptables', '-D', *rule, check=True)
+                    if not until(lambda: active(wall), 20, 1):
+                        alone, wall = alone + 1, time.time()
+                        sh('systemctl', 'restart', NAV)
+                        until(lambda: active(wall), 90, 1)
+                        continue
+                    t0, goal, driven = time.monotonic(), None, None
+                    while not driven and time.monotonic() - t0 < (60 if guard else 16):
+                        x = rig.sim('state')['pose'][0]
+                        goal = rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0])
+                        driven = until(lambda: rig.way(t0) > 0.05, 8, 0.05)
+                    waited = round(time.monotonic() - t0, 1)
+                    if guard and not driven:  # Whose fault is it? One more goal, and two listeners that are not part of the gate
+                        t1, x = time.monotonic(), rig.sim('state')['pose'][0]
+                        rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0])
+                        time.sleep(1)
+                        heard, speeds = rig.limiter()['heard']['navigation'], rig.tap()
+                        asked = sum(m for _, m in rig.person.ask('asked', since=t1))
+                        stood.append({'by': name, 'started_again': rig.pid(name) != pid, 'speeds': speeds, 'the_person_heard': asked, 'the_limiter_heard': rig.limiter()['heard']['navigation'] - heard})
+                        # Only if the controller of Nav2 is heard to drive, and both hear that the last node of Nav2 makes nothing of it, it is not the gate
+                        if stood[-1]['started_again'] and speeds['/cmd_vel_nav'][1] > 5 and speeds['/base/cmd_vel'][0] and not speeds['/cmd_vel'][1] and not asked and (speeds['/cmd_vel'][0] or not stood[-1]['the_limiter_heard']):
+                            inside.append(stood[-1])
+                            continue
+                    code = rig.person.arrives(goal, 60) if goal and driven else None
+                    if guard and code == 6:  # Nav2 gives up a goal after 10 s in which the robot does not move. The next one counts
+                        rig.still()
+                        x = rig.sim('state')['pose'][0]
+                        code = rig.person.arrives(rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0]), 60), 'after one that Nav2 gave up'
+                    found.append((waited, code, rig.pid(name) != pid))
+                finally:
+                    product.write_text(text)
+            if guard:
+                row('apart', f'{role} and Nav2 have missed each other: it starts again by itself, and then a goal of a person is reached', len(found) == number and all(c in (4, (4, 'after one that Nav2 gave up')) and new for _, c, new in found), drives_after=found)
+            else:
+                row('control', f'{role} and Nav2 have missed each other, without this protection: the robot stands', len(found) == number and all(c is None and not new for _, c, new in found), waited=found)
+    # While Nav2 is dead the core ends itself as well, here because it is made to. The start of Nav2 from outside must not be put off by that
+    product, asked, starts = OPT / 'nav_core.py', [], []
+    text = product.read_text()
+    try:
+        product.write_text(text.replace(left_out, 'if nav.core.well and now - nav.core.well > 30 and now - apart.started > 30:'))
+        sh('systemctl', 'restart', CORE, check=True)
+        rig.hand_over()
+        time.sleep(31)
+        for _ in range(max(2, ROUNDS // 5)):
+            Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)
+            until(lambda: rig.core().get('navigation') == 'up', 90, 0.2)
+            rig.hand_over()
+            time.sleep(31)
+            wall = time.time()
+            os.kill(rig.pids('lifecycle_manager', 'lifecycle_manager_navigation')[0], signal.SIGSTOP)
+            navigator, = rig.pids('bt_navigator')
+            t0 = time.monotonic()
+            os.kill(navigator, signal.SIGKILL)
+            done = until(lambda: Path('/run/ai-gate-restart/done.json').exists(), 120, 0.2)
+            asked.append(round(time.monotonic() - t0, 1) if done else None)
+            starts.append(parted(wall, CORE))
+    finally:
+        product.write_text(text)
+    row('apart', 'Nav2 is dead and the core ends itself meanwhile: Nav2 is started from outside all the same, within 60 s', all_below(asked, 60) and starts == [1] * len(starts), asked_after=asked, starts_of_the_core=starts)
+    sh('systemctl', 'restart', NAV)
+    until(lambda: rig.core().get('navigation') == 'up', 90, 0.2)
+    if alone:
+        row('apart', 'Nav2 alone did not get ready, by its own log; not counted and repeated', None, times=alone)
+    if inside:
+        row('apart', 'Nav2 wanted to drive, but its own last node sent no speed to the gate; not counted and repeated', None, times=len(inside))
+    if stood:
+        row('apart', 'the robot stood although limiter or core had the chance to start again', None, which=stood)
+    sh('systemctl', 'restart', CORE, LIMITER)
+    row('apart', 'afterwards the AI gets the robot back', bool(rig.hand_over()))
+
+
 def both():
     """The core and the limiter start again shortly after one another. All others still hear both of them, without anything else being restarted."""
     rig = Rig()
@@ -1024,6 +1181,7 @@ def junk(seconds=float(os.environ.get('JUNK_SECONDS', 60))):
 def main():
     what, out = sys.argv[1:3]
     robot_account()
+    before = lost()
     if not Path('/etc/systemd/system', ENTRANCE).exists():
         install_core()
     for last in (False, True):
@@ -1049,6 +1207,7 @@ def main():
         row(what, 'trips that Nav2 itself gave up, and that were repeated', None, times=len(given_up))
     if revived:
         row(what, "programs of the robot itself that hung and were started again", None, times=len(revived), which=revived)
+    row(what, 'packets between the nodes that the kernel threw away, because a socket was full', None, times=lost() - before)
     log = Path('/var/lib/ai-gate-core/log.jsonl')
     if again := [line for line in log.read_text().splitlines() if 'subscribed_again' in line] if log.exists() else []:
         row(what, 'the core saw parts of goals but no goal, and subscribed again', None, times=len(again), last=again[-3:])
@@ -1058,6 +1217,6 @@ def main():
     os._exit(bool(failed))
 
 
-SECTIONS = {f.__name__: f for f in (without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, both, quiet, junk)}
+SECTIONS = {f.__name__: f for f in (without, requests, answers, limits, detour, kill, flood, person, late, loc, wheels, crash, ears, apart, both, quiet, junk)}
 if __name__ == '__main__':
     main()
