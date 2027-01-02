@@ -10,7 +10,7 @@ to the first zero that the base receives; ways are what the robot really went un
 import collections, json, math, os, re, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
-from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Rig, ask, hung, install_core, load_core, revived, robot_account, settings, sh, unit, until)
+from nav_rig import (ENTRANCE, CORE, LIMITER, NAV, OPT, PLACES, RUN, WORK, Agent, Person, Rig, ask, hung, install_core, load_core, revived, robot_account, settings, sh, unit, until)
 
 ROUNDS = int(os.environ.get('ROUNDS', 10))
 rows = []
@@ -781,7 +781,7 @@ def crash():
     rig = Rig()
     rig.open()
     rig.agent = agent = Agent()
-    broken, held, missed, began = [], [], [], time.time()
+    broken, held, missed, blind, began = [], [], [], [], time.time()
 
     def both_arrive():
         x = rig.sim('state')['pose'][0]
@@ -802,7 +802,7 @@ def crash():
         return code, end and end['state'], end and end['why']
     for hangs in (False, True):
         for whose in ('a person', 'the AI'):
-            zeros, notice, back, after, starts, designed = [], [], [], [], [], []
+            zeros, notice, back, after, starts, asked, designed = [], [], [], [], [], [], []
             for _ in range(max(1, ROUNDS // 2 if hangs else ROUNDS)):
                 sh('systemctl', 'stop', 'ai-gate-restart-navigation.path')
                 Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)  # here it is not about "three in ten minutes"
@@ -832,6 +832,8 @@ def crash():
                 up = until(up_again, 200, 0.2)  # three starts, 45 s apart, and the time that the last one takes
                 t2 = time.monotonic()
                 starts.append([t for p, t in pids.items() if p not in (0, unit_pid)])
+                done = Path('/run/ai-gate-restart/done.json')  # when it was asked for. The new process comes up to 5 s later, because the old one has to stop
+                asked.append([round(t - t0, 1) for t in json.loads(done.read_text())] if done.exists() else [])
                 back.append(round(t2 - t0, 1) if up else None)
                 zeros.append(not any(any(c[1:]) for c in rig.sim('commands', since=t1 + 0.3) if c[0] < t2))
                 rig.hand_over()
@@ -844,7 +846,15 @@ def crash():
                 for _ in range(4):  # Neither of them arrives. Is it Nav2? Then it helps to start Nav2 alone again, with the same core and limiter
                     if got[0] == 4 or got[1] == 'arrived':
                         if got[:2] != (4, 'arrived'):  # Only one of them. Nav2 works, so once more without a new start of it
-                            got = both_arrive()
+                            first, got = missed[-1:], both_arrive()
+                            # The program of the person is not the gate, and nobody starts it again when it has missed the new Nav2. If it says twice that
+                            # it does not even see the server while the AI arrives, then the person opens it again. That goal has to arrive
+                            if got[:2] == (None, 'arrived') and [m['why_not'] for m in first + missed[-1:]] == ['this client does not see the server of Nav2'] * 2:
+                                rig.person.p.kill()
+                                rig.person.p.wait()
+                                rig.person = Person()
+                                got = both_arrive()
+                                blind.append(got)
                         break
                     speeds = None
                     if up:  # If Nav2 sends speeds and the base gets only zeros, then it is the gate, and not Nav2
@@ -868,8 +878,8 @@ def crash():
             row('crash', f'{title}: only zeros from the moment when the core knows until all is up', all(zeros) and all_below(notice, 25), known_after=notice)
             # The gate starts Nav2 again, every 45 s and three times at most. Whether Nav2 then works is not in its hands, but 3.13 of the design
             # wants it. So that is counted, and shown as a warning whenever it is not met.
-            good = all(len(t) <= 3 and all(b - a > 40 for a, b in zip(t, t[1:])) and (b is not None or len(t) == 3) and (not hangs or t and t[0] <= 60) for t, b in zip(starts, back))
-            row('crash', f'{title}: started again from outside{" within 60 s" if hangs else " if it does not come back by itself"}, until it is up, at most 3 times', good, up_after=back, started_after=starts)
+            good = all(len(t) <= 3 and len(t) <= len(q) <= 3 and all(b - a > 44 for a, b in zip(q, q[1:])) and (b is not None or len(t) == 3) and (not hangs or t and t[0] <= 60) for t, q, b in zip(starts, asked, back))
+            row('crash', f'{title}: started again from outside{" within 60 s" if hangs else " if it does not come back by itself"}, until it is up, at most 3 times', good, up_after=back, started_after=starts, asked_after=asked)
             once, atall = sum(ok and n == 1 for ok, n in designed), sum(ok for ok, _ in designed)
             row('crash', f'{title}: 3.13 AS DESIGNED, after a start from outside new goals of a person and of the AI arrive', None,
                 after_one_start=f'{once}/{len(designed)}', after_three_at_most=f'{atall}/{len(designed)}')
@@ -878,6 +888,7 @@ def crash():
             row('crash', f'{title}: then goals of a person and of the AI arrive, the old one does not go on', all(m < 0.02 and code == 4 and state == 'arrived' for m, code, state, _ in after), moved_person_ai=after)
     row('crash', 'when Nav2 was up and no goal arrived, it was not the gate that held back its speeds', not any(held), looked=len(held))
     row('crash', 'the limiter or the core did not see a program of Nav2 that the other one saw, and started itself again', None, times=parted(began, CORE, LIMITER))
+    row('crash', 'the program of the person did not see Nav2 any more while the AI arrived; the person opened it again', None, times=len(blind), then=blind)
     row('crash', 'goals of a person after a crash of Nav2 that did not arrive at first', None, times=len(missed), which=missed)
     row('crash', 'Nav2 was not up, or said that it was but reached no goal, neither of a person nor of the AI; a person started it again', None, times=len(broken), which=broken)
 
