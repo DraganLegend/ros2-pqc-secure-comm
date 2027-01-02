@@ -1,4 +1,0 @@
-# No gate, and no SROS2 on the robot. Only the command of the agent turns SROS2 on, with keys that do not exist.
-agent = ["env", "ROS_SECURITY_ENABLE=true", "ROS_SECURITY_STRATEGY=Enforce", "ROS_SECURITY_KEYSTORE=/nowhere"]
-[[way]]
-kind = "dds"

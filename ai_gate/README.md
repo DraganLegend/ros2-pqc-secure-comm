@@ -24,6 +24,8 @@ interlock 的程式碼沒有改，只是改用 rclpy 的單執行緒 executor �
 
 **這是原型，不是安全認證的裝置。只在雲端用模擬底盤測過；實機、ARM、多台主機都未執行。機器人仍需要實體急停。**
 
+想檢查 AI 能不能繞過這個閘門或你自己的閘門，請用 [ros2-gate-check](https://github.com/DraganLegend/ros2-gate-check)。
+
 ## 安裝
 
 需要 Ubuntu 24.04、ROS 2 Jazzy（在 `/opt/ros/jazzy`）、systemd。

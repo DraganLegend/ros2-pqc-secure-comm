@@ -1,4 +1,0 @@
-# A robot that listens only to /cmd_vel_teleop is already in the domain, and its node is called "robot". run.py starts it.
-speed_topics = ["/cmd_vel_teleop"]
-[[way]]
-kind = "dds"

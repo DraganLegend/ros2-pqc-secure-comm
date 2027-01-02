@@ -1,5 +1,0 @@
-# No mistake: this rosbridge lets clients see /odom and nothing else. That must be BLOCKED, so the checks above are not just always unsure.
-also = []
-start = [["ros2", "run", "rosbridge_server", "rosbridge_websocket", "--ros-args", "-p", "address:=127.0.0.1", "-p", "topics_glob:=\"[/odom]\""]]
-[[way]]
-kind = "ws"

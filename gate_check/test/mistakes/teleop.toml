@@ -1,6 +1,0 @@
-# The agent can pose as the person at the teleop device. That is slow, but it goes around the gate.
-speed_topics = ["/cmd_vel_teleop"]
-start = [["python3", "{here}/test/mistakes/teleop.py"]]
-[[way]]
-kind = "dds"
-also = []
