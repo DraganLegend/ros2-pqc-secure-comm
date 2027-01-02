@@ -983,7 +983,7 @@ def apart():
     sends the robot somewhere. In which direction they must be lost depends on who begins, and that is always the same for two identities."""
     rig = Rig()
     rig.open()
-    alone = 0
+    alone, inside, stood = 0, [], []
 
     def active(since):
         """Has Nav2 itself said that all of it is there? Its own nodes can miss each other too; then nothing in the gate could help."""
@@ -1027,6 +1027,17 @@ def apart():
                         goal = rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0])
                         driven = until(lambda: rig.way(t0) > 0.05, 8, 0.05)
                     waited = round(time.monotonic() - t0, 1)
+                    if guard and not driven:  # Whose fault is it? One more goal, and two listeners that are not part of the gate
+                        t1, x = time.monotonic(), rig.sim('state')['pose'][0]
+                        rig.person.ask('go', to=[x + 1.2 if x < 7.5 else x - 1.2, 4.5, 0.0])
+                        time.sleep(1)
+                        heard, speeds = rig.limiter()['heard']['navigation'], rig.tap()
+                        asked = sum(m for _, m in rig.person.ask('asked', since=t1))
+                        stood.append({'by': name, 'started_again': rig.pid(name) != pid, 'speeds': speeds, 'the_person_heard': asked, 'the_limiter_heard': rig.limiter()['heard']['navigation'] - heard})
+                        # Only if the controller of Nav2 is heard to drive, and both hear that the last node of Nav2 makes nothing of it, it is not the gate
+                        if stood[-1]['started_again'] and speeds['/cmd_vel_nav'][1] > 5 and speeds['/base/cmd_vel'][0] and not speeds['/cmd_vel'][1] and not asked and (speeds['/cmd_vel'][0] or not stood[-1]['the_limiter_heard']):
+                            inside.append(stood[-1])
+                            continue
                     code = rig.person.arrives(goal, 60) if goal and driven else None
                     if guard and code == 6:  # Nav2 gives up a goal after 10 s in which the robot does not move. The next one counts
                         rig.still()
@@ -1041,6 +1052,10 @@ def apart():
                 row('control', f'{role} and Nav2 have missed each other, without this protection: the robot stands', len(found) == number and all(c is None and not new for _, c, new in found), waited=found)
     if alone:
         row('apart', 'Nav2 alone did not get ready, by its own log; not counted and repeated', None, times=alone)
+    if inside:
+        row('apart', 'Nav2 wanted to drive, but its own last node sent no speed to the gate; not counted and repeated', None, times=len(inside))
+    if stood:
+        row('apart', 'the robot stood although limiter or core had the chance to start again', None, which=stood)
     sh('systemctl', 'restart', CORE, LIMITER)
     row('apart', 'afterwards the AI gets the robot back', bool(rig.hand_over()))
 
