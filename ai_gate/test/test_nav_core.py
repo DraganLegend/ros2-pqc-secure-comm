@@ -889,6 +889,28 @@ def test_restart_of_the_navigation(tmp_path):
     assert w.restarts == 0 and 'a person has to restart it' in w.nav.details()['navigation']
 
 
+def waits(w, well=None):
+    """So long until a core that has started now, and never finds Nav2, lets it be restarted from outside."""
+    w.up = False
+    w.nav.core.go_on(w.now, well)
+    t0 = w.now
+    while not w.restarts and w.now - t0 < 100:
+        w.tick()
+    return w.now - t0
+
+
+def test_the_time_without_navigation_goes_on_in_the_next_process(tmp_path):
+    for name, before, left in ('a', 20, 25), ('b', 40, 10), ('c', 1000, 10), ('d', 0, 45):  # at least FIND_S, so that it can find Nav2
+        (tmp_path / name).mkdir()
+        w = World(tmp_path / name)
+        assert left - 0.5 < waits(w, w.now - before) < left + 1, name
+
+
+@pytest.mark.parametrize('well', [None, float('nan'), 'x', True, 1e12])
+def test_what_is_no_time_of_the_process_before_counts_as_nothing(tmp_path, well):
+    assert 44.5 < waits(World(tmp_path), well) < 46
+
+
 def test_it_says_when_a_person_has_to_restart_the_navigation(tmp_path):
     w = World(tmp_path)
     w.up = False

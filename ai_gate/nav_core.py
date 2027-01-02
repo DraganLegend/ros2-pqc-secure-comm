@@ -24,6 +24,7 @@ PART_S = 2.0         # this long after the agent's last goal and its last part: 
 CANCEL_S = 0.5       # a part that is left over is cancelled only after this long: a person's new goal may have taken it over
 KEEP_S = 600.0       # ids of goals that are over are forgotten after this long
 READY_S = 5.0        # "all of the navigation stack is up" counts for this long; the core asks every second
+FIND_S = 10.0        # a new process may need so long to find the navigation stack
 RESTART_S = 45.0     # blocked for this long: restart the navigation stack from outside. It came back by itself after 24 s at the latest
 ASK_S = 1.0          # a question without an answer is asked again
 SOURCE_S = 0.5       # laser and localisation must have arrived this recently, otherwise the localisation is not tracking
@@ -258,6 +259,12 @@ class Core:
             return False
         self.well = now  # the next one has as much time
         return True
+
+    def go_on(self, now, well):
+        """This process follows one that has ended itself. The time without navigation goes on, or nobody would restart it from outside as long as
+        the core starts again and again. But first this process has to find it."""
+        if finite(well) and now - well >= 0:
+            self.well = max(well, now - RESTART_S + FIND_S)
 
     def active(self, now, seen):
         """Ids of the active goals; None = nobody can say. A server that is silent for SETTLE_S counts as one without a goal: an
@@ -1234,6 +1241,15 @@ def main(path):
     out = Out(ros, link, run / 'restart-navigation')
     nav = ros.nav = Navigator(c, files, out, now)
     alive = Alive(str(run / 'entrance.sock'), c['entrance'])
+    handed = run / 'well.json'  # only from one process to the next
+    if handed.exists():
+        well = handed.read_text()
+        handed.unlink()  # first, so that bad content stops only one start
+        nav.core.go_on(now, json.loads(well))
+
+    def ends_itself(why):
+        handed.write_text(json.dumps(nav.core.well))
+        raise RuntimeError(why)
 
     def answer(m):
         why = None
@@ -1275,9 +1291,9 @@ def main(path):
             here, link.sees = senders(ros.node, mine), senders(ros.node, c['hears'])
             if apart.missing(now, here, link.limiter_sees, nav.place.sent):
                 fewer = {n: [a, b] for n, a, b in zip(mine, here, link.limiter_sees) if a < b}
-                raise RuntimeError(f'does not see all that the limiter sees: {fewer} senders')
+                ends_itself(f'does not see all that the limiter sees: {fewer} senders')
             if nav.hopeless(now) and now - apart.started > NEW_S and now - apart.moved > STILL_S:
-                raise RuntimeError('does not see the goal that Nav2 works on, after three new subscriptions')
+                ends_itself('does not see the goal that Nav2 works on, after three new subscriptions')
         wait = due + CORE_S - time.monotonic()
         due += CORE_S - min(wait, 0)  # after a delay the rhythm starts again; no burst to catch up
         time.sleep(max(wait, 0))

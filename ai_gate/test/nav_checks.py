@@ -1061,6 +1061,32 @@ def apart():
                 row('apart', f'{role} and Nav2 have missed each other: it starts again by itself, and then a goal of a person is reached', len(found) == number and all(c in (4, (4, 'after one that Nav2 gave up')) and new for _, c, new in found), drives_after=found)
             else:
                 row('control', f'{role} and Nav2 have missed each other, without this protection: the robot stands', len(found) == number and all(c is None and not new for _, c, new in found), waited=found)
+    # While Nav2 is dead the core ends itself as well, here because it is made to. The start of Nav2 from outside must not be put off by that
+    product, asked, starts = OPT / 'nav_core.py', [], []
+    text = product.read_text()
+    try:
+        product.write_text(text.replace(left_out, 'if nav.core.well and now - nav.core.well > 30 and now - apart.started > 30:'))
+        sh('systemctl', 'restart', CORE, check=True)
+        rig.hand_over()
+        time.sleep(31)
+        for _ in range(max(2, ROUNDS // 5)):
+            Path('/run/ai-gate-restart/done.json').unlink(missing_ok=True)
+            until(lambda: rig.core().get('navigation') == 'up', 90, 0.2)
+            rig.hand_over()
+            time.sleep(31)
+            wall = time.time()
+            os.kill(rig.pids('lifecycle_manager', 'lifecycle_manager_navigation')[0], signal.SIGSTOP)
+            navigator, = rig.pids('bt_navigator')
+            t0 = time.monotonic()
+            os.kill(navigator, signal.SIGKILL)
+            done = until(lambda: Path('/run/ai-gate-restart/done.json').exists(), 120, 0.2)
+            asked.append(round(time.monotonic() - t0, 1) if done else None)
+            starts.append(parted(wall, CORE))
+    finally:
+        product.write_text(text)
+    row('apart', 'Nav2 is dead and the core ends itself meanwhile: Nav2 is started from outside all the same, within 60 s', all_below(asked, 60) and starts == [1] * len(starts), asked_after=asked, starts_of_the_core=starts)
+    sh('systemctl', 'restart', NAV)
+    until(lambda: rig.core().get('navigation') == 'up', 90, 0.2)
     if alone:
         row('apart', 'Nav2 alone did not get ready, by its own log; not counted and repeated', None, times=alone)
     if inside:
